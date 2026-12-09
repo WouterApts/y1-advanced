@@ -2,7 +2,9 @@
 
 # Y1 Advanced
 
-An Android app for the Nisplay Y1 ball machine. Build drills shot by shot or as dynamic patterns where chance picks the next shot, see every shot's flight on a 3D court, and run whole trainings from your phone. Includes both a tennis and padel mode.
+Android app for the Nisplay Y1 ball machine. 
+
+Build drills as a sequence of targets, or as dynamic patterns where chance picks the next shot. See every shot's flight on a 3D court and run whole trainings from your phone. Works for both tennis and padel.
 
 [Get it on Google Play](https://play.google.com/store/apps/details?id=y1.advanced.app)
 
