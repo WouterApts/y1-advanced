@@ -1,0 +1,40 @@
+Y1 Advanced is a more advanced way to train with your Nisplay Y1 ball machine. Build your own drills shot by shot, make them unpredictable with dynamic patterns, see every shot in 3D and run whole training sessions from your phone, in tennis and padel.
+
+Dynamic drills
+Build a drill as a flow where chance decides which shot comes next. Rally from the baseline until a short ball suddenly comes for you to attack, then finish at the net. Mix in a lob, a wrong-footing ball or a wide defensive shot. You react to the ball instead of a pattern you already know.
+
+Custom drills
+• Tap targets on the court to build a sequence of shots
+• Set speed, aim, angle, spin and feed for every shot
+• Watch each shot's flight and bounce on a live 3D court as you set it up
+• Save where the machine stands with each drill, so you know where to place it
+• Quick Shot for a single repeating shot or a moving pattern
+• Calibrate the 3D view to your own machine
+
+Trainings
+• Ready-made trainings to get you started
+• Put your favorite drills in order and play through them on court
+• Set a ball limit for each drill
+• Move on to the next drill with one tap
+
+On court
+• Large play and pause controls
+• See which target comes next
+• Ball count and battery level at a glance
+
+Track your progress
+• A calendar of every session, with balls played and time on court
+• Totals per day, per month and of all time
+
+Tennis and padel
+Separate drills, courts and machine positions for each sport, with the glass walls on the padel court.
+
+Plan anywhere
+Set up and edit everything without the machine, and preview your drills at home. Connect over Bluetooth when you're on court.
+
+Private
+No account, no ads and no internet access. Everything stays on your phone. Export and import your drills and trainings to back them up or share them with other Y1 owners.
+
+I built Y1 Advanced for my own training on the Y1 and polished it so other owners can use it too.
+
+Requires Android 13 or newer and a Nisplay Y1 ball machine. Y1 Advanced is an independent app and is not affiliated with Nisplay.

@@ -1,0 +1,346 @@
+package y1.advanced.app.ui.drill
+
+import y1.advanced.app.data.BagPosition
+import y1.advanced.app.data.BallLimit
+import y1.advanced.app.data.CustomBagPosition
+import y1.advanced.app.data.Step
+import y1.advanced.app.geometry.ShotGeometry
+import y1.advanced.app.geometry.heading
+import y1.advanced.app.machine.ProgramLevels
+import y1.advanced.app.ui.components.AdvancedIcons
+import y1.advanced.app.ui.components.ColouredButton
+import y1.advanced.app.ui.components.PageTitle
+import y1.advanced.app.ui.components.SecondaryButton
+import y1.advanced.app.ui.components.rememberPressScale
+import y1.advanced.app.ui.editor.TargetBadge
+import y1.advanced.app.ui.theme.AdvancedTheme
+import y1.advanced.app.ui.theme.NumberStyle
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** The popup that edits one step of a sequence. */
+@Composable
+internal fun EditStep(step: Step, index: Int, change: (Step) -> Unit, close: () -> Unit, remove: () -> Unit,
+    bag: BagPosition, customBag: CustomBagPosition? = null,
+    onBag: ((BagPosition, CustomBagPosition?) -> Unit)? = null,
+    onTestShot: (Step) -> Unit = {}, active: Boolean = true,
+    title: String = "Edit Shot $index", removeLabel: String = "Remove shot", copy: (() -> Unit)? = null) {
+    val shown = ProgramLevels.supported(step)
+    val colors = MaterialTheme.colorScheme
+    val aim: (Step) -> Unit = { change(ShotGeometry.follow(it, bag, customBag)) }
+    androidx.activity.compose.BackHandler(enabled = active, onBack = close)
+    Surface(Modifier.fillMaxSize(), color = colors.surface) {
+        Box(contentAlignment = Alignment.Center) {
+            Column(Modifier.widthIn(max = 580.dp).fillMaxSize()) {
+                PageTitle(title, close, titleBadge = { LiveTargetBadge(step.target) }) {
+                    onBag?.let { BagPositionButton(bag, it, customBag = customBag) }
+                }
+                FlightCourt(shown.speed, shown.angle, shown.heading, shown.spin, bag, customBag = customBag)
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ShotParameters(step, aim)
+                }
+                HorizontalDivider(color = colors.outlineVariant)
+                ShotActionRow(removeLabel, remove, "Copy shot", copy, test = { onTestShot(shown) },
+                    done = { if (shown != step) aim(shown); close() })
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ShotActionRow(removeLabel: String, remove: () -> Unit, copyLabel: String, copy: (() -> Unit)?,
+    test: () -> Unit, done: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    // Keep "Test shot" on one line. Narrow phones drop its icon.
+    BoxWithConstraints {
+        val roomy = copy == null || maxWidth >= 400.dp
+        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(remove) { Icon(AdvancedIcons.Trash, removeLabel, tint = colors.onSurfaceVariant) }
+            copy?.let { IconButton(it) { Icon(Icons.Rounded.ContentCopy, copyLabel, tint = colors.onSurfaceVariant) } }
+            SecondaryButton("Test shot", test, Modifier.weight(1f), minHeight = 56.dp,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                icon = if (roomy) ({ Icon(Icons.Rounded.SportsTennis, null, Modifier.size(18.dp)) }) else null)
+            ColouredButton(done, colors.primary, colors.onPrimary,
+                Modifier.weight(1f).heightIn(min = 56.dp), contentPadding = PaddingValues(6.dp)) {
+                Icon(Icons.Rounded.Check, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Done", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LiveTargetBadge(target: Int) {
+    AnimatedContent(target, Modifier.padding(end = 4.dp).clearAndSetSemantics { contentDescription = "Target $target" },
+        transitionSpec = { (fadeIn() + scaleIn(initialScale = .6f)) togetherWith fadeOut() }, label = "Target") {
+        TargetBadge(it)
+    }
+}
+
+@Composable
+internal fun ShotParameters(step: Step, change: (Step) -> Unit, onSliding: (String, Boolean) -> Unit = { _, _ -> }) {
+    val levels = ProgramLevels
+    val shown = levels.supported(step)
+    val colors = MaterialTheme.colorScheme
+    LevelSlider("Speed", shown.speed, levels.speed, onSliding = { onSliding("Speed", it) }) { change(step.copy(speed = it)) }
+    LevelSlider("Aim", shown.heading, levels.aim, "°", onSliding = { onSliding("Aim", it) }) { change(step.copy(aim = it)) }
+    LevelSlider("Angle", shown.angle, levels.angle, "°", onSliding = { onSliding("Angle", it) }) { change(step.copy(angle = it)) }
+    LevelSlider("Spin", shown.spin, levels.spin, onSliding = { onSliding("Spin", it) }) { change(step.copy(spin = it)) }
+    HorizontalDivider(Modifier.padding(top = 2.dp, bottom = 8.dp), color = colors.outlineVariant)
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Count", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        CountButton(false, shown.count > levels.count.first, size = 40.dp) { change(step.copy(count = shown.count - 1)) }
+        Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
+            Text(shown.count.toString(), style = NumberStyle.Large)
+        }
+        CountButton(true, shown.count < levels.count.last, size = 40.dp) { change(step.copy(count = shown.count + 1)) }
+    }
+    LevelSlider("Feed", shown.feed, levels.feed, onSliding = { onSliding("Feed", it) }) { change(step.copy(feed = it)) }
+}
+
+/**
+ * Steps as soon as it is pressed, so a tap that drifts a little or turns into a scroll still counts. [click] must
+ * check its own bounds, because a held button can step once more as [enabled] turns false.
+ */
+@Composable internal fun CountButton(increase: Boolean, enabled: Boolean,
+    description: String = if (increase) "Increase Count" else "Decrease Count",
+    size: Dp = 48.dp, iconSize: Dp = 24.dp, click: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val interactions = remember { MutableInteractionSource() }
+    val pressScale = rememberPressScale(interactions, 1.08f)
+    val haptics = LocalHapticFeedback.current
+    val step by rememberUpdatedState(click)
+    val canStep by rememberUpdatedState(enabled)
+    val shape = MaterialTheme.shapes.small
+    Box(Modifier.size(size).drawWithContent { scale(pressScale.value) { this@drawWithContent.drawContent() } }
+        .clip(shape).background(if (enabled) colors.primaryContainer else colors.onSurface.copy(alpha = .12f), shape)
+        .indication(interactions, ripple())
+        .pointerInput(Unit) {
+            coroutineScope {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    if (!canStep) return@awaitEachGesture
+                    down.consume()
+                    val press = PressInteraction.Press(down.position)
+                    launch { interactions.emit(press) }
+                    step()
+                    val held = launch {
+                        delay(CountHoldMillis)
+                        var gap = CountRepeatMillis
+                        while (canStep) {
+                            step()
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            delay(gap)
+                            gap = (gap * 85 / 100).coerceAtLeast(CountFastestMillis)
+                        }
+                    }
+                    val up = waitForUpOrCancellation()
+                    held.cancel()
+                    up?.consume()
+                    launch { interactions.emit(if (up != null) PressInteraction.Release(press) else PressInteraction.Cancel(press)) }
+                }
+            }
+        }
+        .semantics(mergeDescendants = true) {
+            role = Role.Button
+            contentDescription = description
+            if (!enabled) disabled()
+            onClick { if (canStep) { step(); true } else false }
+        }, contentAlignment = Alignment.Center) {
+        Icon(if (increase) Icons.Rounded.Add else Icons.Rounded.Remove, null, Modifier.size(iconSize),
+            tint = if (enabled) colors.onPrimaryContainer else colors.onSurface.copy(alpha = .38f))
+    }
+}
+
+/** How long a stepper is held before it repeats, its first gap, and the shortest gap it speeds up to. */
+private const val CountHoldMillis = 400L
+
+private const val CountRepeatMillis = 170L
+
+private const val CountFastestMillis = 35L
+
+@Composable
+internal fun BallLimitStepper(limit: Int?, change: (Int?) -> Unit, modifier: Modifier = Modifier, large: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    // Use the newest limit, so a held button counts on from where the last step left it.
+    val latest by rememberUpdatedState(limit)
+    val buttonSize = if (large) 48.dp else 40.dp
+    Row(modifier, verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (large) Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp)) {
+        CountButton(false, limit != null, "Fewer balls", buttonSize) { change(BallLimit.fewer(latest)) }
+        // A fixed size, so nothing moves between Unlimited and a number.
+        Box(Modifier.height(36.dp).widthIn(min = if (large) 0.dp else 92.dp)
+            .semantics(mergeDescendants = true) { stateDescription = limit?.let { "$it balls" } ?: "Unlimited" },
+            contentAlignment = Alignment.Center) {
+            if (limit == null) Text("Unlimited", style = if (large) MaterialTheme.typography.titleLarge
+                else MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant, maxLines = 1)
+            else Text("$limit", style = if (large) NumberStyle.Large else NumberStyle.Medium, maxLines = 1)
+        }
+        CountButton(true, BallLimit.more(limit) != null, "More balls", buttonSize) { BallLimit.more(latest)?.let(change) }
+    }
+}
+
+internal fun levelText(value: Float, unit: String): String {
+    val size = abs(value)
+    return (if (value < 0) "−" else "") + (if (size % 1f == 0f) "${size.toInt()}" else "$size") + unit
+}
+
+private fun levelLabel(value: Float, unit: String) = buildAnnotatedString {
+    for (c in levelText(value, unit)) when (c) {
+        '−' -> withStyle(NumberStyle.Minus) { append(c) }
+        '.' -> withStyle(NumberStyle.Point) { append(c) }
+        else -> append(c)
+    }
+}
+
+private val LabelWidth = 84.dp
+
+@Composable internal fun LevelSlider(label: String, value: Int, levels: IntProgression, unit: String = "",
+    onSliding: (Boolean) -> Unit = {}, change: (Int) -> Unit) {
+    val values = remember(levels) { levels.map(Int::toFloat) }
+    LevelSlider(label, value.toFloat(), values, unit, onSliding) { change(it.roundToInt()) }
+}
+
+@Composable internal fun LevelSlider(label: String, value: Float, values: List<Float>, unit: String = "",
+    onSliding: (Boolean) -> Unit = {}, change: (Float) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val index = values.indexOf(value).takeIf { it >= 0 } ?: values.indices.minBy { abs(values[it] - value) }
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = index)
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val latestChange by rememberUpdatedState(change)
+    val latestSliding by rememberUpdatedState(onSliding)
+    val latestValue by rememberUpdatedState(value)
+    // Counts the scale's own animations, so the slider does not report the levels it passes.
+    var moving by remember { mutableIntStateOf(0) }
+    fun moveTo(i: Int) = scope.launch {
+        moving++
+        try { list.animateScrollToItem(i) } finally { moving-- }
+    }
+    fun pick(i: Int) {
+        val picked = values[i]
+        if (picked != latestValue) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); latestChange(picked) }
+        moveTo(i)
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clearAndSetSemantics {
+        contentDescription = label
+        stateDescription = levelText(value, unit)
+        progressBarRangeInfo = ProgressBarRangeInfo(value, values.first()..values.last(), (values.size - 2).coerceAtLeast(0))
+        setProgress { target ->
+            val i = values.indices.minBy { abs(values[it] - target) }
+            if (values[i] != latestValue) latestChange(values[i])
+            true
+        }
+    }, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(LabelWidth).padding(end = 6.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2)
+        BoxWithConstraints(Modifier.weight(1f).height(56.dp)) {
+            val slot = (maxWidth / 5).coerceIn(48.dp, 64.dp)
+            val slotPx = with(LocalDensity.current) { slot.toPx() }
+            // The fractional index at the centre of the window.
+            val position = { list.firstVisibleItemIndex + list.firstVisibleItemScrollOffset / slotPx }
+            val centred by remember(slotPx) { derivedStateOf { position().roundToInt().coerceIn(values.indices) } }
+            val scrolling = list.isScrollInProgress
+            val sliding = scrolling && moving == 0
+            LaunchedEffect(sliding) { latestSliding(sliding) }
+            DisposableEffect(Unit) { onDispose { latestSliding(false) } }
+            LaunchedEffect(list, values, slotPx) {
+                snapshotFlow { centred }.collect { i ->
+                    if (moving == 0 && values[i] != latestValue) {
+                        if (list.isScrollInProgress) latestSliding(true)
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        latestChange(values[i])
+                    }
+                }
+            }
+            // Follow outside changes, and go back to the value if the caller kept the old one.
+            LaunchedEffect(index, scrolling, slotPx) { if (!scrolling && centred != index) moveTo(index) }
+            Box(Modifier.align(Alignment.Center).fillMaxWidth().height(40.dp)
+                .background(colors.onSurface.copy(alpha = .065f), MaterialTheme.shapes.medium))
+            Box(Modifier.align(Alignment.Center).size(slot, 48.dp).background(colors.primaryContainer, MaterialTheme.shapes.small))
+            LazyRow(Modifier.fillMaxSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithCache {
+                    val fade = Brush.horizontalGradient(0f to Color.Transparent, .2f to Color.Black,
+                        .8f to Color.Black, 1f to Color.Transparent)
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(fade, blendMode = BlendMode.DstIn)
+                    }
+                },
+                state = list, flingBehavior = rememberSnapFlingBehavior(list, SnapPosition.Center),
+                contentPadding = PaddingValues(horizontal = (maxWidth - slot) / 2),
+                verticalAlignment = Alignment.CenterVertically) {
+                itemsIndexed(values) { i, level ->
+                    Box(Modifier.width(slot).fillMaxHeight().clickable(interactionSource = null, indication = null) { pick(i) }
+                        .graphicsLayer {
+                            val distance = abs(i - position())
+                            val scale = lerp(1f, .6f, distance.coerceAtMost(1f))
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = (1f - .22f * distance).coerceAtLeast(.25f)
+                            // Fade the text itself. An offscreen layer would clip a number wider than its slot.
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        }, contentAlignment = Alignment.Center) {
+                        Text(levelLabel(level, unit), Modifier.wrapContentWidth(unbounded = true), style = NumberStyle.Large,
+                            color = if (i == centred) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                            maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(widthDp = 360, heightDp = 720, showBackground = true)
+@Composable
+private fun ShotEditorPreview() = AdvancedTheme {
+    Surface(color = MaterialTheme.colorScheme.background) {
+        EditStep(Step(3, speed = 7, angle = 25, aim = 5f), 1, {}, {}, {}, BagPosition.BASELINE)
+    }
+}

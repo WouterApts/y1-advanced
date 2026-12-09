@@ -1,0 +1,170 @@
+# Y1 Bluetooth protocol
+
+This is what the app knows about how the Nisplay Y1 talks over Bluetooth Low Energy. Everything was worked out by recording what Nisplay's own app, Neo 2.3.2, sends, and by watching the machine on court with firmware 1.2.11. Where this file says a detail is unknown, do not guess its values and send them to a machine.
+
+The code that implements this is in [Y1Connection.kt](app/src/main/kotlin/y1/advanced/app/machine/Y1Connection.kt) (connection, reads, writes), 
+[Y1Program.kt](app/src/main/kotlin/y1/advanced/app/machine/Y1Program.kt) (the drill packet), 
+[Y1Control.kt](app/src/main/kotlin/y1/advanced/app/machine/Y1Control.kt) (playback commands),
+[FeedReport.kt](app/src/main/kotlin/y1/advanced/app/machine/FeedReport.kt) (status reports). 
+The unit tests in `app/src/test` compare the app's packets with Neo's byte for byte.
+
+## Safety
+
+A write to FFF5 or FFF1 can start the wheels and feed balls. Before you send a new kind of write to a real machine:
+
+1. Try it on the virtual Y1 first (see [y1-simulator/README.md](y1-simulator/README.md)).
+2. On the real machine, start with an empty hopper, a clear path in front of the machine, and someone standing at the power switch.
+3. Only send values inside the ranges below. In particular, never send a wheel value above 250.
+
+Do not send firmware updates, resets or other writes whose effect you have not seen.
+
+## Finding and identifying the machine
+
+The Y1 advertises with a name that starts with `NESP-` (for example `NESP-5101`) and service UUID `8018` in its advertisement. The app scans for that name prefix.
+
+All UUIDs below are 16-bit UUIDs on the Bluetooth base UUID, `0000xxxx-0000-1000-8000-00805f9b34fb`.
+
+| Service | Characteristic | Use |
+|---|---|---|
+| 180A Device Information | 2A24 Model number | `Y1` (ASCII). The app refuses any device that does not return this. |
+| | 2A26 Firmware revision | ASCII, such as `1.2.11` |
+| | 2A27 Hardware revision | ASCII, such as `1.0.0` |
+| 180F Battery | 2A19 Battery level | 4 bytes. The first is the charge, 0 to 100; the rest are zero. |
+| FFF0 | FFF1 (write) | Playback commands |
+| | FFF2 (read, notify) | Status reports |
+| | FFF3 (read, write, notify) | Alerts, and acknowledging them |
+| | FFF5 (write) | The drill packet |
+| | FFF4 (write) | Unknown. Never written. |
+| 8018 | 8020, 8022 | Unknown. Never written. |
+
+## Connecting
+
+The app does the following in order, which matches what Neo does:
+
+1. Discover services and read 2A24. Stop if it is not `Y1`.
+2. Read 2A26 (firmware).
+3. Request an ATT MTU of 517. The Y1 accepts it. The MTU limits how many shots fit in one drill packet (see below).
+4. Enable notifications on FFF2, then on FFF3 (write `01 00` to each one's 2902 descriptor).
+5. Read FFF2 and FFF3 for the current state. An idle machine returns `18 03` on FFF2 and an empty value on FFF3.
+6. Read the battery about every five seconds while connected.
+
+## Message format
+
+Every FFF1, FFF2, FFF3 and FFF5 value is a Protocol Buffers message without a schema: a sequence of tagged fields, where each tag byte is `(field number << 3) | wire type`, and numbers are unsigned varints (7 bits per byte, low bits first, high bit set on every byte but the last). For example, `18 01` is field 3 = 1, and `e0 01` is the varint 224.
+
+## The drill packet (FFF5)
+
+A drill is a list of shots, which the app calls visits. The machine plays them in order and then loops back to the first.
+
+```
+18 01                 field 3: 1 for a drill, 0 for a single test shot
+22 <len> <shot>       field 4: one shot, repeated once per visit
+...
+28 00                 field 5: always 0
+```
+
+Each shot is a message of its own:
+
+| Tag | Field | Meaning | Values the app sends |
+|---|---|---|---|
+| `18` | 3 | Wheel A | 140 to 250 |
+| `20` | 4 | Wheel B | 140 to 250 |
+| `28` | 5 | Pan (left and right aim) | 1400 to 2700, smaller is further right |
+| `30` | 6 | Elevation | 1305 to 2900 |
+| `38` | 7 | Count: balls at this visit before moving on | 1 to 20 |
+| `40` | 8 | Timing: the pause before each ball | 1 to 9, the app sends 10 − Feed |
+| `48` | 9 | Recovery Check (waits for Nisplay's ReturnSense sensor) | 0 or 1 |
+
+One shot is 20 bytes with its header. At an MTU of 517 the packet carries at most 25 shots: `(min(512, MTU − 3) − 4) / 20`. The app's dynamic drills always fill all 25.
+
+Example: one shot at Advanced's speed 9 (wheels 224), straight ahead (pan 2100), Neo's 15° (elevation 1630), one ball, Feed 3:
+
+```
+22 12 18 e0 01 20 e0 01 28 b4 10 30 de 0c 38 01 40 07 48 00
+```
+
+### Speed and spin
+
+The two wheels together set speed and spin. With no spin both wheels get the same value. Spin slows one wheel by 14 per spin step, from −2 to +2: positive spin slows wheel B, negative spin slows wheel A. If that would take a wheel below 140, the faster wheel goes up instead.
+
+| Level | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Advanced's speeds | 154 | 164 | 174 | 184 | 196 | 206 | 212 | 218 | 224 | 232 | 240 | 250 |
+| Neo's speeds | 147 | 154 | 168 | 182 | 196 | 205 | 224 | 238 | 250 | | | |
+
+Wheel values are not known to be RPM or any other unit. Neo never sends more than 250, and neither does the app.
+
+### Elevation
+
+Neo shows an angle from 5 to 60 in steps of 5. That is not the real launch angle (Neo's 25 launches at about 21°, and 60 at about 48°), but the app uses the same scale.
+
+| Angle | 5 | 10 | 15 | 20 | 25 | 30 | 35 | 40 | 45 | 50 | 55 | 60 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Elevation | 1305 | 1500 | 1630 | 1745 | 1890 | 2025 | 2215 | 2320 | 2465 | 2590 | 2740 | 2900 |
+
+### Pan
+
+Aim runs from −10° (left, seen from the receiving end) to +10° in 2.5° steps:
+
+| Aim | −10° | −7.5° | −5° | −2.5° | 0° | +2.5° | +5° | +7.5° | +10° |
+|---|---|---|---|---|---|---|---|---|---|
+| Pan | 2700 | 2550 | 2400 | 2250 | 2100 | 1975 | 1850 | 1625 | 1400 |
+
+Neo sends 1500 for +10° and never sends the half steps. On court, 1400 is the mirror image of 2700 (−10°) and 1500 is not, so the app sends 1400. The machine follows the half steps, which are halfway between two whole steps.
+
+### Timing and Feed
+
+Field 8 is the pause before each ball. Neo's session Feed (1 to 9, higher is faster) and its editor Interval write the same field; the app sends `10 − Feed`. The real time between balls has not been measured precisely.
+
+## Playback commands
+
+| Command | Characteristic | Value | When the app sends it |
+|---|---|---|---|
+| Load the drill | FFF5 | the drill packet | while idle |
+| Play | FFF1 | `18 01` | after the load, or while paused |
+| Pause | FFF1 | `18 03` | while feeding |
+| Exit | FFF1 | `18 02` | while paused or idle, to leave the session |
+| Acknowledge an alert | FFF3 | `18 00` | after the no-ball alert |
+
+The app sends one write at a time and waits for the write response, and for Play, Pause and Exit also for the status report that confirms the new state. A test shot is a drill packet with `18 00` at its start and one shot.
+
+## Status reports (FFF2)
+
+The Y1 sends a report on FFF2 when its state changes and after each ball.
+
+| Report | Meaning |
+|---|---|
+| `18 03` | Idle: no drill loaded or running |
+| `18 01 ...` | Feeding |
+| `18 02 ...` | Paused |
+
+While feeding or paused, more fields follow:
+
+| Tag | Field | Meaning |
+|---|---|---|
+| `20` | 4 | Index of the visit of the ball just fed, from 0. Left out for visit 0. |
+| `28` | 5 | Number of visits in the loaded drill |
+| `30` | 6 | Balls fed since Play (the program counter) |
+| `38` | 7 | Balls fed at the current visit |
+
+For example, `18 01 20 01 28 03 30 02 38 01` reads: feeding, visit 1 of 3, 2 balls fed, 1 at this visit.
+
+The machine sends nothing before a ball, so a report always describes the ball just fed. The app works out the next ball from it (`Y1Program.nextBall`). The first report after Play can still carry the counters from where the previous run stopped, so the app ignores the counters until they change.
+
+## Alerts (FFF3)
+
+| Value | Meaning |
+|---|---|
+| `18 01` | No ball detected: the hopper is empty or a ball is stuck. The machine stops and goes idle, and the drill has to be loaded again. |
+| empty | No alert |
+
+Writing `18 00` to FFF3 acknowledges the alert. Other values have not been seen.
+
+## Still unknown
+
+- What FFF4 and the 8018 service do.
+- What the wheel values are in physical units, and which wheel is on top.
+- The exact time between balls for each timing value.
+- What Recovery Check does with and without a ReturnSense sensor attached.
+- Whether the machine keeps feeding if the Bluetooth link drops during a drill.
+- ...

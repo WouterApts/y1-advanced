@@ -1,0 +1,49 @@
+package y1.advanced.app.data
+
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.random.Random
+
+/**
+ * Invented sessions for trying the history in debug builds. They stay the same during a day. Their drills point at the
+ * built-ins, so summaries show their previews.
+ */
+internal fun sampleSessions(presets: List<Preset>, trainings: List<Training>, today: LocalDate = LocalDate.now(),
+    zone: ZoneId = ZoneId.systemDefault()): List<SessionRecord> {
+    if (presets.isEmpty() || trainings.isEmpty()) return emptyList()
+    val random = Random(today.toEpochDay())
+    val named = presets.associateBy { it.id }
+    val sessions = mutableListOf<SessionRecord>()
+    fun startOf(day: LocalDate, hour: Int, minute: Int) = day.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
+    fun playOf(balls: Int) = balls * random.nextLong(2_500, 3_500)
+    fun soloDrill(id: String, at: Long): SessionRecord {
+        val preset = named[id] ?: presets.first()
+        val balls = random.nextInt(45, 130)
+        val ms = playOf(balls)
+        return SessionRecord(preset.name, at, at + ms + random.nextLong(60_000, 240_000), balls, ms,
+            tags = BuiltInTags.of(preset.id), training = false, sourceId = preset.id, id = "sample-drill-$at")
+    }
+    SampleDays.forEachIndexed { i, ago ->
+        val day = today.minusDays(ago.toLong())
+        val training = trainings[i % trainings.size]
+        val start = startOf(day, listOf(9, 10, 17, 18, 19)[random.nextInt(5)], random.nextInt(4) * 15)
+        val played = if (i % 4 == 3) (training.entries.size / 2).coerceAtLeast(1) else training.entries.size
+        var at = start
+        val drills = training.entries.take(played).map { entry ->
+            val balls = random.nextInt(40, 140)
+            val ms = playOf(balls)
+            val name = named[entry.drillId]?.name ?: "Drill"
+            at += ms + random.nextLong(45_000, 150_000)
+            RecordDrill(name, balls, ms) to entry.drillId
+        }
+        sessions += SessionRecord(training.name, start, at, drills.sumOf { it.first.balls }, drills.sumOf { it.first.ms },
+            tags = drills.flatMap { BuiltInTags.of(it.second) }.distinctBy { it.lowercase() }, drillsPlayed = played,
+            drillCount = training.entries.size, cover = training.cover, sourceId = training.id, id = "sample-training-$start",
+            drills = drills.map { it.first })
+        if (i % 3 == 1 || ago == 0) sessions += soloDrill(presets[i % presets.size].id, at + 600_000)
+        if (ago == 0) sessions += soloDrill(presets[(i + 1) % presets.size].id, at + 1_800_000)
+    }
+    return sessions.sortedByDescending { it.startedAt }
+}
+
+private val SampleDays = listOf(41, 39, 36, 34, 31, 29, 27, 24, 22, 20, 17, 15, 13, 10, 8, 6, 3, 1, 0)

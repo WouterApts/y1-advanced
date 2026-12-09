@@ -1,0 +1,36 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="180dp" android:height="69dp"
+    android:viewportWidth="240" android:viewportHeight="92">
+
+    <!-- A 20 × 10 m padel court in the same view as tile_court_marks, without walls. The court's edges are the edges
+         of the fill TileArtwork draws, so only the service lines and the centre line are marked. The centre line runs
+         a little past the near service line, so the T crosses over. -->
+    <path android:pathData="M18.8,68.1 H221.2 M120,72.6 V19.8 M58.9,19.8 H181.1"
+        android:strokeWidth="1.9" android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="0" android:startY="14" android:endX="0" android:endY="92">
+                <item android:offset="0" android:color="#55FFFFFF" />
+                <item android:offset="0.4" android:color="#C8FFFFFF" />
+                <item android:offset="0.76" android:color="#EEFFFFFF" />
+                <item android:offset="1" android:color="#DDFFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <path android:fillColor="#126B6469"
+        android:pathData="M45,20 Q120,23 195,20 V37 Q120,39 45,37 Z" />
+    <group>
+        <clip-path android:pathData="M45,20 Q120,23 195,20 V37 Q120,39 45,37 Z" />
+        <path android:strokeColor="#917C777A" android:strokeWidth="0.65"
+            android:pathData="M48,20 V39 M53,20 V39 M58,20 V39 M63,20 V39 M68,20 V39 M73,20 V39 M78,20 V39 M83,20 V39 M88,20 V39 M93,20 V39 M98,20 V39 M103,20 V39 M108,20 V39 M113,20 V39 M118,20 V39 M123,20 V39 M128,20 V39 M133,20 V39 M138,20 V39 M143,20 V39 M148,20 V39 M153,20 V39 M158,20 V39 M163,20 V39 M168,20 V39 M173,20 V39 M178,20 V39 M183,20 V39 M188,20 V39 M193,20 V39 M44,25 Q120,28 196,25 M44,30 Q120,33 196,30 M44,35 Q120,37 196,35" />
+    </group>
+    <path android:strokeColor="#BA837B80" android:strokeWidth="1.65" android:strokeLineCap="round"
+        android:pathData="M45,20 Q120,23 195,20" />
+    <path android:strokeColor="#8E877E84" android:strokeWidth="0.85"
+        android:pathData="M45,37 Q120,39 195,37" />
+    <path android:strokeColor="#A18A8C" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M44,18.8 V39 M196,18.8 V39" />
+    <path android:strokeColor="#DECDC9" android:strokeWidth="0.85" android:strokeLineCap="round"
+        android:pathData="M43.6,19.5 V37.7 M195.6,19.5 V37.7" />
+</vector>

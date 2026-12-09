@@ -1,0 +1,9 @@
+.gradle/
+.kotlin/
+.idea/
+**/build/
+local.properties
+__pycache__/
+# Relay runs write their logs here; only the shot recorder logs the flight model is fitted to are kept.
+captures/*
+!captures/shot-recorder/

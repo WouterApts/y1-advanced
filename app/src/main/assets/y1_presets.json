@@ -1,0 +1,93 @@
+[
+  {
+    "category": "Basic",
+    "depth": "CLOSE",
+    "drillNumber": 1,
+    "id": "D1",
+    "isPreset": true,
+    "model": "Y1",
+    "name": "Toss",
+    "singleShot": {
+      "feed": 7,
+      "launchAngle": 60,
+      "speed": 2,
+      "spin": 0
+    }
+  },
+  {
+    "category": "Basic",
+    "depth": "T",
+    "id": "mini-tennis",
+    "isPreset": true,
+    "model": "Y1",
+    "name": "Mini-Tennis",
+    "singleShot": {
+      "feed": 7,
+      "launchAngle": 40,
+      "speed": 4,
+      "spin": 0
+    }
+  },
+  {
+    "category": "Basic",
+    "depth": "M2",
+    "drillNumber": 2,
+    "id": "D2",
+    "isPreset": true,
+    "model": "Y1",
+    "name": "Baseline",
+    "singleShot": {
+      "feed": 8,
+      "launchAngle": 30,
+      "speed": 10,
+      "spin": 1
+    }
+  },
+  {
+    "category": "Basic",
+    "depth": "M2",
+    "drillNumber": 4,
+    "id": "D4",
+    "isPreset": true,
+    "model": "Y1",
+    "name": "Volleys",
+    "singleShot": {
+      "feed": 9,
+      "launchAngle": 25,
+      "runMode": "TWO_LINE",
+      "speed": 9,
+      "spin": 0,
+      "spread": 5
+    }
+  },
+  {
+    "category": "Basic",
+    "depth": "BASELINE",
+    "drillNumber": 5,
+    "id": "D5",
+    "isPreset": true,
+    "model": "Y1",
+    "name": "Overhead",
+    "singleShot": {
+      "feed": 6,
+      "launchAngle": 60,
+      "speed": 6,
+      "spin": 0
+    }
+  },
+  {
+    "category": "Basic",
+    "depth": "BASELINE",
+    "drillNumber": 6,
+    "id": "D6",
+    "isPreset": true,
+    "model": "Y1",
+    "name": "Moonball",
+    "singleShot": {
+      "feed": 9,
+      "launchAngle": 55,
+      "speed": 9,
+      "spin": 0
+    }
+  }
+]

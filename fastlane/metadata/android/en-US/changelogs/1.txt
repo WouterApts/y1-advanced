@@ -1,0 +1,1 @@
+First test release of Y1 Advanced. Build custom and dynamic drills, preview every shot in 3D, play trainings on court and track your sessions, in tennis and padel. Please report any bugs or ideas in the testers group.

@@ -1,0 +1,684 @@
+package y1.advanced.app.ui.session
+
+import y1.advanced.app.data.BagPosition
+import y1.advanced.app.data.BallLimit
+import y1.advanced.app.data.Drill
+import y1.advanced.app.data.Preset
+import y1.advanced.app.data.RandomGraph
+import y1.advanced.app.data.SessionTraining
+import y1.advanced.app.data.SessionVisit
+import y1.advanced.app.data.Sport
+import y1.advanced.app.data.Step
+import y1.advanced.app.data.TrainingEntry
+import y1.advanced.app.data.TrainingItem
+import y1.advanced.app.data.selectionOf
+import y1.advanced.app.machine.ControlState
+import y1.advanced.app.machine.FeedState
+import y1.advanced.app.machine.NextBall
+import y1.advanced.app.machine.ProgramLevels
+import y1.advanced.app.machine.Y1Command
+import y1.advanced.app.machine.Y1Connection
+import y1.advanced.app.machine.Y1Program
+import y1.advanced.app.machine.machineProgram
+import y1.advanced.app.ui.components.ColouredButton
+import y1.advanced.app.ui.components.GreyButton
+import y1.advanced.app.ui.components.PageTitle
+import y1.advanced.app.ui.components.PrimaryButton
+import y1.advanced.app.ui.components.SecondaryButton
+import y1.advanced.app.ui.components.headerBand
+import y1.advanced.app.ui.components.rememberPressScale
+import y1.advanced.app.ui.drill.BagSetupSheet
+import y1.advanced.app.ui.drill.CountButton
+import y1.advanced.app.ui.drill.LevelSlider
+import y1.advanced.app.ui.drill.SelectionCard
+import y1.advanced.app.ui.drill.TrailProgress
+import y1.advanced.app.ui.drill.TrainingProgressBar
+import y1.advanced.app.ui.home.BatteryGauge
+import y1.advanced.app.ui.machine.BallLimitPanel
+import y1.advanced.app.ui.theme.AdvancedRed
+import y1.advanced.app.ui.theme.AdvancedTheme
+import y1.advanced.app.ui.theme.NumberStyle
+import y1.advanced.app.ui.theme.bluetooth
+import y1.advanced.app.ui.theme.footButtonEdge
+import y1.advanced.app.ui.theme.onBluetooth
+import y1.advanced.app.ui.theme.onSessionPlay
+import y1.advanced.app.ui.theme.sessionPlay
+import y1.advanced.app.ui.theme.success
+import y1.advanced.app.ui.training.BagMovePill
+import android.os.SystemClock
+import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.*
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+
+/** The session screen: the drill, Play and Pause, the elapsed time and the ball count. */
+@Composable
+internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, preset: Preset?, connection: Y1Connection?, back: () -> Unit,
+    switchMode: (() -> Unit)?, active: Boolean = true, randomized: Boolean = false,
+    compiled: Result<Y1Program> = machineProgram(drill, preset, 0L), ballLimit: Int? = null,
+    changeBallLimit: ((Int?) -> Unit)? = null,
+    training: SessionTraining? = null, next: (() -> Unit)? = null, previous: (() -> Unit)? = null,
+    finish: (() -> Unit)? = null,
+    progress: ((balls: Int, ms: Long) -> Unit)? = null,
+    graph: RandomGraph? = null,
+    reconnect: () -> Unit = {}) {
+    val dynamicNodes = model.nodes
+    val machine = connection?.state
+    val report = machine?.feedReport
+    fun sessionNow(): Long {
+        val now = SystemClock.elapsedRealtime()
+        return connection?.state?.feedReport?.elapsedAt(now) ?: now
+    }
+    DisposableEffect(model) {
+        model.resumeMachineClock()
+        onDispose { model.pauseClock(sessionNow()) }
+    }
+    val session by model.state.collectAsStateWithLifecycle()
+    val visits = remember(session.feeds) { model.visits(session.feeds) }
+    val slotCount = dynamicNodes?.size ?: visits.size
+    val selectedIndex = session.selected.coerceIn(0, (slotCount - 1).coerceAtLeast(0))
+    val program = compiled.getOrNull()
+    val direct = connection != null && program != null
+    val controlLimit = if (direct) connection.controlLimit(program) else null
+    val control = connection?.control ?: ControlState()
+    val ownsSession = control.configured || control.pending != null || control.leaving
+    fun tellProgress() {
+        val tell = progress ?: return
+        model.reportProgress(if (direct) control.y1Count else null, sessionNow(), tell)
+    }
+    // An enum, so recreation keeps Next or Finish instead of falling back to Back.
+    val pendingLeave by model.pendingLeave.collectAsStateWithLifecycle()
+    // Keeps this screen's buttons as they were while it slides away.
+    var departed by remember { mutableStateOf<PendingLeave?>(null) }
+    val turning = pendingLeave?.takeIf { it != PendingLeave.Back } ?: departed?.takeIf { !active }
+    val switching = turning != null
+    fun runPendingLeave(action: PendingLeave) {
+        when (action) {
+            PendingLeave.Back -> back()
+            PendingLeave.Next -> (next ?: back)()
+            PendingLeave.Previous -> (previous ?: back)()
+            PendingLeave.Finish -> (finish ?: back)()
+        }
+    }
+    fun leaveThen(action: PendingLeave) {
+        if (!active) return
+        if (model.requestLeave(action, control, direct && machine?.connected != null)) {
+            connection?.leaveSession()
+        } else {
+            if (direct) connection.finishLeaving()
+            tellProgress()
+            runPendingLeave(action)
+        }
+    }
+    val leave = { leaveThen(PendingLeave.Back) }
+    val goNext = next?.let { { leaveThen(PendingLeave.Next) } }
+    val goPrevious = previous?.let { { leaveThen(PendingLeave.Previous) } }
+    val goFinish = finish?.let { { leaveThen(PendingLeave.Finish) } }
+    BackHandler(enabled = active) { leave() }
+    LaunchedEffect(active, control.leaving, control.configured, control.pending, machine?.connected, pendingLeave) {
+        model.leaveAfterReport(active, control, machine?.connected != null)?.let { action ->
+            connection?.finishLeaving()
+            tellProgress()
+            if (action != PendingLeave.Back) departed = action
+            runPendingLeave(action)
+        }
+    }
+    val clock = session.clock
+    val running = if (report == null) clock.sinceMs != null else report.state == FeedState.Active
+    LaunchedEffect(active, clock, visits, report) {
+        if (active) model.advanceClock(running, ::sessionNow)
+    }
+    var now by remember { mutableLongStateOf(sessionNow()) }
+    LaunchedEffect(running, clock) {
+        now = sessionNow()
+        while (running) {
+            delay(1000 - clock.elapsedAt(now) % 1000)
+            now = sessionNow()
+        }
+    }
+    // Until the Y1 reports a ball of this load, its first report still shows where the previous run stopped.
+    val started = report?.state == FeedState.Active || report?.state == FeedState.Paused
+    val nextBall = when {
+        direct -> when {
+            !control.configured || !started -> null
+            control.y1Count == null -> NextBall(0)
+            else -> report?.let(program::nextBall)
+        }
+        running || clock.runMs > 0 -> NextBall(clock.visit, clock.ballsAtVisit).takeIf { it.visit in visits.indices }
+        else -> null
+    }
+    fun stepOf(visit: Int) = if (direct) program.entries[visit].selectionIndex else visit
+    val currentVisit = nextBall?.let { stepOf(it.visit) }
+    val currentSlot = currentVisit?.let { visit ->
+        if (dynamicNodes != null) model.visitNodes.getOrNull(visit) else visit
+    }
+    LaunchedEffect(control.y1Count) {
+        model.countReported(control.y1Count)
+    }
+    val launched = if (direct) session.machineCount(control.y1Count) else clock.total
+    val playWhenLoaded by model.playWhenLoaded.collectAsStateWithLifecycle()
+    fun loadAndPlay() {
+        if (!active || connection == null || program == null) return
+        val counted = control.y1Count ?: session.lastCount ?: 0L
+        connection.apply(program)
+        if (connection.control.program != program) return
+        model.reloaded(counted)
+    }
+    LaunchedEffect(active, playWhenLoaded, control, connection?.playTapReady, report?.state, machine?.noBall, machine?.connected) {
+        if (connection != null && program != null && model.playAfterReport(active, program, machine, control, connection.playTapReady)) {
+            connection.playback(Y1Command.Play, program)
+        }
+    }
+    val limitReached = ballLimit != null && launched != null && launched >= ballLimit
+    LaunchedEffect(launched) { if (active) tellProgress() }
+    var limitPanel by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(active, limitReached, running) {
+        if (active && limitReached && running && model.reachLimit(sessionNow(), preview = machine == null)) {
+            if (direct) connection.playback(Y1Command.Pause, program)
+            limitPanel = true
+        }
+    }
+    LaunchedEffect(running) { if (running) model.markPlayed() }
+    val multi = drill?.shot == null && drill != null || visits.size > 1
+    val selection = remember(drill, preset, session.feeds, graph, randomized) {
+        val summaryDrill = if (graph != null && drill != null) drill.copy(graph = graph, steps = emptyList()) else drill
+        selectionOf(summaryDrill, preset, if (graph != null) null else session.feeds.toList())?.let {
+            when {
+                randomized -> it.copy(randomized = true)
+                preset != null && drill != null -> it.copy(isSavedDrill = false)
+                else -> it
+            }
+        }
+    }
+    val cardLabel = when {
+        running -> "Now playing"
+        drill?.shot != null -> "Selected quick shot"
+        else -> "Selected drill"
+    }
+    val trail = nextBall?.let { next ->
+        val targets = selection?.targets.orEmpty()
+        fun pillOf(visit: Int): Int? {
+            val index = stepOf(visit)
+            return if (graph != null) drill?.steps?.getOrNull(index)?.target?.let { t -> targets.indexOfFirst { it.target == t } }
+                ?.takeIf { it >= 0 }
+            else index.takeIf { it in targets.indices }
+        }
+        val pill = pillOf(next.visit)
+        val played = if (graph != null) emptySet() else (0 until next.visit).mapNotNullTo(HashSet(), ::pillOf) - setOfNotNull(pill)
+        // A pattern can split one target over several visits. The badge counts only when the visit is the whole target.
+        val visitBalls = if (direct) program.entries[next.visit].count else visits[next.visit].count
+        val fed = next.fed.takeIf { pill != null && targets[pill].count == visitBalls } ?: 0
+        TrailProgress(pill, fed, played, feeding = running)
+    }
+    var inspectBag by rememberSaveable { mutableStateOf(false) }
+    val detailsScroll = rememberScrollState()
+    val colors = MaterialTheme.colorScheme
+    val toggleMode = switchMode?.let { toggle -> { if (active) { tellProgress(); toggle() } } }
+    val title: @Composable () -> Unit = { Column(Modifier.headerBand(detailsScroll.canScrollBackward)) {
+        PageTitle(training?.name ?: when {
+            machine == null -> "Drill preview"
+            else -> "Drill session"
+        }, leave, section = training?.let {
+            listOfNotNull("Drill ${it.index + 1} of ${it.size}", "Preview".takeIf { machine == null }).joinToString(" · ")
+        }) {
+            if (toggleMode != null && !ownsSession && (machine == null || direct)) {
+                TextButton(toggleMode) { Text(if (machine == null) "Use Y1" else "Preview") }
+            }
+        }
+        training?.let { TrainingProgressBar(it.size, it.index, it.done, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) }
+    } }
+    val details: @Composable (Modifier) -> Unit = { modifier ->
+        BoxWithConstraints(modifier) {
+            Column(Modifier.fillMaxWidth().verticalScroll(detailsScroll).heightIn(min = maxHeight)
+                .padding(horizontal = 16.dp, vertical = 4.dp)) {
+                selection?.let {
+                    SelectionCard(it.copy(kind = cardLabel), Modifier.fillMaxWidth(),
+                        onBagClick = { if (active) inspectBag = true },
+                        labelColor = if (running) colors.primary else Color.Unspecified, progress = trail)
+                }
+                val link = machine?.takeIf { direct }
+                val machineName = link?.connected
+                if (link != null && machineName != null) {
+                    val sport = selection?.let { it.customBag?.sport ?: it.placement.sport } ?: Sport.Tennis
+                    MachineLine(machineName, link.batteryPercent, sport, Modifier.padding(start = 4.dp, top = 12.dp))
+                }
+                Spacer(Modifier.weight(1f).heightIn(min = 16.dp))
+                val setLimit = changeBallLimit?.let { change ->
+                    { limit: Int? -> if (active && !running) { model.rearmLimit(); change(limit) } }
+                }
+                SessionStats(clock.elapsedAt(now), if (direct) launched?.toString() ?: "—" else "${clock.total}",
+                    if (direct) "Y1 count" else "Balls launched", ballLimit, limitReached, launched?.toInt() ?: 0,
+                    canChange = !running && !playWhenLoaded && !switching, changeLimit = setLimit)
+                Spacer(Modifier.weight(1f).heightIn(min = 16.dp))
+                val selectedFeed = if (direct) null else if (dynamicNodes != null) session.nodeFeeds.getOrNull(selectedIndex)
+                    else visits.getOrNull(selectedIndex)?.feed
+                val trail = selection?.targets?.isNotEmpty() == true || selection?.randomized == true
+                if (visits.isNotEmpty() && (!direct || multi && !trail)) {
+                    HorizontalDivider(Modifier.padding(bottom = 6.dp), color = colors.outlineVariant)
+                    PlacementControls(drill, multi, visits, dynamicNodes, if (direct) currentSlot else selectedIndex,
+                        selectedFeed, select = if (direct) null else ({ if (active) model.select(it) })) { feed ->
+                        if (!active) return@PlacementControls
+                        model.changeFeed(selectedIndex, feed, sessionNow())
+                    }
+                }
+            }
+        }
+    }
+    val status = when {
+        machine == null -> when {
+            running -> "Preview playing"
+            clock.runMs == 0L -> "Ready to preview"
+            else -> "Preview paused"
+        }
+        machine.connected == null -> machine.message ?: "Disconnected · Check the Y1"
+        controlLimit != null -> controlLimit
+        control.pending != null -> when (control.pending) {
+            Y1Command.Apply -> "Loading drill…"
+            Y1Command.TestShot -> "Testing shot…"
+            Y1Command.Play -> "Waiting for Y1 to play…"
+            Y1Command.Pause -> "Waiting for Y1 to pause…"
+            Y1Command.Exit -> "Waiting for idle…"
+            Y1Command.Acknowledge -> "Acknowledging alert…"
+        }
+        machine.noBall -> "Y1 reports no ball detected"
+        program == null -> compiled.exceptionOrNull()?.message ?: "Check the shot settings."
+        direct && report?.state == FeedState.Idle -> "Ready to play"
+        running -> FeedingStatus
+        report?.state == FeedState.Paused -> "Y1 paused"
+        report?.state == FeedState.Idle -> "Y1 idle"
+        else -> "Waiting for Y1 feeding status"
+    }
+    val machineStatus = listOfNotNull(machine?.connected, status).joinToString(" · ")
+    // Buttons never take their look from [active], so a sliding screen does not change under the user. Each click
+    // checks [active] itself.
+    val view = LocalView.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val landscape = maxWidth > maxHeight
+        val diameter = if (training != null && !landscape) minOf(196.dp, maxHeight * .27f)
+            else minOf(224.dp, maxHeight * if (landscape) .55f else .32f)
+        val controls: @Composable (Modifier) -> Unit = { modifier ->
+            Column(modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+                if (machine == null) {
+                    SessionAction(
+                        icon = if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        description = if (running) "Pause preview" else "Play preview",
+                        running = running, diameter = diameter, status = status,
+                        enabled = active && visits.isNotEmpty() && !switching, ready = visits.isNotEmpty() && !switching,
+                    ) {
+                        if (!active) return@SessionAction
+                        model.togglePreview(sessionNow())
+                        view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    }
+                } else if (direct && machine.connected == null) {
+                    SessionAction(Icons.Rounded.Bluetooth, "Reconnect", running = false, diameter = diameter,
+                        status = machineStatus, label = "Reconnect", tint = colors.bluetooth to colors.onBluetooth,
+                        enabled = active && !switching, ready = !switching, onClick = { if (active) reconnect() })
+                    Text(machineStatus, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                } else if (direct) {
+                    val action = if (running) Y1Command.Pause else Y1Command.Play
+                    // The Y1 drops the drill when it goes idle by itself, for example after Out of balls.
+                    val command = if (action == Y1Command.Play && !control.configured) Y1Command.Apply else action
+                    val actionLabel = when {
+                        action == Y1Command.Pause -> "Pause Y1"
+                        report?.state == FeedState.Paused || launched != null -> "Resume Y1"
+                        else -> "Play Y1"
+                    }
+                    val ready = !playWhenLoaded && (command != Y1Command.Apply || controlLimit == null) &&
+                        !control.leaving && !switching &&
+                        (command != Y1Command.Play || connection.playTapReady && control.program == program) &&
+                        control.permits(command, machine.feedReport.state, machine.noBall)
+                    SessionAction(
+                        icon = if (action == Y1Command.Pause) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        description = actionLabel, running = running, diameter = diameter, status = machineStatus,
+                        enabled = active && ready, ready = ready
+                    ) {
+                        if (!active) return@SessionAction
+                        if (command == Y1Command.Apply) loadAndPlay() else connection.playback(command, program)
+                    }
+                    // Normal feeding needs no line, but the line keeps its height so the button does not move.
+                    Text(if (status == FeedingStatus) "" else machineStatus, color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    Text(machineStatus, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    if (toggleMode != null && !ownsSession) SecondaryButton("Preview offline", toggleMode,
+                        Modifier.fillMaxWidth(), minHeight = 64.dp, onWash = true) { Icon(Icons.Rounded.PlayArrow, null) }
+                }
+                if (training != null) {
+                    val following = training.next
+                    if (limitReached) LimitLine(if (following == null) "Training complete" else "Ball limit reached")
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (training.previous != null && goPrevious != null) {
+                            PreviousDrillButton(busy = turning == PendingLeave.Previous, enabled = !switching,
+                                onClick = goPrevious, modifier = Modifier.fillMaxHeight())
+                        }
+                        Box(Modifier.weight(1f)) {
+                            when {
+                                following != null && goNext != null -> NextDrillButton(following, training.nextMovesBag,
+                                    emphasized = limitReached, busy = turning == PendingLeave.Next, enabled = !switching,
+                                    onClick = goNext)
+                                following == null && goFinish != null -> FinishTrainingButton(emphasized = limitReached,
+                                    busy = turning == PendingLeave.Finish, enabled = !switching, onClick = goFinish)
+                                following == null && limitReached -> PrimaryButton("Finish training", leave) {
+                                    Icon(Icons.Rounded.Check, null)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (landscape) {
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(.56f)) {
+                    title()
+                    details(Modifier.weight(1f).fillMaxWidth())
+                }
+                controls(Modifier.weight(.44f).fillMaxHeight())
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                title()
+                details(Modifier.weight(1f).fillMaxWidth())
+                controls(Modifier.fillMaxWidth())
+            }
+        }
+    }
+    if (limitPanel && ballLimit != null) {
+        val close = { limitPanel = false }
+        BallLimitPanel(ballLimit, preview = machine == null, dismiss = close,
+            next = goNext?.takeIf { training?.next != null }?.let { go -> { close(); go() } },
+            finish = goFinish?.takeIf { training?.next == null }?.let { go -> { close(); go() } })
+    }
+    if (inspectBag) {
+        selection?.let { BagSetupSheet(it.placement, it.customBag) { inspectBag = false } }
+    }
+}
+
+@Composable
+private fun SessionAction(icon: ImageVector, description: String, running: Boolean,
+    diameter: Dp, status: String, label: String? = null, tint: Pair<Color, Color>? = null, enabled: Boolean = true,
+    ready: Boolean = enabled, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val face = when {
+        !ready -> colors.surface
+        tint != null -> tint.first
+        running -> AdvancedRed
+        else -> colors.sessionPlay
+    }
+    val ink = when {
+        !ready -> colors.onSurfaceVariant
+        tint != null -> tint.second
+        running -> Color.White
+        else -> colors.onSessionPlay
+    }
+    val interactions = remember { MutableInteractionSource() }
+    val pressScale by rememberPressScale(interactions, .97f)
+    Box(Modifier.widthIn(max = diameter + WaveReach * 2).fillMaxWidth().aspectRatio(1f)) {
+        if (running) PlaybackWaves(Modifier.matchParentSize(), colors.primary)
+        val modifier = Modifier.fillMaxSize().padding(WaveReach)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .semantics {
+                contentDescription = description
+                stateDescription = status
+                role = Role.Button
+            }
+        val content: @Composable () -> Unit = {
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center) {
+                val iconFraction = if (label == null) .416f else .32f
+                Icon(icon, contentDescription = null, modifier = Modifier.size(diameter * iconFraction))
+                if (label != null) Text(label, style = MaterialTheme.typography.headlineSmall)
+            }
+        }
+        Surface(onClick, modifier, enabled = enabled, shape = CircleShape, color = face, contentColor = ink,
+            border = if (!ready) BorderStroke(1.dp, colors.outlineVariant) else null,
+            interactionSource = interactions, content = content)
+    }
+}
+
+private val WaveReach = 24.dp
+
+@Composable
+private fun PlaybackWaves(modifier: Modifier, color: Color) {
+    val phase by rememberInfiniteTransition(label = "Session playing").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing)), label = "Outward waves"
+    )
+    // On its own layer, so each frame redraws only the waves.
+    Canvas(modifier.graphicsLayer()) {
+        val reach = WaveReach.toPx()
+        val stroke = 2.dp.toPx()
+        val faceRadius = (size.minDimension / 2 - reach).coerceAtLeast(0f)
+        repeat(2) { index ->
+            val progress = (phase + index * .5f) % 1f
+            val radius = faceRadius + reach * progress - stroke / 2
+            drawCircle(color, radius.coerceAtLeast(0f), alpha = .38f * (1f - progress), style = Stroke(stroke))
+        }
+    }
+}
+
+@Composable
+private fun SessionStats(elapsedMs: Long, count: String, countLabel: String, limit: Int?, done: Boolean, floor: Int,
+    canChange: Boolean, changeLimit: ((Int?) -> Unit)?) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SessionStat("Elapsed", Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            Text(elapsedText(elapsedMs), style = NumberStyle.Large, maxLines = 1)
+        }
+        SessionStat("Balls", Modifier.weight(1f)) {
+            // Use the newest limit, so a held button counts on from the last step.
+            val latest by rememberUpdatedState(limit)
+            if (changeLimit != null) CountButton(false, canChange && limit != null, "Decrease ball limit", LimitButtonSize,
+                LimitIconSize) { changeLimit(BallLimit.fewer(latest, floor)) }
+            val shown = if (limit == null && elapsedMs == 0L && count == "0") "—" else count
+            val digits = shown.length + (limit?.toString()?.length ?: 0)
+            // A fixed slot, so − and + stay in place as the count and limit change.
+            val measurer = rememberTextMeasurer()
+            val slot = with(LocalDensity.current) {
+                measurer.measure(buildAnnotatedString {
+                    append("00")
+                    withStyle(NumberStyle.Suffix) { append("/000") }
+                }, NumberStyle.Large).size.width.toDp()
+            }
+            Text(buildAnnotatedString {
+                append(shown)
+                if (limit != null) withStyle(NumberStyle.Suffix.copy(color = colors.onSurfaceVariant)) { append("/$limit") }
+            }, Modifier.widthIn(min = slot).semantics {
+                contentDescription = "$countLabel $count" + when {
+                    limit != null -> ", ball limit $limit"
+                    changeLimit != null -> ", ball limit: Unlimited"
+                    else -> ""
+                }
+            },
+                style = if (digits > 5) NumberStyle.LargeLong else NumberStyle.Large,
+                color = if (done) colors.success else colors.onSurface, textAlign = TextAlign.Center, maxLines = 1)
+            if (changeLimit != null) CountButton(true, canChange && BallLimit.more(limit, floor) != null, "Increase ball limit",
+                LimitButtonSize, LimitIconSize) { BallLimit.more(latest, floor)?.let(changeLimit) }
+        }
+    }
+}
+
+private val LimitButtonSize = 34.dp
+private val LimitIconSize = 18.dp
+
+@Composable
+private fun LimitLine(text: String) {
+    val colors = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(Icons.Rounded.CheckCircle, null, Modifier.size(18.dp), tint = colors.success)
+        Text(text, style = MaterialTheme.typography.titleSmall, color = colors.success)
+    }
+}
+
+@Composable
+private fun PreviousDrillButton(busy: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    GreyButton(onClick, modifier.width(60.dp).heightIn(min = 60.dp).semantics { contentDescription = "Previous drill" },
+        enabled = enabled && !busy, edge = footEdge(), contentPadding = PaddingValues(0.dp)) {
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp).graphicsLayer(), color = LocalContentColor.current,
+            strokeWidth = 2.dp)
+        else Icon(Icons.Rounded.SkipPrevious, null, Modifier.size(28.dp))
+    }
+}
+
+@Composable
+private fun NextDrillButton(next: TrainingItem, movesBag: Boolean, emphasized: Boolean, busy: Boolean, enabled: Boolean,
+    onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val where = next.bagName
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).semantics(mergeDescendants = true) {
+        contentDescription = "Next drill: ${next.name}" + if (movesBag) ", move the bag to $where" else ""
+    }
+    val padding = PaddingValues(start = 18.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)
+    val body: @Composable RowScope.() -> Unit = {
+        Column(Modifier.weight(1f)) {
+            val ink = LocalContentColor.current
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Next drill", style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = .78f), maxLines = 1)
+                if (movesBag) BagMovePill(where, Modifier.weight(1f, fill = false))
+            }
+            Text(next.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(10.dp))
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp).graphicsLayer(), color = LocalContentColor.current,
+            strokeWidth = 2.dp)
+        else Icon(Icons.Rounded.SkipNext, null, Modifier.size(28.dp))
+    }
+    if (emphasized) ColouredButton(onClick, colors.primary, colors.onPrimary, modifier, enabled = enabled && !busy,
+        contentPadding = padding, body = body)
+    else GreyButton(onClick, modifier, enabled = enabled && !busy, edge = footEdge(), contentPadding = padding, body = body)
+}
+
+@Composable
+private fun MachineLine(name: String, percent: Int?, sport: Sport, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    Row(modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Icons.Rounded.BluetoothConnected, null, Modifier.size(18.dp), tint = colors.success)
+        Text(name, style = type.titleSmall, color = colors.onSurfaceVariant, maxLines = 1)
+        Text("·", style = type.titleSmall, color = colors.onSurfaceVariant)
+        BatteryGauge(percent, sport, Modifier.size(11.dp, 18.dp))
+        if (percent != null) Text("$percent%", style = NumberStyle.Small, color = colors.onSurface)
+    }
+}
+
+@Composable
+private fun footEdge() = BorderStroke(1.dp, MaterialTheme.colorScheme.footButtonEdge)
+
+@Composable
+private fun FinishTrainingButton(emphasized: Boolean, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)
+    val padding = PaddingValues(start = 18.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)
+    val body: @Composable RowScope.() -> Unit = {
+        Text("Finish training", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        Spacer(Modifier.width(10.dp))
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp).graphicsLayer(), color = LocalContentColor.current,
+            strokeWidth = 2.dp)
+        else Icon(Icons.Rounded.Flag, null, Modifier.size(26.dp))
+    }
+    if (emphasized) ColouredButton(onClick, colors.primary, colors.onPrimary, modifier, enabled = enabled && !busy,
+        contentPadding = padding, body = body)
+    else GreyButton(onClick, modifier, enabled = enabled && !busy, edge = footEdge(), contentPadding = padding, body = body)
+}
+
+@Composable
+private fun SessionStat(label: String, modifier: Modifier, value: @Composable RowScope.() -> Unit) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp), content = value)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+internal fun elapsedText(ms: Long): String {
+    val seconds = ms / 1000
+    val minutes = (seconds % 3600) / 60
+    val pad = { v: Long -> v.toString().padStart(2, '0') }
+    return if (seconds >= 3600) "${seconds / 3600}:${pad(minutes)}:${pad(seconds % 60)}" else "$minutes:${pad(seconds % 60)}"
+}
+
+@Composable
+private fun PlacementControls(drill: Drill?, multi: Boolean, visits: List<SessionVisit>, nodes: List<SessionNode>?,
+    selected: Int?, selectedFeed: Int?, select: ((Int) -> Unit)?, changeFeed: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val count = nodes?.size ?: visits.size
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        if (multi) {
+            LazyRow(Modifier.fillMaxWidth().selectableGroup().padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(count) { i ->
+                    val node = nodes?.get(i)
+                    val label = node?.label ?: (drill?.steps?.getOrNull(i)?.target ?: (i + 1)).toString()
+                    val chosen = selected == i
+                    val description = node?.description ?: "Step ${i + 1}, target $label"
+                    val innerHorizontal = if (label.length > 2) 6.dp else 0.dp
+                    Box(Modifier.height(48.dp).widthIn(min = 48.dp)
+                        .padding(4.dp).clip(CircleShape)
+                        .background(if (chosen) colors.primary else colors.surface)
+                        .border(1.dp, if (chosen) colors.primary else colors.outlineVariant, CircleShape)
+                        .then(if (select != null) Modifier.selectable(chosen, role = Role.RadioButton) { select(i) } else Modifier)
+                        .padding(horizontal = innerHorizontal)
+                        .clearAndSetSemantics {
+                            contentDescription = description
+                            this.selected = chosen
+                            if (select != null) {
+                                role = Role.RadioButton
+                                onClick { select(i); true }
+                            }
+                        }, contentAlignment = Alignment.Center) {
+                        Text(label, color = if (chosen) colors.onPrimary else colors.onSurface, style = NumberStyle.Small, maxLines = 1)
+                    }
+                }
+            }
+            HorizontalDivider(Modifier.padding(top = 4.dp, bottom = 2.dp), color = colors.outlineVariant)
+        }
+        if (select != null && selectedFeed != null) LevelSlider("Feed", selectedFeed, ProgramLevels.feed, change = changeFeed)
+    }
+}
+
+@Preview(showBackground = true, widthDp = 410, heightDp = 860)
+@Composable private fun TrainingSessionPreview() = AdvancedTheme { Surface(color = MaterialTheme.colorScheme.background) {
+    val drill = remember { Drill("Cross-court recovery", steps = listOf(Step(3), Step(7))) }
+    val model = remember { prepareTraining(drill, null, 0L).sessionModel(SavedStateHandle(), null, null) }
+    val next = TrainingItem(TrainingEntry("n"), Drill("Net rush", "n", bagPosition = BagPosition.M2), null)
+    val previous = TrainingItem(TrainingEntry("p"), Drill("Warmup", "p"), null)
+    var limit by remember { mutableStateOf<Int?>(50) }
+    TrainingSession(model, drill, null, null, back = {}, switchMode = null, ballLimit = limit, changeBallLimit = { limit = it },
+        training = SessionTraining("Saturday", 1, 3, next, nextMovesBag = true, done = setOf(0), previous),
+        next = {}, previous = {})
+} }
+
+private const val FeedingStatus = "Y1 reports active feeding"
