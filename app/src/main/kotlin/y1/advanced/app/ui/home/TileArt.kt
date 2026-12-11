@@ -2,7 +2,7 @@ package y1.advanced.app.ui.home
 
 import y1.advanced.app.R
 import y1.advanced.app.data.Sport
-import y1.advanced.app.ui.theme.homeCourt
+import y1.advanced.app.ui.theme.homeTileCourt
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
@@ -26,7 +26,7 @@ internal enum class TileGround(@DrawableRes val marks: Int) {
 @Composable
 internal fun TileArtwork(ground: TileGround, sport: Sport) {
     val colors = MaterialTheme.colorScheme
-    val court = colors.homeCourt(sport).court
+    val court = colors.homeTileCourt(sport)
     val padelCourt = ground == TileGround.Court && sport == Sport.Padel
     val marks = if (padelCourt) R.drawable.tile_padel_court_marks else ground.marks
     Image(painterResource(marks), contentDescription = null,

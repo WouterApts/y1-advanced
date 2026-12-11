@@ -12,7 +12,16 @@ import y1.advanced.app.devtools.debuggable
 import y1.advanced.app.machine.Y1Connection
 import y1.advanced.app.navigation.AdvancedApp
 import y1.advanced.app.ui.drill.CustomBagPositionsState
+import y1.advanced.app.ui.drill.DynamicMark
+import y1.advanced.app.ui.drill.HomeCourtTone
+import y1.advanced.app.ui.drill.LocalBagStyle
+import y1.advanced.app.ui.drill.LocalCourtSide
+import y1.advanced.app.ui.drill.LocalStartButton
 import y1.advanced.app.ui.drill.LocalCustomBagPositions
+import y1.advanced.app.ui.drill.dynamicMark
+import y1.advanced.app.ui.drill.homeCourtTone
+import y1.advanced.app.ui.theme.TennisHomeTone
+import y1.advanced.app.ui.theme.tennisHomeTone
 import y1.advanced.app.ui.theme.AdvancedTheme
 import y1.advanced.app.ui.theme.warmNeutralWash
 import android.os.Bundle
@@ -64,6 +73,18 @@ class MainActivity : ComponentActivity() {
                 store.advanceWelcome(Welcome.ChooseSport)
                 "Welcome sequence on Home"
             }
+            KeyEvent.KEYCODE_V -> {
+                dynamicMark = DynamicMark.entries[(dynamicMark.ordinal + 1) % DynamicMark.entries.size]
+                dynamicMark.label
+            }
+            KeyEvent.KEYCODE_C -> {
+                homeCourtTone = HomeCourtTone.entries[(homeCourtTone.ordinal + 1) % HomeCourtTone.entries.size]
+                homeCourtTone.label
+            }
+            KeyEvent.KEYCODE_G -> {
+                tennisHomeTone = TennisHomeTone.entries[(tennisHomeTone.ordinal + 1) % TennisHomeTone.entries.size]
+                tennisHomeTone.label
+            }
             else -> return
         }
         designToast?.cancel()
@@ -71,7 +92,9 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * In debug builds, L shows the column bands, P previews the machine popups and W replays the welcome sequence.
+     * In debug builds, L shows the column bands, P previews the machine popups, W replays the welcome sequence, V
+     * goes through the ways a card can show a dynamic drill, C through the colours of the court on Home's selected
+     * drill and G through the greens of Home's tennis tiles.
      * Text fields keep their keys.
      */
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
@@ -104,7 +127,10 @@ class MainActivity : ComponentActivity() {
                                 LocalCustomBagPositions provides CustomBagPositionsState(
                                     store.customPositions, store::saveCustomPosition, store::removeCustomPosition,
                                     store::drillsUsingCustomPosition
-                                )
+                                ),
+                                LocalBagStyle provides store.bagStyle,
+                                LocalStartButton provides store.startButton,
+                                LocalCourtSide provides store.courtSide
                             ) {
                                 AdvancedApp(this@MainActivity, store, connection) { useWash = it }
                                 popup?.let { preview ->

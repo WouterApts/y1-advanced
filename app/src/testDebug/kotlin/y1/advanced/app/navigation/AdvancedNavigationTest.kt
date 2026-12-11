@@ -45,6 +45,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -249,6 +250,44 @@ class AdvancedNavigationTest {
         rule.onNodeWithText("2 steps  ·  2 balls").assertIsDisplayed()
     }
 
+    @Test
+    fun theShotEditorMovesToThePreviousAndNextShot() {
+        store.save(Drill("Three Shots", id = "d-three", steps = listOf(Step(1), Step(3), Step(5))))
+        mountApp()
+
+        rule.onNodeWithText("My Drills").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Three Shots").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Edit").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription("Edit shot 1,", substring = true)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Edit Shot 1").assertIsDisplayed()
+        rule.onNodeWithText("1 / 3").assertIsDisplayed()
+        // The first shot has nothing before it.
+        rule.onNodeWithContentDescription("Previous shot").assertIsNotEnabled()
+
+        rule.onNodeWithContentDescription("Next shot").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Edit Shot 2").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Next shot").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Edit Shot 3").assertIsDisplayed()
+        rule.onNodeWithText("3 / 3").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Next shot").assertIsNotEnabled()
+
+        rule.onNodeWithContentDescription("Previous shot").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Edit Shot 2").assertIsDisplayed()
+        rule.onNodeWithText("2 / 3").assertIsDisplayed()
+
+        // Moving between shots changes nothing in the drill.
+        rule.onNodeWithText("Done").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("3 steps  ·  3 balls").assertIsDisplayed()
+    }
+
     private fun startFromEditorPreviewSheet(title: String) {
         // The 3D preview animates without end, so drive the clock by hand until Start dismisses it.
         rule.mainClock.autoAdvance = false
@@ -449,6 +488,21 @@ class AdvancedNavigationTest {
     }
 
     @Test
+    fun homeTilesStayInPlaceWhenSelectionHeightChanges() {
+        val training = Training("Empty training")
+        store.saveTraining(training)
+        store.select(training.id)
+        mountApp()
+        fun tileBounds() = listOf("Training", "My Drills", "New Drill", "Quick Shot").map {
+            rule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot
+        }
+        val before = tileBounds()
+        rule.runOnIdle { store.select(CUSTOM_ID) }
+        rule.onNodeWithText("Aim", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(before, tileBounds())
+    }
+
+    @Test
     fun homeSelectedQuickShotOpensScratchEditorWithStart() {
         store.select(CUSTOM_ID)
         mountApp()
@@ -618,7 +672,7 @@ class AdvancedNavigationTest {
     }
 
     @Test
-    fun drillCardsShowTheBagSideViewAndTheMenuWhenOpened() {
+    fun drillCardsShowTheBagPositionAndTheTargetsWhenOpened() {
         val node = DrillState(listOf(Step(3)), x = 120f, y = 120f, id = "n1")
         val dynamic = Drill("Dynamic Card", id = "d-dyn", graph = RandomGraph(listOf(node), startId = node.id))
         val sequence = Drill("Sequence Card", id = "d-seq", steps = listOf(Step(2), Step(7)))
@@ -633,17 +687,22 @@ class AdvancedNavigationTest {
         rule.onNodeWithText("My Drills").performClick()
         rule.waitForIdle()
 
-        // Closed cards: no type chip bar, no overflow menu, the bag as a side view without labels.
+        // Closed cards: no type chip bar, no overflow menu, the bag position written out, and no targets. A dynamic
+        // drill says so with a tag.
         rule.onNodeWithText("All").assertDoesNotExist()
         rule.onNodeWithContentDescription("More actions for Sequence Card").assertDoesNotExist()
         rule.onAllNodesWithContentDescription("Bag position: Baseline").onFirst().assertIsDisplayed()
-        rule.onNodeWithText("Baseline", useUnmergedTree = true).assertDoesNotExist()
-        rule.onNodeWithContentDescription("Dynamic, in random order").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Dynamic, in random order").assertDoesNotExist()
+        rule.onNode(hasText("Dynamic Card") and hasText("Dynamic")).assertIsDisplayed()
+        rule.onNode(hasText("Sequence Card") and hasText("Dynamic")).assertDoesNotExist()
 
-        // A custom position shows its name, with its parameters on one line below.
+        // A custom position shows only its parameters on the card; screen readers still hear its name. Each card
+        // also holds an unseen copy of its closed contents that sizes the name, so one of the two lines shows.
         rule.onNodeWithContentDescription("Bag position: Deuce corner, Left 2.5 m · 4 m · +15°").assertIsDisplayed()
-        rule.onNodeWithText("Deuce corner", useUnmergedTree = true).assertIsDisplayed()
-        rule.onNodeWithText("L\u202F2.5m\u2002|\u20024m\u2002|\u2002+15°", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("Deuce corner", useUnmergedTree = true).assertDoesNotExist()
+        val lines = rule.onAllNodesWithText("L\u202F2.5m\u2002|\u20024m\u2002|\u2002+15°", useUnmergedTree = true)
+        lines.assertCountEquals(2)
+        assertEquals(1, (0 until 2).count { lines[it].isDisplayed() })
 
         // Opening a card shows the overflow menu plus Edit and Start.
         rule.onNodeWithText("Sequence Card").performClick()
@@ -651,6 +710,11 @@ class AdvancedNavigationTest {
         rule.onNodeWithContentDescription("More actions for Sequence Card").assertIsDisplayed()
         rule.onNodeWithText("Edit").assertIsDisplayed()
         rule.onNodeWithText("Start").assertIsDisplayed()
+
+        // An open dynamic card shows its targets.
+        rule.onNodeWithText("Dynamic Card").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Dynamic, in random order").assertIsDisplayed()
     }
 
     @Test

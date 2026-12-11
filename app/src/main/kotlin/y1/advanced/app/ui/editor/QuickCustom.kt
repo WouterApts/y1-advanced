@@ -166,13 +166,14 @@ private fun SectionDivider() {
 }
 
 internal fun patternPreviewShots(shot: BasicShot, bag: BagPosition, customBag: CustomBagPosition? = null): List<PreviewShot> {
-    fun arc(aim: Float, label: String? = null) =
-        PreviewShot(ShotGeometry.flight(shot.speed, shot.angle, aim, shot.spin, bag, customBag = customBag), aim, label)
+    fun arc(aim: Float) =
+        PreviewShot(ShotGeometry.flight(shot.speed, shot.angle, aim, shot.spin, bag, customBag = customBag), aim, shot.runMode.label,
+            spin = shot.spin)
     return when (shot.runMode) {
-        RunMode.TWO_LINE -> listOf(arc(-shot.width, "Left"), arc(shot.width, "Right"))
+        RunMode.TWO_LINE -> listOf(arc(-shot.width), arc(shot.width))
         RunMode.SWEEP -> listOf(-10f, -5f, 0f, 5f, 10f, 5f, 0f, -5f).map { arc(it) }
         // Random patterns play without end through [randomShotPreview]. These are their lanes.
-        RunMode.TWO_LINE_RANDOM -> listOf(arc(-shot.width, "Left"), arc(shot.width, "Right"))
+        RunMode.TWO_LINE_RANDOM -> listOf(arc(-shot.width), arc(shot.width))
         RunMode.OSCILLATE -> shot.randomAims().map { arc(it) }
         else -> listOf(arc(shot.aim))
     }

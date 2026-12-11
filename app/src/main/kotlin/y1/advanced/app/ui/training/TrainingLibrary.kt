@@ -14,7 +14,7 @@ import y1.advanced.app.data.TrainingEntry
 import y1.advanced.app.data.TrainingItem
 import y1.advanced.app.data.TrainingPlace
 import y1.advanced.app.data.rankTags
-import y1.advanced.app.ui.components.BottomAction
+import y1.advanced.app.ui.components.FloatingBottomAction
 import y1.advanced.app.ui.components.CreateButton
 import y1.advanced.app.ui.components.PageTitle
 import y1.advanced.app.ui.components.SlideUpOverlay
@@ -127,6 +127,7 @@ internal fun Trainings(store: AdvancedStore, selectedId: String, detail: String?
                 HistoryButton(compact = searchOpen, history)
             }
             // Measure card names once from the grid width, so the first frame already has each row's final height.
+            var barHeight by remember { mutableStateOf(0.dp) }
             BoxWithConstraints(Modifier.weight(1f)) {
                 val titleWidthPx = with(density) { ((maxWidth - 32.dp - CardGap) / 2 - 24.dp).roundToPx().coerceAtLeast(1) }
                 val fitted = remember(titleWidthPx, measurer) { HashMap<String, Pair<TextStyle, Int>>() }
@@ -141,7 +142,7 @@ internal fun Trainings(store: AdvancedStore, selectedId: String, detail: String?
                 fun rowLines(list: List<Training>, i: Int) =
                     listOfNotNull(list.getOrNull(i), list.getOrNull(i xor 1)).maxOf { fitName(it.name).second }
                 LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), state = grid,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + barHeight),
                     horizontalArrangement = Arrangement.spacedBy(CardGap), verticalArrangement = Arrangement.spacedBy(CardGap)) {
                     itemsIndexed(builtIn, key = { _, it -> it.id }) { i, training ->
                         val items = store.itemsOf(training)
@@ -167,9 +168,10 @@ internal fun Trainings(store: AdvancedStore, selectedId: String, detail: String?
                         item(key = "no-match", span = { GridItemSpan(maxLineSpan) }) { EmptyLine("No trainings match") }
                     }
                 }
+                FloatingBottomAction({ barHeight = it }) {
+                    CreateButton("Create training", { naming = true }, large = true) { Icon(Icons.Rounded.Add, null) }
+                }
             }
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = .7f))
-            BottomAction { CreateButton("Create training", { naming = true }, large = true) { Icon(Icons.Rounded.Add, null) } }
         }
         SlideUpOverlay(detailPreset) { preset, active ->
             PresetDetail(preset, selected = preset.id == selectedId, active = active,

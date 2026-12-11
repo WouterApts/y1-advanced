@@ -109,6 +109,13 @@ class AdvancedStore(context: Context) {
         private set
     var inlineDrillPreview by mutableStateOf(prefs.getBoolean("inlineDrillPreview", true))
         private set
+    var bagStyle by mutableStateOf(BagStyle.entries.firstOrNull { it.name == prefs.getString("bagStyle", null) } ?: BagStyle.Text)
+        private set
+    var startButton by mutableStateOf(
+        StartButton.entries.firstOrNull { it.name == prefs.getString("startButton", null) } ?: StartButton.Below)
+        private set
+    var courtSide by mutableStateOf(CourtSide.entries.firstOrNull { it.name == prefs.getString("courtSide", null) } ?: CourtSide.Right)
+        private set
     val allTags by derivedStateOf { cleanTags(drills.flatMap { it.tags }) }
     val tagLibrary: TagLibrary = object : TagLibrary {
         override val tags get() = allTags
@@ -327,6 +334,18 @@ class AdvancedStore(context: Context) {
         inlineDrillPreview = value
         prefs.edit().putBoolean("inlineDrillPreview", value).apply()
     }
+    fun changeBagStyle(value: BagStyle) {
+        bagStyle = value
+        prefs.edit().putString("bagStyle", value.name).apply()
+    }
+    fun changeStartButton(value: StartButton) {
+        startButton = value
+        prefs.edit().putString("startButton", value.name).apply()
+    }
+    fun changeCourtSide(value: CourtSide) {
+        courtSide = value
+        prefs.edit().putString("courtSide", value.name).apply()
+    }
     internal fun exportBackup(trainingIds: Set<String>, drillIds: Set<String>): LibraryBackup =
         buildBackup(sport, trainings, drills, customPositions, trainingIds, drillIds)
     internal fun importBackup(backup: LibraryBackup, trainingIds: Set<String>, drillIds: Set<String>): ImportResult {
@@ -348,3 +367,12 @@ class AdvancedStore(context: Context) {
         return ImportResult(merged.trainingsAdded, merged.drillsAdded, target)
     }
 }
+
+/** How drill cards show where the bag stands: written out, or as a small side view. */
+enum class BagStyle { Text, Graphic }
+
+/** Where an open drill card puts its buttons: above the 3D view, with the targets below it, or the other way round. */
+enum class StartButton { Above, Below }
+
+/** Which side of a drill card the small court with the landing dots takes. */
+enum class CourtSide { Left, Right }

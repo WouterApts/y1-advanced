@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -58,6 +61,25 @@ internal fun Sport.shotCourt(): CourtPalette {
 internal class HomeCourtColours(val court: Color, val surround: Color, val haze: Color, val line: Color,
     val walls: Color = Color.Transparent)
 
+/**
+ * Colour versions of the tennis green on Home's Training and My Drills tiles, to compare. In debug builds the G key goes
+ * through them. Only their court colour is used.
+ */
+internal enum class TennisHomeTone(val label: String, val colours: HomeCourtColours) {
+    Sage("Tennis: sage", HomeCourtColours(court = Color(0xFF7DB594), surround = Color(0xFFA9CEB6),
+        haze = Color(0xFFE5F0E9), line = Color.White)),
+    SageCoolHaze("Tennis: sage, cool haze", HomeCourtColours(court = Color(0xFF7DB594), surround = Color(0xFFA9CEB6),
+        haze = Color(0xFFE1EEF1), line = Color.White)),
+    Clear("Tennis: clearer green", HomeCourtColours(court = Color(0xFF63AA82), surround = Color(0xFFA6CCB4),
+        haze = Color(0xFFE1EEEC), line = Color.White)),
+    Teal("Tennis: teal green", HomeCourtColours(court = Color(0xFF50A88F), surround = Color(0xFF9ECCBF),
+        haze = Color(0xFFE1EEF0), line = Color.White)),
+    Emerald("Tennis: emerald", HomeCourtColours(court = Color(0xFF429D72), surround = Color(0xFF98C7AF),
+        haze = Color(0xFFE1EEEF), line = Color.White))
+}
+
+internal var tennisHomeTone by mutableStateOf(TennisHomeTone.Clear)
+
 private val HomeTennisLight = HomeCourtColours(court = Color(0xFF7DB594), surround = Color(0xFFA9CEB6),
     haze = Color(0xFFE5F0E9), line = Color.White)
 
@@ -74,6 +96,10 @@ internal fun ColorScheme.homeCourt(sport: Sport) = when {
     sport == Sport.Padel -> if (isLight) HomePadelLight else HomePadelDark
     else -> if (isLight) HomeTennisLight else HomeTennisDark
 }
+
+/** The court green on Home's Training and My Drills tiles. In light tennis it is [tennisHomeTone]'s. */
+internal fun ColorScheme.homeTileCourt(sport: Sport) =
+    if (sport != Sport.Padel && isLight) tennisHomeTone.colours.court else homeCourt(sport).court
 
 internal class CoverSceneColours(val sky: Color, val farHill: Color, val nearHill: Color)
 

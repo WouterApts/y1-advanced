@@ -65,7 +65,7 @@ data class Drill(
 
 @Serializable
 enum class RunMode(val label: String) {
-    NORMAL("Fixed"), OSCILLATE("Random"), SWEEP("Sweep"), TWO_LINE("2-Line"), TWO_LINE_RANDOM("2-Line Random");
+    NORMAL("Single"), OSCILLATE("Random"), SWEEP("Sweep"), TWO_LINE("2-Line"), TWO_LINE_RANDOM("2-Line Random");
 
     val symmetric get() = this == TWO_LINE || this == TWO_LINE_RANDOM || this == OSCILLATE
     val random get() = this == TWO_LINE_RANDOM || this == OSCILLATE
@@ -81,7 +81,7 @@ enum class RunMode(val label: String) {
 data class BasicShot(val speed: Int = 3, val angle: Int = 60, val spin: Int = 0, val feed: Int = 3,
     val runMode: RunMode = RunMode.NORMAL, val recoveryCheck: Boolean = false,
     val aim: Float = 0f,
-    /** The ± width of a two-sided pattern. Fixed uses [aim] instead. Null gives the pattern's default width. */
+    /** The ± width of a two-sided pattern. Single uses [aim] instead. Null gives the pattern's default width. */
     val spread: Float? = null) {
     fun details() = listOf("Speed" to "$speed", "Feed" to "$feed", "Angle" to "${angle}°", "Spin" to "$spin")
     val width get() = (spread ?: runMode.defaultWidth).coerceIn(RunMode.widths.first(), RunMode.widths.last())

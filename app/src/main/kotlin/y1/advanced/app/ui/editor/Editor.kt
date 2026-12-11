@@ -253,8 +253,11 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
             }
         }
         SlideUpOverlay(editingStep) { step, active ->
-            val number = drill.steps.indexOfFirst { it.id == step.id }.let { if (it >= 0) it + 1 else 1 }
+            val position = drill.steps.indexOfFirst { it.id == step.id }
+            val number = if (position >= 0) position + 1 else 1
             EditStep(step, number, bag = drill.placement, customBag = drill.customBag,
+                shots = drill.steps.size,
+                goTo = if (position < 0) null else { i -> drill.steps.getOrNull(i)?.let { if (active) editing = it.id } },
                 onBag = { b, c -> if (active) onChange(latestDrill.withBag(b, c)) },
                 change = { replacement ->
                 if (!active) return@EditStep

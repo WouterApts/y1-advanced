@@ -62,7 +62,7 @@ internal fun drillPreviewShots(drill: Drill, random: Random): List<PreviewShot> 
             val flight = ShotGeometry.flight(step.speed, step.angle, step.heading, step.spin, drill.placement, customBag = drill.customBag)
             val target = TargetPreview(step.target, step.count)
             repeat(step.count) { ball ->
-                add(PreviewShot(flight, step.heading, visit = PreviewVisit(index, target, ball + 1)))
+                add(PreviewShot(flight, step.heading, drill.type.label, visit = PreviewVisit(index, target, ball + 1), spin = step.spin))
             }
         }
     }
@@ -77,9 +77,8 @@ internal fun randomShotPreview(shot: BasicShot, bag: BagPosition, customBag: Cus
     val first = draw.next()
     val aims = listOf(first) + shot.randomAims().filter { it != first }
     val shots = aims.map { aim ->
-        // Random's lanes are spread over the court, so only the two-sided pattern names its side.
-        val label = if (shot.runMode == RunMode.OSCILLATE) null else if (aim < 0f) "Left" else "Right"
-        PreviewShot(ShotGeometry.flight(shot.speed, shot.angle, aim, shot.spin, bag, customBag = customBag), aim, label)
+        PreviewShot(ShotGeometry.flight(shot.speed, shot.angle, aim, shot.spin, bag, customBag = customBag), aim, shot.runMode.label,
+            spin = shot.spin)
     }
     return EndlessPreview(shots) { aims.indexOf(draw.next()) }
 }
@@ -102,7 +101,8 @@ internal fun endlessPreview(drill: Drill, random: Random = Random.Default): Endl
             val target = TargetPreview(step.target, step.count)
             repeat(step.count) { ball ->
                 balls += Ball(state, member, ball + 1, step.count)
-                shots += PreviewShot(flight, step.heading, visit = PreviewVisit(balls.size - 1, target, ball + 1))
+                shots += PreviewShot(flight, step.heading, drill.type.label, visit = PreviewVisit(balls.size - 1, target, ball + 1),
+                    spin = step.spin)
             }
         }
     }

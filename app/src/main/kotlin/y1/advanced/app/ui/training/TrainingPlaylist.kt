@@ -31,9 +31,9 @@ import y1.advanced.app.ui.drill.BagIcon
 import y1.advanced.app.ui.drill.BallLimitStepper
 import y1.advanced.app.ui.drill.CardActionHeight
 import y1.advanced.app.ui.drill.DrillCard
+import y1.advanced.app.ui.drill.DrillCardShape
 import y1.advanced.app.ui.drill.DrillPreviewButton
 import y1.advanced.app.ui.drill.TrainingProgressBar
-import y1.advanced.app.ui.drill.cardOpenExtra
 import y1.advanced.app.ui.drill.revealOpening
 import y1.advanced.app.ui.editor.StepSwipe
 import y1.advanced.app.ui.library.drillTypeIcon
@@ -61,7 +61,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -99,15 +98,12 @@ internal fun Playlist(store: AdvancedStore, training: Training, current: Int?, d
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     var openEntry by rememberSaveable(training.id) { mutableStateOf<String?>(null) }
-    val density = LocalDensity.current
     BackHandler(editing && items.isNotEmpty()) { editing = false }
 
-    fun extraFor(item: TrainingItem?) = with(density) { cardOpenExtra(store.inlineDrillPreview, item?.cardDrill).toPx() }
-    fun tap(index: Int, item: TrainingItem) {
+    fun tap(item: TrainingItem) {
         if (openEntry == item.entry.id) { openEntry = null; return }
-        val previous = items.indexOfFirst { it.entry.id == openEntry }
         openEntry = item.entry.id
-        scope.revealOpening(list, item.entry.id, extraFor(item), if (previous in 0 until index) extraFor(items[previous]) else 0f)
+        scope.revealOpening(list, item.entry.id)
     }
 
     fun change(next: Training) = store.saveTraining(next)
@@ -222,7 +218,7 @@ internal fun Playlist(store: AdvancedStore, training: Training, current: Int?, d
                         }
                     } else TrainingStep(first, last, moves, nextMoves, disc = { StepDisc(index, index == marked, index in done) }) {
                         PlayCard(item, marked = index == marked, open = openEntry == item.entry.id,
-                            inlinePreview = store.inlineDrillPreview, tap = { tap(index, item) },
+                            inlinePreview = store.inlineDrillPreview, tap = { tap(item) },
                             startHere = { start(index) }, edit = edit,
                             customize = { preset -> customizing = preset.id })
                     }
@@ -397,7 +393,7 @@ private fun EditCard(item: TrainingItem, dragging: Boolean, actions: List<Custom
     val colors = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     val drill = remember(item.drill, item.preset) { item.cardDrill }
-    Surface(shape = MaterialTheme.shapes.large, shadowElevation = if (dragging) 5.dp else 0.dp) {
+    Surface(shape = DrillCardShape, shadowElevation = if (dragging) 5.dp else 0.dp) {
         StepSwipe(Modifier.fillMaxWidth(), gesturesEnabled = !dragging, copy = copy, remove = remove) {
             // A plain background under the card keeps the swipe colours out of its rounded corners.
             Box(Modifier.weight(1f).background(colors.surface)) {

@@ -241,7 +241,7 @@ private fun HomeSelection(selection: Selection?, onClick: () -> Unit) {
         .clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onClick)
         .heightIn(min = 48.dp).padding(horizontal = 2.dp),
         contentAlignment = Alignment.CenterStart) {
-        if (selection != null) SelectionSummary(selection, onHome = true)
+        if (selection != null) SelectionSummary(selection)
         else Text("Choose a drill", style = MaterialTheme.typography.titleLarge)
     }
 }

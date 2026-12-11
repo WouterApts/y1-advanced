@@ -10,7 +10,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 /** Shows the editor court's column bands, toggled with L in debug builds. */
 val LocalColumnBands = staticCompositionLocalOf { false }
 
-internal val DesignKeys = setOf(KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_W)
+internal val DesignKeys = setOf(KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_V,
+    KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_G)
 
 internal val ComponentActivity.debuggable get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
