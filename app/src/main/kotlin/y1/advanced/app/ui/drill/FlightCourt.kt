@@ -66,8 +66,9 @@ private val padelCorners = listOf(-1f, 1f).flatMap { x ->
 }
 private fun corners(sport: Sport) = if (sport == Sport.Padel) padelCorners else courtCorners
 
+/** [spin] is the machine's spin level: positive is topspin, negative is backspin. */
 internal data class PreviewShot(val flight: ShotFlight, val aim: Float, val label: String? = null,
-    val visit: PreviewVisit? = null)
+    val visit: PreviewVisit? = null, val spin: Int = 0)
 
 /** [headroom] is the height in metres that the view fits, for padel's walls. */
 internal class CourtCamera(size: Size, yaw: Float, tilt: Float, flights: List<ShotFlight>, sport: Sport = Sport.Tennis,
@@ -370,7 +371,6 @@ internal fun FlightCourt(speed: Int, angle: Int, aim: Float, spin: Int, bag: Bag
         }
         Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp)) {
             if (miss != null) MissStatus(miss)
-            else label?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant) }
         }
     }
 }
@@ -543,7 +543,6 @@ internal fun PresetFlightCourt(shots: List<PreviewShot>, bag: BagPosition, modif
                 }
             })
             Column(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp), horizontalAlignment = Alignment.End) {
-                active.label?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant) }
                 status?.let { MissStatus(it) }
             }
         }

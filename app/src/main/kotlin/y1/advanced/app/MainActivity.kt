@@ -1,7 +1,6 @@
 package y1.advanced.app
 
 import y1.advanced.app.data.AdvancedStore
-import y1.advanced.app.data.Welcome
 import y1.advanced.app.devtools.DesignKeys
 import y1.advanced.app.devtools.LocalColumnBands
 import y1.advanced.app.devtools.LocalNextPopup
@@ -12,6 +11,9 @@ import y1.advanced.app.devtools.debuggable
 import y1.advanced.app.machine.Y1Connection
 import y1.advanced.app.navigation.AdvancedApp
 import y1.advanced.app.ui.drill.CustomBagPositionsState
+import y1.advanced.app.ui.drill.LocalBagStyle
+import y1.advanced.app.ui.drill.LocalCourtSide
+import y1.advanced.app.ui.drill.LocalStartButton
 import y1.advanced.app.ui.drill.LocalCustomBagPositions
 import y1.advanced.app.ui.theme.AdvancedTheme
 import y1.advanced.app.ui.theme.warmNeutralWash
@@ -60,20 +62,13 @@ class MainActivity : ComponentActivity() {
                 columnBands = !columnBands
                 "Column bands ${if (columnBands) "on" else "off"}"
             }
-            KeyEvent.KEYCODE_W -> {
-                store.advanceWelcome(Welcome.ChooseSport)
-                "Welcome sequence on Home"
-            }
             else -> return
         }
         designToast?.cancel()
         designToast = Toast.makeText(this, label, Toast.LENGTH_SHORT).also { it.show() }
     }
 
-    /**
-     * In debug builds, L shows the column bands, P previews the machine popups and W replays the welcome sequence.
-     * Text fields keep their keys.
-     */
+    /** In debug builds, L shows the column bands and P previews the machine popups. Text fields keep their keys. */
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode in DesignKeys && debuggable) { flipDesign(event); return true }
         return super.onKeyUp(keyCode, event)
@@ -104,7 +99,10 @@ class MainActivity : ComponentActivity() {
                                 LocalCustomBagPositions provides CustomBagPositionsState(
                                     store.customPositions, store::saveCustomPosition, store::removeCustomPosition,
                                     store::drillsUsingCustomPosition
-                                )
+                                ),
+                                LocalBagStyle provides store.bagStyle,
+                                LocalStartButton provides store.startButton,
+                                LocalCourtSide provides store.courtSide
                             ) {
                                 AdvancedApp(this@MainActivity, store, connection) { useWash = it }
                                 popup?.let { preview ->

@@ -202,7 +202,7 @@ class SportTest {
         assertEquals(10f, customBagMaxDepth(Sport.Padel), .001f)
 
         val pos = CustomBagPosition(id = "c1", name = "Ad wide", x = -2.5f, fromBack = 4f, angleDeg = 15, sport = Sport.Tennis)
-        assertEquals("L\u202F2.5m\u2002|\u20024m\u2002|\u2002+15°", pos.compactSummary(Color.Gray).text)
+        assertEquals("Left\u202F2.5m\u2002|\u20024m\u2002|\u2002+15°", pos.compactSummary(Color.Gray).text)
         assertEquals("Left 2.5 m · 4 m · +15°", pos.detailSummary())
         assertEquals("Centre\u2002|\u20020m\u2002|\u2002−20°",
             CustomBagPosition(name = "Zero", x = 0f, fromBack = 0f, angleDeg = -20).compactSummary(Color.Gray).text)

@@ -20,6 +20,7 @@ import y1.advanced.app.data.tagMatchCounts
 import y1.advanced.app.geometry.ShotFlight
 import y1.advanced.app.geometry.ShotGeometry
 import y1.advanced.app.ui.components.BottomAction
+import y1.advanced.app.ui.components.FloatingBottomAction
 import y1.advanced.app.ui.components.Caption
 import y1.advanced.app.ui.components.CreateButton
 import y1.advanced.app.ui.components.DialogDismissButton
@@ -45,7 +46,6 @@ import y1.advanced.app.ui.drill.PreviewShot
 import y1.advanced.app.ui.drill.SideViewBagPicker
 import y1.advanced.app.ui.drill.SideViewHeight
 import y1.advanced.app.ui.drill.TargetTrail
-import y1.advanced.app.ui.drill.cardOpenExtra
 import y1.advanced.app.ui.drill.centredBagPositions
 import y1.advanced.app.ui.drill.compactSummary
 import y1.advanced.app.ui.drill.drillPreviewShots
@@ -165,15 +165,16 @@ internal fun presetPreviewShots(preset: Preset): List<PreviewShot> {
     return when (shot.runMode) {
         RunMode.TWO_LINE, RunMode.TWO_LINE_RANDOM -> listOf(-shot.width, shot.width).map { aim ->
             PreviewShot(clearOrEstimate(shot.speed, shot.angle, aim, shot.spin, landingZ, clearance), aim,
-                if (aim < 0f) "Left" else "Right")
+                shot.runMode.label, spin = shot.spin)
         }
         RunMode.SWEEP -> listOf(-10f, -5f, 0f, 5f, 10f, 5f, 0f, -5f).map { aim ->
-            PreviewShot(clearOrEstimate(shot.speed, shot.angle, aim, shot.spin, landingZ, clearance), aim)
+            PreviewShot(clearOrEstimate(shot.speed, shot.angle, aim, shot.spin, landingZ, clearance), aim, shot.runMode.label, spin = shot.spin)
         }
         RunMode.OSCILLATE -> listOf(-10f, 5f, -5f, 10f, 0f).map { aim ->
-            PreviewShot(clearOrEstimate(shot.speed, shot.angle, aim, shot.spin, landingZ, clearance), aim)
+            PreviewShot(clearOrEstimate(shot.speed, shot.angle, aim, shot.spin, landingZ, clearance), aim, shot.runMode.label, spin = shot.spin)
         }
-        RunMode.NORMAL -> listOf(PreviewShot(clearOrEstimate(shot.speed, shot.angle, shot.aim, shot.spin, landingZ, clearance), shot.aim))
+        RunMode.NORMAL -> listOf(PreviewShot(clearOrEstimate(shot.speed, shot.angle, shot.aim, shot.spin, landingZ, clearance),
+            shot.aim, shot.runMode.label, spin = shot.spin))
     }
 }
 
@@ -220,7 +221,6 @@ fun Drills(store: AdvancedStore, selectedId: String, focusId: String?, created: 
     val list = rememberLazyListState(initialFirstVisibleItemIndex = visibleDrills.indexOfFirst { it.id == focusId }.coerceAtLeast(0))
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
     LaunchedEffect(arrivingId) {
         val id = arrivingId ?: return@LaunchedEffect
         // A copy can sort out of view. Wait until the list has placed it.
@@ -232,14 +232,10 @@ fun Drills(store: AdvancedStore, selectedId: String, focusId: String?, created: 
         delay(DrillArrivalMillis.toLong())
         arrivingId = null
     }
-    fun extraFor(drill: Drill?) = with(density) { cardOpenExtra(store.inlineDrillPreview, drill).toPx() }
     fun toggle(drill: Drill) {
-        val previous = visibleDrills.indexOfFirst { it.id == openId }
-        val previousDrill = visibleDrills.getOrNull(previous)
         openId = if (openId == drill.id) null else drill.id
         if (openId == null) return
-        val index = visibleDrills.indexOf(drill)
-        scope.revealOpening(list, drill.id, extraFor(drill), if (previous in 0 until index) extraFor(previousDrill) else 0f)
+        scope.revealOpening(list, drill.id)
     }
     fun selectType(type: DrillType?) { store.drillFilter = filter.copy(type = type) }
     fun selectBag(key: String?) { store.drillFilter = filter.copy(bagKey = key) }
@@ -312,9 +308,10 @@ fun Drills(store: AdvancedStore, selectedId: String, focusId: String?, created: 
             }
             HorizontalDivider(color = colors.outlineVariant.copy(alpha = .7f))
         }
+        var barHeight by remember { mutableStateOf(0.dp) }
         Box(Modifier.weight(1f)) {
         LazyColumn(Modifier.fillMaxSize(), state = list,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + barHeight),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (store.drills.isEmpty()) item {
                 Text("No saved drills yet", Modifier.fillMaxWidth().padding(vertical = 24.dp),
@@ -335,10 +332,11 @@ fun Drills(store: AdvancedStore, selectedId: String, focusId: String?, created: 
                     addToTraining = { addingToTraining = drill.id })
             }
         }
-        SnackbarHost(messages, Modifier.align(Alignment.BottomCenter))
+        FloatingBottomAction({ barHeight = it }, seeThrough = false) {
+            CreateButton("Create drill", create, large = true) { Icon(Icons.Rounded.Add, null) }
         }
-        HorizontalDivider(color = colors.outlineVariant.copy(alpha = .7f))
-        BottomAction { CreateButton("Create drill", create, large = true) { Icon(Icons.Rounded.Add, null) } }
+        SnackbarHost(messages, Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight))
+        }
     }
     if (sorting) {
         DrillSortFilterSheet(store.sport, store.drillSort, presentTypes, selectedType, filterBags, activeBagOption,

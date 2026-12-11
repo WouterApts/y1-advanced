@@ -1,7 +1,12 @@
 package y1.advanced.app.ui.settings
 
 import y1.advanced.app.data.AdvancedStore
+import y1.advanced.app.data.BagPosition
+import y1.advanced.app.data.BagStyle
+import y1.advanced.app.data.CourtSide
 import y1.advanced.app.data.LibraryBackup
+import y1.advanced.app.data.Sport
+import y1.advanced.app.data.StartButton
 import y1.advanced.app.data.backupFileName
 import y1.advanced.app.data.decodeBackup
 import y1.advanced.app.data.encodeBackup
@@ -11,10 +16,15 @@ import y1.advanced.app.ui.components.DialogDismissButton
 import y1.advanced.app.ui.components.PageTitle
 import y1.advanced.app.ui.components.headerBand
 import y1.advanced.app.ui.components.showBriefSnackbar
+import y1.advanced.app.ui.drill.BagPositionLine
+import y1.advanced.app.ui.theme.AdvancedRed
 import y1.advanced.app.ui.theme.AdvancedTheme
+import y1.advanced.app.ui.theme.isLight
+import y1.advanced.app.ui.theme.shotCourt
 import android.content.pm.ApplicationInfo
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -36,10 +46,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -109,6 +125,13 @@ fun Settings(store: AdvancedStore, connectedMachine: String? = null, onCalibrate
         onWarningChange = store::setWarningEnabled,
         inlineDrillPreview = store.inlineDrillPreview,
         onInlineDrillPreviewChange = store::setInlineDrillPreviewEnabled,
+        bagStyle = store.bagStyle,
+        bagPreview = store.sport.bagPositions[2],
+        onBagStyleChange = store::changeBagStyle,
+        startButton = store.startButton,
+        onStartButtonChange = store::changeStartButton,
+        courtSide = store.courtSide,
+        onCourtSideChange = store::changeCourtSide,
         calibrationStatus = calibrationStatus,
         canResetCalibration = activeCalibration != null,
         onResetCalibration = { store.clearCalibration(connectedMachine ?: "default") },
@@ -175,6 +198,13 @@ private fun SettingsContent(
     onWarningChange: (Boolean) -> Unit,
     inlineDrillPreview: Boolean,
     onInlineDrillPreviewChange: (Boolean) -> Unit,
+    bagStyle: BagStyle,
+    bagPreview: BagPosition,
+    onBagStyleChange: (BagStyle) -> Unit,
+    startButton: StartButton,
+    onStartButtonChange: (StartButton) -> Unit,
+    courtSide: CourtSide,
+    onCourtSideChange: (CourtSide) -> Unit,
     calibrationStatus: String,
     canResetCalibration: Boolean,
     onResetCalibration: () -> Unit,
@@ -202,12 +232,10 @@ private fun SettingsContent(
         Column(Modifier.fillMaxSize()) {
             PageTitle("Settings", back, modifier = Modifier.headerBand(scroll.canScrollBackward))
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(bottom = 24.dp)) {
-                SettingsGroup("Training") {
-                    SettingsSwitchRow("Training warning", warning, onWarningChange)
-                    SettingsDivider(start = 20.dp)
-                    SettingsSwitchRow("Inline drill preview", inlineDrillPreview, onInlineDrillPreviewChange)
-                }
                 SettingsGroup("Machine") {
+                    SettingsSwitchRow("Safety reminder", warning, onWarningChange,
+                        detail = "Show a reminder before the Y1 starts a drill")
+                    SettingsDivider(start = 20.dp)
                     SettingsRow(Icons.Rounded.MyLocation, colors.primary, TrajectoryCalibration.title, onCalibrate,
                         detail = calibrationStatus) {
                         if (canResetCalibration) {
@@ -215,6 +243,23 @@ private fun SettingsContent(
                                 Icon(Icons.Rounded.RestartAlt, "Reset calibration", tint = colors.onSurfaceVariant)
                             }
                         }
+                    }
+                }
+                SettingsGroup("Drill cards") {
+                    SettingsSwitchRow("3D preview on open", inlineDrillPreview, onInlineDrillPreviewChange,
+                        detail = "Opening a drill card plays its shots in 3D")
+                    SettingsDivider(start = 20.dp)
+                    ChoiceRow("Court side", CourtSide.entries, courtSide, onCourtSideChange,
+                        label = { if (it == CourtSide.Left) "Left" else "Right" }) {
+                        Box(Modifier.width(SketchWidth)) { CardSketch(it) }
+                    }
+                    SettingsDivider(start = 20.dp)
+                    ChoiceRow("Bag position", BagStyle.entries, bagStyle, onBagStyleChange,
+                        label = { if (it == BagStyle.Text) "Text" else "Graphic" }) { BagPositionLine(bagPreview, null, it) }
+                    SettingsDivider(start = 20.dp)
+                    ChoiceRow("Start button", StartButton.entries, startButton, onStartButtonChange,
+                        label = { if (it == StartButton.Above) "Above" else "Below" }) {
+                        Caption(if (it == StartButton.Above) "Above the 3D view" else "Below the 3D view")
                     }
                 }
                 SettingsGroup("Library · $sportLabel") {
@@ -274,12 +319,99 @@ private fun SettingsDivider(start: Dp = RowTextStart) {
 
 private val RowTextStart = 60.dp
 
+/**
+ * A setting on one line: its title over a small [preview] of the current choice, and the choices side by side in a
+ * segmented control on the right.
+ */
 @Composable
-private fun SettingsSwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)
-        .padding(start = 20.dp, end = 16.dp),
+private fun <T> ChoiceRow(title: String, options: List<T>, selected: T, onChange: (T) -> Unit,
+    label: (T) -> String, preview: @Composable (T) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val segmentColors = SegmentedButtonDefaults.colors(
+        activeContainerColor = colors.secondaryContainer, activeContentColor = colors.onSecondaryContainer,
+        activeBorderColor = colors.secondary, inactiveContainerColor = colors.surface,
+        inactiveContentColor = colors.onSurfaceVariant, inactiveBorderColor = colors.outlineVariant)
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            // The control reads out the choice; the preview only shows it.
+            Box(Modifier.clearAndSetSemantics {}) { preview(selected) }
+        }
+        SingleChoiceSegmentedButtonRow(Modifier.width(ChoiceWidth)) {
+            options.forEachIndexed { index, option ->
+                SegmentedButton(selected = option == selected, onClick = { onChange(option) },
+                    shape = SegmentedButtonDefaults.itemShape(index, options.size), colors = segmentColors, icon = {},
+                    label = { Text(label(option), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) })
+            }
+        }
+    }
+}
+
+private val ChoiceWidth = 168.dp
+
+/** A closed drill card in miniature: the court on [side], beside lines for the name and the bag, and two tags. */
+@Composable
+private fun CardSketch(side: CourtSide) {
+    val colors = MaterialTheme.colorScheme
+    val court = Sport.Tennis.shotCourt()
+    val edge = if (colors.isLight) court.rim else court.deep
+    Canvas(Modifier.fillMaxWidth().height(SketchHeight)) {
+        val height = size.height
+        val width = height * SketchCourtAspect
+        val gap = 8.dp.toPx()
+        val left = side == CourtSide.Left
+        val x = if (left) 0f else size.width - width
+        val textX = if (left) width + gap else 0f
+        val textWidth = size.width - width - gap
+        // The court as on a card: the service boxes at the net end, the singles lines and two landing dots.
+        val pen = .8.dp.toPx()
+        val singles = width * .12f
+        val service = height * .54f
+        drawRoundRect(court.surface, Offset(x, 0f), Size(width, height), CornerRadius(3.dp.toPx()))
+        drawRect(court.service, Offset(x + singles, 0f), Size(width - 2 * singles, service))
+        for (sideline in listOf(x + singles, x + width - singles)) {
+            drawLine(court.line, Offset(sideline, 0f), Offset(sideline, height), pen)
+        }
+        drawLine(court.line, Offset(x + singles, service), Offset(x + width - singles, service), pen)
+        drawLine(court.line, Offset(x + width / 2, 0f), Offset(x + width / 2, service), pen)
+        drawRoundRect(edge, Offset(x, 0f), Size(width, height), CornerRadius(3.dp.toPx()), style = Stroke(1.dp.toPx()))
+        val dot = 2.6.dp.toPx()
+        val rim = .3.dp.toPx()
+        for (spot in listOf(Offset(x + width * .34f, height * .3f), Offset(x + width * .66f, height * .72f))) {
+            drawCircle(Color.White, dot + rim, spot)
+            drawCircle(AdvancedRed, dot - rim, spot)
+        }
+        // The name, the bag's line and two tags.
+        val title = 5.dp.toPx()
+        drawRoundRect(colors.onSurface.copy(alpha = .7f), Offset(textX, 1.dp.toPx()), Size(textWidth * .8f, title),
+            CornerRadius(title / 2))
+        val bag = 4.dp.toPx()
+        drawRoundRect(colors.onSurfaceVariant.copy(alpha = .4f), Offset(textX, 10.dp.toPx()), Size(textWidth * .5f, bag),
+            CornerRadius(bag / 2))
+        val tag = 8.dp.toPx()
+        val tagTop = height - tag - 1.dp.toPx()
+        drawRoundRect(colors.surfaceContainerHighest, Offset(textX, tagTop), Size(textWidth * .36f, tag), CornerRadius(tag / 2))
+        drawRoundRect(colors.surfaceContainerHighest, Offset(textX + textWidth * .36f + 4.dp.toPx(), tagTop),
+            Size(textWidth * .3f, tag), CornerRadius(tag / 2))
+    }
+}
+
+private val SketchHeight = 30.dp
+private val SketchWidth = 120.dp
+
+/** A tennis half court's width over its length, as the card's court shows it. */
+private const val SketchCourtAspect = .92f
+
+@Composable
+private fun SettingsSwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, detail: String? = null) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)
+        .padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            detail?.let { Caption(it, Modifier.padding(top = 2.dp)) }
+        }
         Switch(checked = checked, onCheckedChange = null)
     }
 }
@@ -310,6 +442,9 @@ private fun SettingsPreview() = AdvancedTheme {
             sportLabel = "Tennis",
             warning = true, onWarningChange = {},
             inlineDrillPreview = true, onInlineDrillPreviewChange = {},
+            bagStyle = BagStyle.Text, bagPreview = BagPosition.M2, onBagStyleChange = {},
+            startButton = StartButton.Below, onStartButtonChange = {},
+            courtSide = CourtSide.Right, onCourtSideChange = {},
             calibrationStatus = "Default estimates",
             canResetCalibration = false, onResetCalibration = {}, onCalibrate = {},
             librarySummary = "2 trainings and 7 drills",

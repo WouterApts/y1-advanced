@@ -100,7 +100,7 @@ internal fun AdvancedApp(activity: ComponentActivity, store: AdvancedStore, conn
     LaunchedEffect(nav) {
         nav.currentBackStackEntryFlow.map { entry ->
             val dest = entry.destination
-            !(dest.hasRoute<Route.Home>() || dest.hasRoute<Route.Trainings>() || dest.hasRoute<Route.Custom>() || dest.hasRoute<Route.Calibration>() ||
+            !(dest.hasRoute<Route.Home>() || dest.hasRoute<Route.Custom>() || dest.hasRoute<Route.Calibration>() ||
                 dest.hasRoute<Route.Recorder>() || dest.hasRoute<Route.FeedTiming>() ||
                 dest.hasRoute<Route.Summary>())
         }.distinctUntilChanged().collect { showWash(it) }

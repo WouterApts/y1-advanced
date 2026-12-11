@@ -11,6 +11,7 @@ import y1.advanced.app.ui.components.AdvancedIcons
 import y1.advanced.app.ui.components.ColouredButton
 import y1.advanced.app.ui.components.PageTitle
 import y1.advanced.app.ui.components.SecondaryButton
+import y1.advanced.app.ui.components.buttonFinish
 import y1.advanced.app.ui.components.rememberPressScale
 import y1.advanced.app.ui.editor.TargetBadge
 import y1.advanced.app.ui.theme.AdvancedTheme
@@ -29,10 +30,13 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -51,7 +55,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.util.lerp
@@ -61,16 +67,25 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** The popup that edits one step of a sequence. */
+/**
+ * The popup that edits one step of a sequence. In a sequence of more than one of [shots] it can move to another shot
+ * without closing: [goTo] opens a shot by its place in the sequence, from 0.
+ */
 @Composable
 internal fun EditStep(step: Step, index: Int, change: (Step) -> Unit, close: () -> Unit, remove: () -> Unit,
     bag: BagPosition, customBag: CustomBagPosition? = null,
     onBag: ((BagPosition, CustomBagPosition?) -> Unit)? = null,
     onTestShot: (Step) -> Unit = {}, active: Boolean = true,
-    title: String = "Edit Shot $index", removeLabel: String = "Remove shot", copy: (() -> Unit)? = null) {
+    title: String = "Edit Shot $index", removeLabel: String = "Remove shot", copy: (() -> Unit)? = null,
+    shots: Int = 0, goTo: ((Int) -> Unit)? = null) {
     val shown = ProgramLevels.supported(step)
     val colors = MaterialTheme.colorScheme
     val aim: (Step) -> Unit = { change(ShotGeometry.follow(it, bag, customBag)) }
+    // Leaving the shot keeps what it shows, as Done does.
+    fun leave(then: () -> Unit) {
+        if (shown != step) aim(shown)
+        then()
+    }
     androidx.activity.compose.BackHandler(enabled = active, onBack = close)
     Surface(Modifier.fillMaxSize(), color = colors.surface) {
         Box(contentAlignment = Alignment.Center) {
@@ -84,10 +99,44 @@ internal fun EditStep(step: Step, index: Int, change: (Step) -> Unit, close: () 
                     ShotParameters(step, aim)
                 }
                 HorizontalDivider(color = colors.outlineVariant)
+                if (goTo != null && shots > 1) ShotStrip(shots, index) { i -> leave { goTo(i) } }
                 ShotActionRow(removeLabel, remove, "Copy shot", copy, test = { onTestShot(shown) },
-                    done = { if (shown != step) aim(shown); close() })
+                    done = { leave(close) })
             }
         }
+    }
+}
+
+/** Shot [index] of [shots], between arrows to the shots before and after it. [goTo] takes a place from 0. */
+@Composable
+private fun ShotStrip(shots: Int, index: Int, goTo: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val current = index - 1
+    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        ShotArrow(forward = false, enabled = current > 0) { goTo(current - 1) }
+        Text(buildAnnotatedString {
+            append("$index")
+            withStyle(SpanStyle(color = colors.onSurfaceVariant)) { append(" / $shots") }
+        }, Modifier.weight(1f).semantics { contentDescription = "Shot $index of $shots" },
+            style = NumberStyle.Medium, color = colors.onSurface, textAlign = TextAlign.Center, maxLines = 1)
+        ShotArrow(forward = true, enabled = current < shots - 1) { goTo(current + 1) }
+    }
+}
+
+/** A round grey arrow button, as the app's other round buttons. */
+@Composable
+private fun ShotArrow(forward: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val interactions = remember { MutableInteractionSource() }
+    FilledIconButton(onClick, Modifier.size(44.dp)
+        .buttonFinish(enabled, colors.surfaceContainerHighest, CircleShape, interactions, grey = true),
+        enabled = enabled, shape = CircleShape, interactionSource = interactions,
+        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.Transparent,
+            contentColor = colors.onSurface, disabledContainerColor = colors.onSurface.copy(alpha = .05f),
+            disabledContentColor = colors.onSurface.copy(alpha = .28f))) {
+        Icon(if (forward) Icons.AutoMirrored.Rounded.KeyboardArrowRight else Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+            if (forward) "Next shot" else "Previous shot")
     }
 }
 

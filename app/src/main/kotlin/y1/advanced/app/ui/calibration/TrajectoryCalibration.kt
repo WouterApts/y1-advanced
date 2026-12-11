@@ -23,7 +23,7 @@ private fun calibrationShot(index: Int, speed: Int, angle: Int, spin: Int = 0, a
 }
 
 internal object TrajectoryCalibration {
-    const val title = "Trajectory Calibration"
+    const val title = "Trajectory calibration"
     val steps = listOf(
         // Near the longest-flying angles, so distance reads launch speed.
         calibrationShot(0, 7, 45),

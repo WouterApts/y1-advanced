@@ -29,6 +29,9 @@ data class Selection(
     val preset: Preset? = null
 ) {
     val label get() = kind.takeIf { it != name }
+
+    /** A quick shot's mode, which its tags show first. Null for a drill with targets. */
+    val runMode get() = if (targets.isEmpty() && !randomized) (drill?.shot ?: preset?.shots?.singleOrNull())?.runMode else null
 }
 
 data class TrainingContext(val name: String, val size: Int, val current: Int?)
@@ -68,30 +71,27 @@ fun selectionOf(drill: Drill?, preset: Preset?, feeds: List<Int>? = null): Selec
             tags = drill.tags,
             stats = shotStats(adjusted(drill.shots)), isSavedDrill = true, drill = drill)
         preset != null -> Selection("Built-in · ${preset.category}", preset.name, preset.placement,
-            stats = shotStats(adjusted(preset.shots)), preset = preset)
+            tags = BuiltInTags.of(preset.id), stats = shotStats(adjusted(preset.shots)), preset = preset)
         else -> null
     }
 }
 
-/** Each setting as a range over [shots]. A quick shot, which is one shot, also has its aim and its pattern. */
+/**
+ * Each setting as a range over [shots]. Single shots also show their aim.
+ */
 internal fun shotStats(shots: List<BasicShot>) = if (shots.isEmpty()) emptyList() else buildList {
     val single = shots.singleOrNull()
     add("Speed" to span(shots.map { it.speed }))
-    single?.let(::aimText)?.let { add("Aim" to it) }
+    single?.let { add(aimStat(it)) }
     add("Angle" to span(shots.map { it.angle }, "°"))
     add("Spin" to span(shots.map { it.spin }))
     add("Feed" to span(shots.map { it.feed }))
-    single?.let { add("Pattern" to it.runMode.label) }
 }
 
-/**
- * The aim as the Quick Shot screen sets it: the heading for Fixed, and the ± width for the two-sided and random
- * patterns. A sweep has no aim setting.
- */
-private fun aimText(shot: BasicShot): String? = when {
-    shot.runMode == RunMode.NORMAL -> degrees(shot.aim)
-    shot.runMode.symmetric -> "±" + degrees(shot.width)
-    else -> null
+private fun aimStat(shot: BasicShot) = "Aim" to when (shot.runMode) {
+    RunMode.NORMAL -> degrees(shot.aim)
+    RunMode.SWEEP -> "±10°"
+    else -> "±" + degrees(shot.width)
 }
 
 private fun degrees(value: Float): String {

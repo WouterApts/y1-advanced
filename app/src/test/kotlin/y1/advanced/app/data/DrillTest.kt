@@ -102,18 +102,17 @@ class DrillTest {
         assertNull(stats["Aim"])
     }
 
-    @Test fun quickShotStatsShowTheAimWhereThePatternHasOne() {
+    @Test fun quickShotStatsShowNumericAimForEveryMode() {
         fun stats(shot: BasicShot) = shotStats(listOf(shot))
-        assertEquals(listOf("Speed", "Aim", "Angle", "Spin", "Feed", "Pattern"),
-            stats(BasicShot(aim = -7.5f)).map { it.first })
+        // Single is the default, so it has no column of its own and the aim keeps its own name.
+        assertEquals(listOf("Speed", "Aim", "Angle", "Spin", "Feed"), stats(BasicShot(aim = -7.5f)).map { it.first })
         assertEquals("−7.5°", stats(BasicShot(aim = -7.5f)).toMap()["Aim"])
         assertEquals("5°", stats(BasicShot(aim = 5f)).toMap()["Aim"])
         assertEquals("0°", stats(BasicShot()).toMap()["Aim"])
-        // The two-sided and random patterns set a width either side, which the Quick Shot screen also calls Aim.
         assertEquals("±5°", stats(BasicShot(runMode = RunMode.TWO_LINE)).toMap()["Aim"])
         assertEquals("±7.5°", stats(BasicShot(runMode = RunMode.TWO_LINE_RANDOM, spread = 7.5f)).toMap()["Aim"])
         assertEquals("±10°", stats(BasicShot(runMode = RunMode.OSCILLATE)).toMap()["Aim"])
-        assertNull(stats(BasicShot(runMode = RunMode.SWEEP)).toMap()["Aim"])
+        assertEquals("±10°", stats(BasicShot(runMode = RunMode.SWEEP)).toMap()["Aim"])
     }
 
     @Test fun duplicateClonesIdsAndSuggestsCopyNames() {

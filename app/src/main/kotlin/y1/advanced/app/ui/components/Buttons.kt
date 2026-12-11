@@ -3,9 +3,11 @@ package y1.advanced.app.ui.components
 import y1.advanced.app.ui.theme.buttonRim
 import y1.advanced.app.ui.theme.buttonShade
 import y1.advanced.app.ui.theme.buttonSheen
+import y1.advanced.app.ui.theme.washFoot
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -21,7 +23,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.*
 
 /** The button's own container must be transparent while [raised], or it hides the gradient. */
@@ -76,16 +81,19 @@ fun GreyButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Bool
 
 @Composable
 fun PrimaryButton(label: String, onClick: () -> Unit, enabled: Boolean = true, large: Boolean = false,
-    icon: @Composable (() -> Unit)? = null) {
+    minHeight: Dp = buttonHeight(large), icon: @Composable (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
-    ColouredButton(onClick, colors.primary, colors.onPrimary, Modifier.fillMaxWidth().heightIn(min = buttonHeight(large)),
+    ColouredButton(onClick, colors.primary, colors.onPrimary, Modifier.fillMaxWidth().heightIn(min = minHeight),
         enabled = enabled) {
         ButtonIcon(icon, large)
         Text(label, style = buttonText(large))
     }
 }
 
-private fun buttonHeight(large: Boolean) = if (large) 64.dp else 54.dp
+internal fun buttonHeight(large: Boolean) = if (large) 64.dp else 54.dp
+
+/** Two buttons side by side in a bottom bar: as tall as one large button, so the bar keeps its height. */
+internal val BarButtonHeight = buttonHeight(large = true)
 
 @Composable private fun buttonText(large: Boolean) =
     MaterialTheme.typography.labelLarge.let { if (large) it.copy(fontSize = 22.sp) else it }
@@ -108,6 +116,27 @@ fun ColumnScope.BottomAction(content: @Composable () -> Unit) {
     Box(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 600.dp).fillMaxWidth()
         .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 2.dp)) { content() }
 }
+
+/**
+ * A [BottomAction] over the bottom of a list that scrolls on underneath it. Its fill is a little see-through, so the
+ * list shows faintly behind it, unless [seeThrough] is off. [onHeight] gets its height, which the list needs as extra
+ * bottom padding to scroll its last item clear of it.
+ */
+@Composable
+fun BoxScope.FloatingBottomAction(onHeight: (Dp) -> Unit, seeThrough: Boolean = true, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+        .onSizeChanged { onHeight(with(density) { it.height.toDp() }) }
+        .background(colors.washFoot.copy(alpha = if (seeThrough) FloatingBarAlpha else 1f))
+        // Taps around the button stay on the bar instead of reaching a card underneath.
+        .pointerInput(Unit) { detectTapGestures {} }) {
+        HorizontalDivider(color = colors.outlineVariant.copy(alpha = .7f))
+        BottomAction(content)
+    }
+}
+
+private const val FloatingBarAlpha = .8f
 
 @Composable
 fun SecondaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,

@@ -50,6 +50,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalDensity
@@ -101,8 +102,8 @@ internal fun formatMetres(value: Float): String {
 
 internal fun customBagSideShort(x: Float): String = when {
     abs(x) < .05f -> "Centre"
-    x < 0f -> "L ${formatMetres(x)}m"
-    else -> "R ${formatMetres(x)}m"
+    x < 0f -> "Left ${formatMetres(x)}m"
+    else -> "Right ${formatMetres(x)}m"
 }
 
 internal fun customBagSideFull(x: Float): String = when {
@@ -124,7 +125,7 @@ internal fun customBagAngleText(angleDeg: Int): String = when {
 
 /**
  * Side, depth and rotation, split by faint bars. A middle dot at badge size reads like the decimal point or the minus
- * sign next to it. A narrow no-break space keeps the side letter with its distance.
+ * sign next to it. A narrow no-break space keeps the side with its distance.
  */
 internal fun CustomBagPosition.compactSummary(divider: Color): AnnotatedString = buildAnnotatedString {
     listOf(customBagSideShort(x).replace(' ', '\u202F'), "${formatMetres(fromBack)}m", customBagAngleText(angleDeg))
@@ -183,10 +184,11 @@ private val CustomBagStyles = (24 downTo 16).map { half ->
 internal fun CustomBagPosition.detailSummary(): String =
     "${customBagSideFull(x)} · ${formatMetres(fromBack)} m · ${customBagAngleText(angleDeg)}"
 
-private class SideView(width: Dp) {
-    val baseline = 14.dp
-    val end = width - 10.dp
-    val net = end - 10.dp
+/** An [inline] side view has no frame around it, so its ground line runs almost from end to end. */
+private class SideView(width: Dp, inline: Boolean = false) {
+    val baseline = if (inline) 3.dp else 14.dp
+    val end = if (inline) width else width - 10.dp
+    val net = end - if (inline) 6.dp else 10.dp
     fun x(fraction: Float) = baseline + (net - baseline) * fraction
 }
 
@@ -301,30 +303,63 @@ fun BagCourt(position: BagPosition, modifier: Modifier, labels: Boolean = true,
     }
 }
 
+/** The height of the bag in a [BagSideLine] that is [line] tall, so a bag icon in a line of text can match it. */
+internal fun inlineBagHeight(line: Dp) = (line - SideViewPen) * InlineBagShare
+
+/**
+ * Where a side view's stripes end, as a share of the ground's distance from the top: the baseline and service line
+ * stripes, and the shorter metre marks.
+ */
+private const val StripeTop = .78f
+private const val MarkTop = .86f
+
+/** A bag's width over its height. */
+internal const val BagAspect = .64f
+private const val InlineBagShare = .74f
+private val SideViewPen = 1.5.dp
+
+/**
+ * A centred bag position as a small side view without a frame, to sit in a line of text: the baseline on the left, the
+ * net on the right and the bag where it stands. [modifier] sets its size.
+ */
 @Composable
-private fun SideViewCanvas(position: BagPosition, compact: Boolean, mirrored: Boolean, ink: Color, modifier: Modifier) {
+internal fun BagSideLine(position: BagPosition, modifier: Modifier) {
+    SideViewCanvas(position, compact = true, mirrored = position == BagPosition.CLOSE,
+        ink = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.clearAndSetSemantics { contentDescription = "Bag position: ${position.description}" },
+        inline = true)
+}
+
+@Composable
+private fun SideViewCanvas(position: BagPosition, compact: Boolean, mirrored: Boolean, ink: Color, modifier: Modifier,
+    inline: Boolean = false) {
     val sport = position.sport
     val tFraction = tFraction(sport)
     Canvas(modifier) {
         val width = size.width.toDp()
-        val view = SideView(width)
+        val view = SideView(width, inline)
         fun at(fraction: Float) = if (mirrored) width - view.x(fraction) else view.x(fraction)
-        val pen = 1.5.dp.toPx()
+        val pen = SideViewPen.toPx()
         val radius = 5.5.dp.toPx()
         val ground = (size.height - if (compact) pen else radius + pen).coerceAtLeast(0f)
         val lineEnd = (if (mirrored) width - view.end else view.end).toPx()
-        drawLine(ink, Offset(at(0f).toPx(), ground), Offset(lineEnd, ground), pen)
-        for (fraction in listOf(0f, tFraction)) {
-            val x = at(fraction).toPx()
-            drawLine(ink, Offset(x, ground), Offset(x, ground * .78f), pen)
-        }
+        val baseX = at(0f).toPx()
+        // The baseline's stripe and the ground are one stroke, so they meet in a square corner without a notch.
+        drawPath(Path().apply {
+            moveTo(baseX, ground * StripeTop)
+            lineTo(baseX, ground)
+            lineTo(lineEnd, ground)
+        }, ink, style = Stroke(pen, join = StrokeJoin.Miter))
+        val tX = at(tFraction).toPx()
+        drawLine(ink, Offset(tX, ground), Offset(tX, ground * StripeTop), pen)
         if (sport == Sport.Padel) {
-            val x = at(0f).toPx() - pen
-            drawLine(ink.copy(alpha = .45f), Offset(x, ground), Offset(x, 0f), 3.dp.toPx())
+            // Down to the bottom edge of the ground, like the baseline's stripe.
+            val x = baseX - pen
+            drawLine(ink.copy(alpha = .45f), Offset(x, ground + pen / 2), Offset(x, 0f), 3.dp.toPx())
         }
         for (mark in metreMarks(sport)) {
             val x = at(sideFraction(mark)).toPx()
-            drawLine(ink, Offset(x, ground), Offset(x, ground * .89f), pen * .67f)
+            drawLine(ink, Offset(x, ground), Offset(x, ground * MarkTop), pen * .67f)
         }
         val netX = at(1f).toPx()
         drawLine(ink, Offset(netX, ground), Offset(netX, ground * .26f), 3.dp.toPx())
@@ -333,8 +368,9 @@ private fun SideViewCanvas(position: BagPosition, compact: Boolean, mirrored: Bo
                 drawCircle(ink.copy(alpha = .7f), radius, Offset(view.x(sideFraction(item)).toPx(), ground), style = Stroke(pen))
             }
         }
-        val height = minOf(ground * .64f, 32.dp.toPx())
-        val halfWidth = height * .32f
+        // An inline view is as short as a line of text, so its bag takes more of the height to stay easy to see.
+        val height = minOf(ground * if (inline) InlineBagShare else .64f, 32.dp.toPx())
+        val halfWidth = height * BagAspect / 2
         val x = when {
             mirrored -> netX + halfWidth + 4.dp.toPx()
             position == BagPosition.CLOSE -> netX - halfWidth - 4.dp.toPx()

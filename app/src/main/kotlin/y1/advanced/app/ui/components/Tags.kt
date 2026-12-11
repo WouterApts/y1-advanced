@@ -67,8 +67,12 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun SelectedBadge(modifier: Modifier = Modifier) {
-    Text("SELECTED", modifier.background(AdvancedRed, MaterialTheme.shapes.extraSmall)
+internal fun SelectedBadge(modifier: Modifier = Modifier) = RedBadge("SELECTED", modifier)
+
+/** White capitals on red, as [SelectedBadge]. */
+@Composable
+internal fun RedBadge(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier.background(AdvancedRed, MaterialTheme.shapes.extraSmall)
         .padding(horizontal = 8.dp, vertical = 3.dp),
         style = SelectedBadgeStyle, color = Color.White, maxLines = 1)
 }
@@ -82,13 +86,17 @@ internal fun TagPill(tag: String, modifier: Modifier = Modifier, large: Boolean 
         color = colors.onSurfaceVariant, maxLines = 1)
 }
 
-private val TagGap = 6.dp
+/** Between the tags, and between the lines of tags. */
+internal val TagLineGap = 6.dp
 
 private val MorePadding = 7.dp
 
-/** The +N pill is drawn, not composed, so the line needs no second pass. */
+/**
+ * Folded, the tags fill up to [lines] lines and a +N pill on the last one counts the rest. Expanded, they wrap onto as
+ * many lines as they need. The +N pill is drawn, not composed, so the line needs no second pass.
+ */
 @Composable
-internal fun TagLine(tags: List<String>, expanded: Boolean, modifier: Modifier = Modifier,
+internal fun TagLine(tags: List<String>, expanded: Boolean, modifier: Modifier = Modifier, lines: Int = 1,
     leading: @Composable () -> Unit = {}) {
     val colors = MaterialTheme.colorScheme
     val sorted = remember(tags) { sortedTags(tags) }
@@ -115,7 +123,7 @@ internal fun TagLine(tags: List<String>, expanded: Boolean, modifier: Modifier =
             }
     ) { (leads, tagPills), constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val gap = TagGap.roundToPx()
+        val gap = TagLineGap.roundToPx()
         val items = leads.map { it.measure(loose) } + tagPills.map { it.measure(loose) }
         val leadCount = leads.size
         val room = constraints.maxWidth
@@ -127,6 +135,7 @@ internal fun TagLine(tags: List<String>, expanded: Boolean, modifier: Modifier =
         var moreText: TextLayoutResult? = null
         var moreX = 0
         var moreW = 0
+        var moreY = 0
         if (expanded) {
             var x = 0
             var y = 0
@@ -151,36 +160,46 @@ internal fun TagLine(tags: List<String>, expanded: Boolean, modifier: Modifier =
             height = y + rowHeight
             items.forEachIndexed { i, p -> ys[i] += (rowHeights[rowOf[i]] - p.height) / 2 }
         } else {
-            height = items.maxOfOrNull { it.height } ?: 0
+            // Every line is as tall as the tallest item, so the lines keep one rhythm.
+            val lineHeight = items.maxOfOrNull { it.height } ?: 0
             fun moreWidth(count: Int) = measurer.measure("+$count", moreStyle).size.width + 2 * MorePadding.roundToPx()
             var x = 0
+            var line = 0
             for (i in items.indices) {
                 val p = items[i]
                 val rest = items.size - i - 1
-                val reserve = if (i >= leadCount && rest > 0) gap + moreWidth(rest) else 0
-                if (i >= leadCount && x + p.width + reserve > room) {
+                // Only the last line keeps room for the +N pill.
+                fun fits() = x + p.width + (if (line == lines - 1 && i >= leadCount && rest > 0) gap + moreWidth(rest) else 0) <= room
+                if (x > 0 && line < lines - 1 && !fits()) {
+                    line++
+                    x = 0
+                }
+                if (i >= leadCount && line == lines - 1 && !fits()) {
                     shown = i
                     break
                 }
                 xs[i] = x
-                ys[i] = (height - p.height) / 2
-                width = x + p.width
+                ys[i] = line * (lineHeight + gap) + (lineHeight - p.height) / 2
+                width = maxOf(width, x + p.width)
                 x += p.width + gap
             }
+            height = (line + 1) * lineHeight + line * gap
             val hidden = items.size - shown
             if (hidden > 0) {
                 moreText = measurer.measure("+$hidden", moreStyle)
                 moreW = moreText.size.width + 2 * MorePadding.roundToPx()
                 moreX = x
-                width = x + moreW
+                moreY = line * (lineHeight + gap)
+                width = maxOf(width, x + moreW)
             }
         }
         val layoutWidth = width.coerceIn(constraints.minWidth, constraints.maxWidth)
         val pillHeight = tagPills.takeIf { it.isNotEmpty() }?.let { items[leadCount].height } ?: height
+        val lineHeight = if (expanded) height else items.maxOfOrNull { it.height } ?: 0
         more = moreText
         moreSize = Size(moreW.toFloat(), pillHeight.toFloat())
         moreAt = Offset((if (layoutDirection == LayoutDirection.Rtl) layoutWidth - moreX - moreW else moreX).toFloat(),
-            ((height - pillHeight) / 2).toFloat())
+            (moreY + (lineHeight - pillHeight) / 2).toFloat())
         layout(layoutWidth, height) {
             for (i in 0 until shown) items[i].placeRelative(xs[i], ys[i])
         }
