@@ -328,13 +328,13 @@ internal const val CardNameWrapped = 2
 internal const val CardNameTwoLines = 4
 
 /** How drill cards show the bag's position. The app provides the choice from the settings. */
-internal val LocalBagStyle = compositionLocalOf { BagStyle.Text }
+internal val LocalBagStyle = compositionLocalOf { BagStyle.Graphic }
 
 /** Where open drill cards put their buttons. The app provides the choice from the settings. */
 internal val LocalStartButton = compositionLocalOf { StartButton.Below }
 
 /** Which side of a drill card holds the court. The app provides the choice from the settings. */
-internal val LocalCourtSide = compositionLocalOf { CourtSide.Right }
+internal val LocalCourtSide = compositionLocalOf { CourtSide.Left }
 
 /** Ways a drill card can show that its drill is dynamic, to compare. */
 internal enum class DynamicMark(val label: String) {

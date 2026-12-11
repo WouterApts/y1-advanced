@@ -109,12 +109,12 @@ class AdvancedStore(context: Context) {
         private set
     var inlineDrillPreview by mutableStateOf(prefs.getBoolean("inlineDrillPreview", true))
         private set
-    var bagStyle by mutableStateOf(BagStyle.entries.firstOrNull { it.name == prefs.getString("bagStyle", null) } ?: BagStyle.Text)
+    var bagStyle by mutableStateOf(BagStyle.entries.firstOrNull { it.name == prefs.getString("bagStyle", null) } ?: BagStyle.Graphic)
         private set
     var startButton by mutableStateOf(
         StartButton.entries.firstOrNull { it.name == prefs.getString("startButton", null) } ?: StartButton.Below)
         private set
-    var courtSide by mutableStateOf(CourtSide.entries.firstOrNull { it.name == prefs.getString("courtSide", null) } ?: CourtSide.Right)
+    var courtSide by mutableStateOf(CourtSide.entries.firstOrNull { it.name == prefs.getString("courtSide", null) } ?: CourtSide.Left)
         private set
     val allTags by derivedStateOf { cleanTags(drills.flatMap { it.tags }) }
     val tagLibrary: TagLibrary = object : TagLibrary {

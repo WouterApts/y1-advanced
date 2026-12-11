@@ -37,6 +37,22 @@ class TagStoreTest {
         assertEquals(Welcome.Done, AdvancedStore(app).welcome)
     }
 
+    @Test fun drillCardSettingsUseDefaultsUntilTheUserSavesChoices() {
+        val store = AdvancedStore(app)
+        assertEquals(CourtSide.Left, store.courtSide)
+        assertEquals(BagStyle.Graphic, store.bagStyle)
+        assertEquals(StartButton.Below, store.startButton)
+
+        store.changeCourtSide(CourtSide.Right)
+        store.changeBagStyle(BagStyle.Text)
+        store.changeStartButton(StartButton.Above)
+
+        val reloaded = AdvancedStore(app)
+        assertEquals(CourtSide.Right, reloaded.courtSide)
+        assertEquals(BagStyle.Text, reloaded.bagStyle)
+        assertEquals(StartButton.Above, reloaded.startButton)
+    }
+
     @Test fun renameMergeAndDeleteReachEveryDrillAndAreSaved() {
         val store = AdvancedStore(app)
         store.save(Drill("Slice", "a", steps = listOf(Step(6)), tags = listOf("Backhands", "Slice")))

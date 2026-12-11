@@ -10,6 +10,9 @@ import y1.advanced.app.data.StartButton
 import y1.advanced.app.data.backupFileName
 import y1.advanced.app.data.decodeBackup
 import y1.advanced.app.data.encodeBackup
+import y1.advanced.app.geometry.PadelCourt
+import y1.advanced.app.geometry.ShotGeometry
+import y1.advanced.app.geometry.TennisCourt
 import y1.advanced.app.ui.calibration.TrajectoryCalibration
 import y1.advanced.app.ui.components.Caption
 import y1.advanced.app.ui.components.DialogDismissButton
@@ -52,6 +55,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -120,7 +124,7 @@ fun Settings(store: AdvancedStore, connectedMachine: String? = null, onCalibrate
     val tagSummary = store.allTags.size.toString()
 
     SettingsContent(
-        sportLabel = store.sport.label,
+        sport = store.sport,
         warning = store.warning,
         onWarningChange = store::setWarningEnabled,
         inlineDrillPreview = store.inlineDrillPreview,
@@ -193,7 +197,7 @@ fun Settings(store: AdvancedStore, connectedMachine: String? = null, onCalibrate
 
 @Composable
 private fun SettingsContent(
-    sportLabel: String,
+    sport: Sport,
     warning: Boolean,
     onWarningChange: (Boolean) -> Unit,
     inlineDrillPreview: Boolean,
@@ -251,7 +255,7 @@ private fun SettingsContent(
                     SettingsDivider(start = 20.dp)
                     ChoiceRow("Court side", CourtSide.entries, courtSide, onCourtSideChange,
                         label = { if (it == CourtSide.Left) "Left" else "Right" }) {
-                        Box(Modifier.width(SketchWidth)) { CardSketch(it) }
+                        Box(Modifier.width(SketchWidth)) { CardSketch(it, sport) }
                     }
                     SettingsDivider(start = 20.dp)
                     ChoiceRow("Bag position", BagStyle.entries, bagStyle, onBagStyleChange,
@@ -262,7 +266,7 @@ private fun SettingsContent(
                         Caption(if (it == StartButton.Above) "Above the 3D view" else "Below the 3D view")
                     }
                 }
-                SettingsGroup("Library · $sportLabel") {
+                SettingsGroup("Library · ${sport.label}") {
                     SettingsRow(Icons.Rounded.FileUpload, colors.onSurfaceVariant, "Export", onExport, value = librarySummary,
                         enabled = canExport)
                     SettingsDivider()
@@ -352,30 +356,42 @@ private val ChoiceWidth = 168.dp
 
 /** A closed drill card in miniature: the court on [side], beside lines for the name and the bag, and two tags. */
 @Composable
-private fun CardSketch(side: CourtSide) {
+private fun CardSketch(side: CourtSide, sport: Sport) {
     val colors = MaterialTheme.colorScheme
-    val court = Sport.Tennis.shotCourt()
+    val court = sport.shotCourt()
     val edge = if (colors.isLight) court.rim else court.deep
+    val padel = sport == Sport.Padel
+    val half = ShotGeometry.courtHalf(sport)
+    val halfWidth = ShotGeometry.courtHalfWidth(sport)
     Canvas(Modifier.fillMaxWidth().height(SketchHeight)) {
         val height = size.height
-        val width = height * SketchCourtAspect
+        val scale = height / half
+        val width = 2 * halfWidth * scale
         val gap = 8.dp.toPx()
         val left = side == CourtSide.Left
         val x = if (left) 0f else size.width - width
         val textX = if (left) width + gap else 0f
         val textWidth = size.width - width - gap
-        // The court as on a card: the service boxes at the net end, the singles lines and two landing dots.
+        // Padel's service boxes span the full width. Tennis leaves a doubles alley on each side.
         val pen = .8.dp.toPx()
-        val singles = width * .12f
-        val service = height * .54f
-        drawRoundRect(court.surface, Offset(x, 0f), Size(width, height), CornerRadius(3.dp.toPx()))
-        drawRect(court.service, Offset(x + singles, 0f), Size(width - 2 * singles, service))
-        for (sideline in listOf(x + singles, x + width - singles)) {
-            drawLine(court.line, Offset(sideline, 0f), Offset(sideline, height), pen)
+        val alley = if (padel) 0f else (halfWidth - TennisCourt.singlesHalfWidth) * scale
+        val service = (if (padel) PadelCourt.service else TennisCourt.service) * scale
+        val centreLineEnd = if (padel) service + PadelCourt.centreLinePast * scale else service
+        val topLeft = Offset(x, 0f)
+        val courtSize = Size(width, height)
+        val corners = CornerRadius(3.dp.toPx())
+        drawRoundRect(court.surface, topLeft, courtSize, corners)
+        if (padel) {
+            clipRect(bottom = service) { drawRoundRect(court.service, topLeft, courtSize, corners) }
+        } else {
+            drawRect(court.service, Offset(x + alley, 0f), Size(width - 2 * alley, service))
+            for (sideline in listOf(x + alley, x + width - alley)) {
+                drawLine(court.line, Offset(sideline, 0f), Offset(sideline, height), pen)
+            }
         }
-        drawLine(court.line, Offset(x + singles, service), Offset(x + width - singles, service), pen)
-        drawLine(court.line, Offset(x + width / 2, 0f), Offset(x + width / 2, service), pen)
-        drawRoundRect(edge, Offset(x, 0f), Size(width, height), CornerRadius(3.dp.toPx()), style = Stroke(1.dp.toPx()))
+        drawLine(court.line, Offset(x + alley, service), Offset(x + width - alley, service), pen)
+        drawLine(court.line, Offset(x + width / 2, 0f), Offset(x + width / 2, centreLineEnd), pen)
+        drawRoundRect(edge, topLeft, courtSize, corners, style = Stroke(1.dp.toPx()))
         val dot = 2.6.dp.toPx()
         val rim = .3.dp.toPx()
         for (spot in listOf(Offset(x + width * .34f, height * .3f), Offset(x + width * .66f, height * .72f))) {
@@ -399,9 +415,6 @@ private fun CardSketch(side: CourtSide) {
 
 private val SketchHeight = 30.dp
 private val SketchWidth = 120.dp
-
-/** A tennis half court's width over its length, as the card's court shows it. */
-private const val SketchCourtAspect = .92f
 
 @Composable
 private fun SettingsSwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, detail: String? = null) {
@@ -439,12 +452,12 @@ internal fun SettingsRow(icon: ImageVector, tint: Color, title: String, onClick:
 private fun SettingsPreview() = AdvancedTheme {
     Surface(color = MaterialTheme.colorScheme.background) {
         SettingsContent(
-            sportLabel = "Tennis",
+            sport = Sport.Tennis,
             warning = true, onWarningChange = {},
             inlineDrillPreview = true, onInlineDrillPreviewChange = {},
-            bagStyle = BagStyle.Text, bagPreview = BagPosition.M2, onBagStyleChange = {},
+            bagStyle = BagStyle.Graphic, bagPreview = BagPosition.M2, onBagStyleChange = {},
             startButton = StartButton.Below, onStartButtonChange = {},
-            courtSide = CourtSide.Right, onCourtSideChange = {},
+            courtSide = CourtSide.Left, onCourtSideChange = {},
             calibrationStatus = "Default estimates",
             canResetCalibration = false, onResetCalibration = {}, onCalibrate = {},
             librarySummary = "2 trainings and 7 drills",
