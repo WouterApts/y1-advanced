@@ -150,6 +150,16 @@ fun RandomDrillEditor(drill: Drill, isDraft: Boolean, change: (Drill) -> Unit, s
             panY = board.height / (2 * density) - it.y
         }
     }
+    /** Centers the middle of the box around every shot, so the whole drill is in view when it opens. */
+    fun centerOnGraph() {
+        val states = graph.states.ifEmpty { return }
+        val left = states.minOf { it.x - stateWidth(it).value / 2 }
+        val right = states.maxOf { it.x + stateWidth(it).value / 2 }
+        val top = states.minOf { it.y - stateHeight(it).value / 2 }
+        val bottom = states.maxOf { it.y + stateHeight(it).value / 2 }
+        panX = board.width / (2 * density) - (left + right) / 2
+        panY = board.height / (2 * density) - (top + bottom) / 2
+    }
     fun resetTool() { tool = GraphTool.Edit; selected = arrayListOf() }
     fun restore(from: MutableList<Drill>, to: MutableList<Drill>) {
         val previous = from.removeLastOrNull() ?: return
@@ -299,7 +309,7 @@ fun RandomDrillEditor(drill: Drill, isDraft: Boolean, change: (Drill) -> Unit, s
                     val previous = board
                     board = bounds
                     if (centerOnOpen) {
-                        centerOnStart()
+                        centerOnGraph()
                         centerOnOpen = false
                     } else if (!previous.isEmpty && previous.size != bounds.size) {
                         panX += (bounds.width - previous.width) / (2 * density)

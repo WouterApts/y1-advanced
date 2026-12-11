@@ -41,7 +41,7 @@ import kotlin.math.sqrt
 private val nodeSize = 48.dp
 private val groupPadding = 6.dp
 private val memberGap = 4.dp
-private fun stateHeight(state: DrillState) = if (state.members.size == 1) nodeSize else nodeSize + groupPadding * 2
+internal fun stateHeight(state: DrillState) = if (state.members.size == 1) nodeSize else nodeSize + groupPadding * 2
 internal fun stateWidth(state: DrillState): Dp {
     val count = state.members.size.coerceAtMost(4)
     return if (count == 1) nodeSize else nodeSize * count + memberGap * (count - 1) + groupPadding * 2

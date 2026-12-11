@@ -700,7 +700,7 @@ class AdvancedNavigationTest {
         // also holds an unseen copy of its closed contents that sizes the name, so one of the two lines shows.
         rule.onNodeWithContentDescription("Bag position: Deuce corner, Left 2.5 m · 4 m · +15°").assertIsDisplayed()
         rule.onNodeWithText("Deuce corner", useUnmergedTree = true).assertDoesNotExist()
-        val lines = rule.onAllNodesWithText("L\u202F2.5m\u2002|\u20024m\u2002|\u2002+15°", useUnmergedTree = true)
+        val lines = rule.onAllNodesWithText("Left\u202F2.5m\u2002|\u20024m\u2002|\u2002+15°", useUnmergedTree = true)
         lines.assertCountEquals(2)
         assertEquals(1, (0 until 2).count { lines[it].isDisplayed() })
 

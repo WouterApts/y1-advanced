@@ -102,8 +102,8 @@ internal fun formatMetres(value: Float): String {
 
 internal fun customBagSideShort(x: Float): String = when {
     abs(x) < .05f -> "Centre"
-    x < 0f -> "L ${formatMetres(x)}m"
-    else -> "R ${formatMetres(x)}m"
+    x < 0f -> "Left ${formatMetres(x)}m"
+    else -> "Right ${formatMetres(x)}m"
 }
 
 internal fun customBagSideFull(x: Float): String = when {
@@ -125,7 +125,7 @@ internal fun customBagAngleText(angleDeg: Int): String = when {
 
 /**
  * Side, depth and rotation, split by faint bars. A middle dot at badge size reads like the decimal point or the minus
- * sign next to it. A narrow no-break space keeps the side letter with its distance.
+ * sign next to it. A narrow no-break space keeps the side with its distance.
  */
 internal fun CustomBagPosition.compactSummary(divider: Color): AnnotatedString = buildAnnotatedString {
     listOf(customBagSideShort(x).replace(' ', '\u202F'), "${formatMetres(fromBack)}m", customBagAngleText(angleDeg))

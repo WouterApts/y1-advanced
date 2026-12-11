@@ -45,7 +45,7 @@ import kotlin.random.Random
 
 /**
  * Where one of a drill's shots bounces, in court metres. [missed] is a net hit, a wall hit or a ball short of the net.
- * [spin] is the machine's spin level: positive is backspin, negative is topspin.
+ * [spin] is the machine's spin level: positive is topspin, negative is backspin.
  */
 internal data class LandingSpot(val x: Float, val z: Float, val missed: Boolean, val spin: Int = 0) {
     /** Two shots that bounce within a centimetre, with the same kind of spin, share a spot. */
@@ -116,7 +116,7 @@ internal fun LandingCourt(spots: List<LandingSpot>, sport: Sport, modifier: Modi
                 drawCircle(Color.White, radius + rim, c)
                 drawCircle(color, radius - rim, c)
             } else {
-                val down = spot.spin < 0
+                val down = spot.spin > 0
                 // The same white ring as a dot's, 2 rims wide.
                 drawPath(spinMarker(c, core, corner + 2 * rim, down), Color.White)
                 drawPath(spinMarker(c, core, corner, down), color)
@@ -125,7 +125,7 @@ internal fun LandingCourt(spots: List<LandingSpot>, sport: Sport, modifier: Modi
     }
 }
 
-/** Colour versions of the court on Home's selected drill, to compare. In debug builds the C key goes through them. */
+/** Colour versions of the court on Home's selected drill, to compare. */
 internal enum class HomeCourtTone(val label: String) {
     Card("Court: as on the drill cards"),
     Muted("Court: muted"),

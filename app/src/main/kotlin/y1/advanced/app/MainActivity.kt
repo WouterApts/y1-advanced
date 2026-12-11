@@ -1,7 +1,6 @@
 package y1.advanced.app
 
 import y1.advanced.app.data.AdvancedStore
-import y1.advanced.app.data.Welcome
 import y1.advanced.app.devtools.DesignKeys
 import y1.advanced.app.devtools.LocalColumnBands
 import y1.advanced.app.devtools.LocalNextPopup
@@ -12,16 +11,10 @@ import y1.advanced.app.devtools.debuggable
 import y1.advanced.app.machine.Y1Connection
 import y1.advanced.app.navigation.AdvancedApp
 import y1.advanced.app.ui.drill.CustomBagPositionsState
-import y1.advanced.app.ui.drill.DynamicMark
-import y1.advanced.app.ui.drill.HomeCourtTone
 import y1.advanced.app.ui.drill.LocalBagStyle
 import y1.advanced.app.ui.drill.LocalCourtSide
 import y1.advanced.app.ui.drill.LocalStartButton
 import y1.advanced.app.ui.drill.LocalCustomBagPositions
-import y1.advanced.app.ui.drill.dynamicMark
-import y1.advanced.app.ui.drill.homeCourtTone
-import y1.advanced.app.ui.theme.TennisHomeTone
-import y1.advanced.app.ui.theme.tennisHomeTone
 import y1.advanced.app.ui.theme.AdvancedTheme
 import y1.advanced.app.ui.theme.warmNeutralWash
 import android.os.Bundle
@@ -69,34 +62,13 @@ class MainActivity : ComponentActivity() {
                 columnBands = !columnBands
                 "Column bands ${if (columnBands) "on" else "off"}"
             }
-            KeyEvent.KEYCODE_W -> {
-                store.advanceWelcome(Welcome.ChooseSport)
-                "Welcome sequence on Home"
-            }
-            KeyEvent.KEYCODE_V -> {
-                dynamicMark = DynamicMark.entries[(dynamicMark.ordinal + 1) % DynamicMark.entries.size]
-                dynamicMark.label
-            }
-            KeyEvent.KEYCODE_C -> {
-                homeCourtTone = HomeCourtTone.entries[(homeCourtTone.ordinal + 1) % HomeCourtTone.entries.size]
-                homeCourtTone.label
-            }
-            KeyEvent.KEYCODE_G -> {
-                tennisHomeTone = TennisHomeTone.entries[(tennisHomeTone.ordinal + 1) % TennisHomeTone.entries.size]
-                tennisHomeTone.label
-            }
             else -> return
         }
         designToast?.cancel()
         designToast = Toast.makeText(this, label, Toast.LENGTH_SHORT).also { it.show() }
     }
 
-    /**
-     * In debug builds, L shows the column bands, P previews the machine popups, W replays the welcome sequence, V
-     * goes through the ways a card can show a dynamic drill, C through the colours of the court on Home's selected
-     * drill and G through the greens of Home's tennis tiles.
-     * Text fields keep their keys.
-     */
+    /** In debug builds, L shows the column bands and P previews the machine popups. Text fields keep their keys. */
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode in DesignKeys && debuggable) { flipDesign(event); return true }
         return super.onKeyUp(keyCode, event)

@@ -81,16 +81,19 @@ fun GreyButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Bool
 
 @Composable
 fun PrimaryButton(label: String, onClick: () -> Unit, enabled: Boolean = true, large: Boolean = false,
-    icon: @Composable (() -> Unit)? = null) {
+    minHeight: Dp = buttonHeight(large), icon: @Composable (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
-    ColouredButton(onClick, colors.primary, colors.onPrimary, Modifier.fillMaxWidth().heightIn(min = buttonHeight(large)),
+    ColouredButton(onClick, colors.primary, colors.onPrimary, Modifier.fillMaxWidth().heightIn(min = minHeight),
         enabled = enabled) {
         ButtonIcon(icon, large)
         Text(label, style = buttonText(large))
     }
 }
 
-private fun buttonHeight(large: Boolean) = if (large) 64.dp else 54.dp
+internal fun buttonHeight(large: Boolean) = if (large) 64.dp else 54.dp
+
+/** Two buttons side by side in a bottom bar: as tall as one large button, so the bar keeps its height. */
+internal val BarButtonHeight = buttonHeight(large = true)
 
 @Composable private fun buttonText(large: Boolean) =
     MaterialTheme.typography.labelLarge.let { if (large) it.copy(fontSize = 22.sp) else it }
@@ -116,16 +119,16 @@ fun ColumnScope.BottomAction(content: @Composable () -> Unit) {
 
 /**
  * A [BottomAction] over the bottom of a list that scrolls on underneath it. Its fill is a little see-through, so the
- * list shows faintly behind it. [onHeight] gets its height, which the list needs as extra bottom padding to scroll its
- * last item clear of it.
+ * list shows faintly behind it, unless [seeThrough] is off. [onHeight] gets its height, which the list needs as extra
+ * bottom padding to scroll its last item clear of it.
  */
 @Composable
-fun BoxScope.FloatingBottomAction(onHeight: (Dp) -> Unit, content: @Composable () -> Unit) {
+fun BoxScope.FloatingBottomAction(onHeight: (Dp) -> Unit, seeThrough: Boolean = true, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
         .onSizeChanged { onHeight(with(density) { it.height.toDp() }) }
-        .background(colors.washFoot.copy(alpha = FloatingBarAlpha))
+        .background(colors.washFoot.copy(alpha = if (seeThrough) FloatingBarAlpha else 1f))
         // Taps around the button stay on the bar instead of reaching a card underneath.
         .pointerInput(Unit) { detectTapGestures {} }) {
         HorizontalDivider(color = colors.outlineVariant.copy(alpha = .7f))

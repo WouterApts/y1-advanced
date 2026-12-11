@@ -6,7 +6,6 @@ import y1.advanced.app.data.Selection
 import y1.advanced.app.data.cardDrill
 import y1.advanced.app.data.TargetPreview
 import y1.advanced.app.data.TrainingContext
-import y1.advanced.app.ui.components.SelectedBadge
 import y1.advanced.app.ui.components.TagLine
 import y1.advanced.app.ui.components.Caption
 import y1.advanced.app.ui.theme.DrillNameStyles
@@ -75,24 +74,24 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 
 internal val SideViewHeight = 42.dp
 
 /**
  * The selected drill or training on Home: a SELECTED badge, or the training it belongs to, then the name with where the
- * bag stands on its right, the targets or a quick shot's settings, and the tags. A quick shot's mode is the first of
- * its settings here, not a tag as on the drill cards.
+ * bag stands on its right, the targets or a quick shot's settings, and the tags. A quick shot's mode is the last of
+ * its settings, with its tag as the value.
  */
 @Composable
 internal fun SelectionSummary(selection: Selection, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
         val training = selection.training
-        if (training == null) {
-            SelectedBadge(Modifier.padding(bottom = 4.dp))
-        } else {
-            TrainingContextRow(training)
-            if (training.size == 0) return@Column
+        SelectedLine(training)
+        if (training != null && training.size == 0) {
+            EmptyTrainingRow(training)
+            return@Column
         }
         // Measured last, so the name grows into the height the rest leaves.
         Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically,
@@ -105,9 +104,8 @@ internal fun SelectionSummary(selection: Selection, modifier: Modifier = Modifie
             TargetTrail(selection.targets, selection.randomized, Modifier.padding(top = 6.dp))
         }
         if (selection.targets.isEmpty()) selection.note?.let { Caption(it, Modifier.padding(top = 4.dp)) }
-        val stats = selection.runMode?.let { listOf("Mode" to it.label) + selection.stats } ?: selection.stats
-        if (selection.targets.isEmpty() && stats.isNotEmpty()) {
-            EvenStatsRow(stats, Modifier.padding(top = 8.dp))
+        if (selection.targets.isEmpty() && selection.stats.isNotEmpty()) {
+            EvenStatsRow(selection.stats, Modifier.padding(top = 8.dp), mode = selection.runMode)
         }
         if (selection.balls != null || selection.tags.isNotEmpty()) {
             DrillTagsRow(false, selection.tags, Modifier.padding(top = 7.dp), balls = selection.balls)
@@ -115,9 +113,16 @@ internal fun SelectionSummary(selection: Selection, modifier: Modifier = Modifie
     }
 }
 
-/** Where the bag stands, in the style chosen in Settings, on a light grey ground as the side views have. */
+/**
+ * Where the bag stands, on a light grey ground as the side views have. A custom or off-centre position shows the same
+ * small court with the bag and its aim as the save dialog. A centred one is in the style chosen in Settings.
+ */
 @Composable
 private fun FramedBagLine(selection: Selection) {
+    if (selection.customBag != null || selection.placement.x != 0f) {
+        return BagCourt(selection.placement, Modifier.widthIn(max = BagFrameMaxWidth).height(SideViewHeight),
+            customBag = selection.customBag)
+    }
     Box(Modifier.widthIn(max = BagFrameMaxWidth)
         .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .06f), MaterialTheme.shapes.small)
         .padding(horizontal = 8.dp, vertical = 8.dp)) {
@@ -351,24 +356,34 @@ private fun ScrollingRow(count: Int, modifier: Modifier, gap: Dp, scroll: Scroll
 }
 
 /**
- * The training the selected drill belongs to: its name, and a red badge with which of its drills Start plays. A training
- * with no drills shows its name larger, with a 0 drills tag.
+ * A quiet line above the name: SELECTED in red capitals and, for a training, a red training icon and its name. No
+ * fill, so it does not compete with the red Start button.
  */
 @Composable
-private fun TrainingContextRow(training: TrainingContext) {
+private fun SelectedLine(training: TrainingContext?) {
     val colors = MaterialTheme.colorScheme
-    val type = MaterialTheme.typography
-    val hasDrills = training.size > 0
-    Row(Modifier.padding(bottom = if (hasDrills) 4.dp else 0.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SelectedBadge()
-        Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, "Training", Modifier.size(18.dp), tint = colors.primary)
-            Text(training.name, style = if (hasDrills) type.titleSmall else type.titleLarge, color = colors.onSurface,
-                maxLines = if (hasDrills) 1 else 2, overflow = TextOverflow.Ellipsis)
+    val style = MaterialTheme.typography.labelMedium
+    Row(Modifier.padding(bottom = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("SELECTED", style = style.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp), color = AdvancedRed,
+            maxLines = 1)
+        if (training != null) {
+            Text("\u2002·\u2002", style = style, color = colors.onSurfaceVariant.copy(alpha = .7f), maxLines = 1)
+            Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, "Training", Modifier.size(18.dp), tint = AdvancedRed)
+            if (training.size > 0) {
+                Text(training.name, Modifier.padding(start = 4.dp), style = style.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        if (!hasDrills) EmptyTrainingTag()
+    }
+}
+
+/** A training with no drills yet: its name, large, with a 0 drills tag. */
+@Composable
+private fun EmptyTrainingRow(training: TrainingContext) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(training.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        EmptyTrainingTag()
     }
 }
 

@@ -252,8 +252,8 @@ internal fun DrillCardHeader(name: String, placement: BagPosition, customBag: Cu
 /**
  * The drill's name over [rest], beside [side], which sits on the right or, with [LocalCourtSide], on the left. The
  * name takes the largest of [DrillNameStyles] that fits on two lines, as everywhere else, but at most
- * [CardNameTwoLines] when it needs both lines. When up to [CardNameShrink] steps smaller lets the column end beside
- * [side], it takes that size.
+ * [CardNameWrapped] when it would wrap, and at most [CardNameTwoLines] when it still needs both lines. When up to
+ * [CardNameShrink] steps smaller lets the column end beside [side], it takes that size.
  *
  * The size comes from an unseen copy of [rest] as the card looks closed, called with `sizing` set. So opening and
  * closing the card, and anything that animates in it, never changes the name's size.
@@ -279,14 +279,17 @@ private fun CardHeader(name: String, rest: @Composable (sizing: Boolean) -> Unit
         val closedHeight = subcompose(HeaderSlot.Sizing, closed).first().measure(restConstraints).height
         val eyebrowPlaced = eyebrow?.let { subcompose(HeaderSlot.Eyebrow, it).first().measure(restConstraints) }
         val above = eyebrowPlaced?.height ?: 0
-        fun lines(i: Int) = measurer.measure(name, DrillNameStyles[i].copy(color = color), TextOverflow.Ellipsis,
+        fun lines(i: Int) = measurer.measure(name, CardNameStyles[i].copy(color = color), TextOverflow.Ellipsis,
             maxLines = 2, constraints = restConstraints)
         val fits = DrillNameStyles.indices.firstOrNull { !lines(it).hasVisualOverflow } ?: DrillNameStyles.lastIndex
-        // A name on two lines at full size pushes the tags far below the court, so it starts a little smaller.
-        val start = if (lines(fits).lineCount > 1) maxOf(fits, CardNameTwoLines) else fits
+        // A name that wraps at full size starts a little smaller, which often puts it on one line.
+        val wrapped = if (lines(fits).lineCount > 1) maxOf(fits, CardNameWrapped) else fits
+        // Only a name still on two lines goes smaller again, and may shrink further, so its tags stay near the court.
+        val twoLines = lines(wrapped).lineCount > 1
+        val start = if (twoLines) maxOf(wrapped, CardNameTwoLines) else wrapped
+        val last = if (twoLines) CardNameStyles.lastIndex else DrillNameStyles.lastIndex
         val room = sidePlaced.height - closedHeight - above
-        val chosen = (start..minOf(start + CardNameShrink, DrillNameStyles.lastIndex))
-            .firstOrNull { lines(it).size.height <= room } ?: start
+        val chosen = (start..minOf(start + CardNameShrink, last)).firstOrNull { lines(it).size.height <= room } ?: start
         val text = lines(chosen)
         shown = text
         val titlePlaced = subcompose(HeaderSlot.Title, title).first().measure(Constraints.fixed(width, text.size.height))
@@ -307,11 +310,22 @@ private enum class HeaderSlot { Side, Sizing, Eyebrow, Title, Rest }
 
 internal val CardHeaderGap = 12.dp
 
-/** How many steps of [DrillNameStyles] a name may shrink to end beside the court. */
+/** [DrillNameStyles] and two steps smaller, so a two-line name can still shrink to end beside the court. */
+private val CardNameStyles = DrillNameStyles + listOf(.75f, .7f).map { scale ->
+    DrillNameStyles.first().let { it.copy(fontSize = it.fontSize * scale, lineHeight = it.lineHeight * scale) }
+}
+
+/** How many steps of [CardNameStyles] a name may shrink to end beside the court. */
 internal const val CardNameShrink = 2
 
-/** The largest of [DrillNameStyles] for a name on two lines: 90 % of the full size. */
-internal const val CardNameTwoLines = 2
+/** Where a name that wraps at full size starts in [CardNameStyles]: 90 % of the full size. */
+internal const val CardNameWrapped = 2
+
+/**
+ * Where a name that is still on two lines at [CardNameWrapped] starts: 80 % of the full size, so two lines of tags
+ * under it do not run far below the court. Only such a name may shrink into the two steps below [DrillNameStyles].
+ */
+internal const val CardNameTwoLines = 4
 
 /** How drill cards show the bag's position. The app provides the choice from the settings. */
 internal val LocalBagStyle = compositionLocalOf { BagStyle.Text }
@@ -322,7 +336,7 @@ internal val LocalStartButton = compositionLocalOf { StartButton.Below }
 /** Which side of a drill card holds the court. The app provides the choice from the settings. */
 internal val LocalCourtSide = compositionLocalOf { CourtSide.Right }
 
-/** Ways a drill card can show that its drill is dynamic, to compare. In debug builds the V key goes through them. */
+/** Ways a drill card can show that its drill is dynamic, to compare. */
 internal enum class DynamicMark(val label: String) {
     Tag("Dynamic: tag"),
     SideFade("Dynamic: green fade from the side"),
@@ -435,9 +449,12 @@ internal fun StatsRow(stats: List<Pair<String, String>>, modifier: Modifier = Mo
  * shrinks in proportion and the values are cut short.
  */
 @Composable
-internal fun EvenStatsRow(stats: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+internal fun EvenStatsRow(stats: List<Pair<String, String>>, modifier: Modifier = Modifier, mode: RunMode? = null) {
     val size = StatSizes.first()
-    Layout({ stats.forEach { (label, value) -> Stat(label, value, size) } }, modifier.fillMaxWidth()) { measurables, constraints ->
+    Layout({
+        stats.forEach { (label, value) -> Stat(label, value, size) }
+        if (mode != null) ModeStat(mode, size)
+    }, modifier.fillMaxWidth()) { measurables, constraints ->
         val gap = EvenStatsGap.roundToPx()
         // Each setting's own width, and a gap before the next one.
         val needs = measurables.mapIndexed { i, stat ->
@@ -475,6 +492,15 @@ private fun evenColumns(needs: List<Int>, room: Int): List<Int> {
 }
 
 private val EvenStatsGap = 10.dp
+
+/** A quick shot's mode as the last setting: labelled like the others, with its tag as the value. */
+@Composable
+private fun ModeStat(mode: RunMode, size: StatSize, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text("Mode", style = size.label, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        ModeTag(mode, Modifier.padding(top = 3.dp))
+    }
+}
 
 @Composable
 private fun Stat(label: String, value: String, size: StatSize, modifier: Modifier = Modifier) {
@@ -701,7 +727,7 @@ private const val CardPressScale = .98f
 @Composable private fun DrillCardsPreview() = AdvancedTheme { Surface(color = MaterialTheme.colorScheme.background) {
     val sequence = Drill("Baseline Cross", bagPosition = BagPosition.BASELINE, tags = listOf("Warmup", "Baseline"),
         steps = listOf(Step(13, count = 2), Step(11), Step(15, count = 2)))
-    val single = Drill("Deep Topspin", bagPosition = BagPosition.BASELINE, shot = BasicShot(speed = 7, angle = 20, spin = -2))
+    val single = Drill("Deep Topspin", bagPosition = BagPosition.BASELINE, shot = BasicShot(speed = 7, angle = 20, spin = 2))
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         DrillCard(sequence, selected = true, expanded = false, toggle = {})
         DrillCard(single, selected = false, expanded = false, toggle = {})

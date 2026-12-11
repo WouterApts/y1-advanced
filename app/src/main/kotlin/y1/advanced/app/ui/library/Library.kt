@@ -332,7 +332,7 @@ fun Drills(store: AdvancedStore, selectedId: String, focusId: String?, created: 
                     addToTraining = { addingToTraining = drill.id })
             }
         }
-        FloatingBottomAction({ barHeight = it }) {
+        FloatingBottomAction({ barHeight = it }, seeThrough = false) {
             CreateButton("Create drill", create, large = true) { Icon(Icons.Rounded.Add, null) }
         }
         SnackbarHost(messages, Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight))

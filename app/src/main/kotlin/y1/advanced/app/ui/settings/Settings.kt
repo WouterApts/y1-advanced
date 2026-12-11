@@ -26,12 +26,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -235,25 +232,10 @@ private fun SettingsContent(
         Column(Modifier.fillMaxSize()) {
             PageTitle("Settings", back, modifier = Modifier.headerBand(scroll.canScrollBackward))
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(bottom = 24.dp)) {
-                SettingsGroup("Training") {
-                    SettingsSwitchRow("Training warning", warning, onWarningChange,
-                        detail = "Show a safety reminder before the Y1 starts a drill")
-                    SettingsDivider(start = 20.dp)
-                    SettingsSwitchRow("3D preview on select", inlineDrillPreview, onInlineDrillPreviewChange,
-                        detail = "Opening a drill card plays its shots in 3D")
-                }
-                SettingsGroup("Drill card appearance") {
-                    ChoiceRow("Court side", CourtSide.entries, courtSide, onCourtSideChange,
-                        label = { if (it == CourtSide.Left) "Left" else "Right" }, picture = { CardSketch(it) })
-                    SettingsDivider(start = 20.dp)
-                    ChoiceRow("Bag position", BagStyle.entries, bagStyle, onBagStyleChange,
-                        label = { if (it == BagStyle.Text) "Text" else "Graphic" },
-                        picture = { BagPositionLine(bagPreview, null, it) })
-                    SettingsDivider(start = 20.dp)
-                    ChoiceRow("Start button", StartButton.entries, startButton, onStartButtonChange,
-                        label = { if (it == StartButton.Above) "Above 3D view" else "Below 3D view" })
-                }
                 SettingsGroup("Machine") {
+                    SettingsSwitchRow("Safety reminder", warning, onWarningChange,
+                        detail = "Show a reminder before the Y1 starts a drill")
+                    SettingsDivider(start = 20.dp)
                     SettingsRow(Icons.Rounded.MyLocation, colors.primary, TrajectoryCalibration.title, onCalibrate,
                         detail = calibrationStatus) {
                         if (canResetCalibration) {
@@ -261,6 +243,23 @@ private fun SettingsContent(
                                 Icon(Icons.Rounded.RestartAlt, "Reset calibration", tint = colors.onSurfaceVariant)
                             }
                         }
+                    }
+                }
+                SettingsGroup("Drill cards") {
+                    SettingsSwitchRow("3D preview on open", inlineDrillPreview, onInlineDrillPreviewChange,
+                        detail = "Opening a drill card plays its shots in 3D")
+                    SettingsDivider(start = 20.dp)
+                    ChoiceRow("Court side", CourtSide.entries, courtSide, onCourtSideChange,
+                        label = { if (it == CourtSide.Left) "Left" else "Right" }) {
+                        Box(Modifier.width(SketchWidth)) { CardSketch(it) }
+                    }
+                    SettingsDivider(start = 20.dp)
+                    ChoiceRow("Bag position", BagStyle.entries, bagStyle, onBagStyleChange,
+                        label = { if (it == BagStyle.Text) "Text" else "Graphic" }) { BagPositionLine(bagPreview, null, it) }
+                    SettingsDivider(start = 20.dp)
+                    ChoiceRow("Start button", StartButton.entries, startButton, onStartButtonChange,
+                        label = { if (it == StartButton.Above) "Above" else "Below" }) {
+                        Caption(if (it == StartButton.Above) "Above the 3D view" else "Below the 3D view")
                     }
                 }
                 SettingsGroup("Library · $sportLabel") {
@@ -320,44 +319,36 @@ private fun SettingsDivider(start: Dp = RowTextStart) {
 
 private val RowTextStart = 60.dp
 
-/** A setting whose choices sit side by side as tiles, each with a small [picture] of how it looks, if it has one. */
+/**
+ * A setting on one line: its title over a small [preview] of the current choice, and the choices side by side in a
+ * segmented control on the right.
+ */
 @Composable
 private fun <T> ChoiceRow(title: String, options: List<T>, selected: T, onChange: (T) -> Unit,
-    label: (T) -> String, picture: (@Composable (T) -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Row(Modifier.padding(top = 12.dp).fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (option in options) {
-                Choice(label(option), option == selected, Modifier.weight(1f).fillMaxHeight(),
-                    select = { onChange(option) }, picture = picture?.let { { it(option) } })
+    label: (T) -> String, preview: @Composable (T) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val segmentColors = SegmentedButtonDefaults.colors(
+        activeContainerColor = colors.secondaryContainer, activeContentColor = colors.onSecondaryContainer,
+        activeBorderColor = colors.secondary, inactiveContainerColor = colors.surface,
+        inactiveContentColor = colors.onSurfaceVariant, inactiveBorderColor = colors.outlineVariant)
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            // The control reads out the choice; the preview only shows it.
+            Box(Modifier.clearAndSetSemantics {}) { preview(selected) }
+        }
+        SingleChoiceSegmentedButtonRow(Modifier.width(ChoiceWidth)) {
+            options.forEachIndexed { index, option ->
+                SegmentedButton(selected = option == selected, onClick = { onChange(option) },
+                    shape = SegmentedButtonDefaults.itemShape(index, options.size), colors = segmentColors, icon = {},
+                    label = { Text(label(option), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) })
             }
         }
     }
 }
 
-@Composable
-private fun Choice(label: String, selected: Boolean, modifier: Modifier, select: () -> Unit,
-    picture: (@Composable () -> Unit)?) {
-    val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.small
-    Column(modifier.clip(shape)
-        .border(if (selected) 2.dp else 1.dp, if (selected) colors.primary else colors.outlineVariant, shape)
-        .selectable(selected, role = Role.RadioButton, onClick = select)
-        .padding(start = 12.dp, end = 12.dp, top = if (picture != null) 12.dp else 10.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // The option reads as its name; the picture only shows it.
-        picture?.let {
-            Box(Modifier.fillMaxWidth().weight(1f).clearAndSetSemantics {}, contentAlignment = Alignment.CenterStart) {
-                it()
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RadioButton(selected, onClick = null, Modifier.size(20.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge)
-        }
-    }
-}
+private val ChoiceWidth = 168.dp
 
 /** A closed drill card in miniature: the court on [side], beside lines for the name and the bag, and two tags. */
 @Composable
@@ -406,7 +397,8 @@ private fun CardSketch(side: CourtSide) {
     }
 }
 
-private val SketchHeight = 34.dp
+private val SketchHeight = 30.dp
+private val SketchWidth = 120.dp
 
 /** A tennis half court's width over its length, as the card's court shows it. */
 private const val SketchCourtAspect = .92f

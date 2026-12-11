@@ -62,8 +62,7 @@ internal class HomeCourtColours(val court: Color, val surround: Color, val haze:
     val walls: Color = Color.Transparent)
 
 /**
- * Colour versions of the tennis green on Home's Training and My Drills tiles, to compare. In debug builds the G key goes
- * through them. Only their court colour is used.
+ * Colour versions of the tennis green on Home's Training and My Drills tiles, to compare. Only their court colour is used.
  */
 internal enum class TennisHomeTone(val label: String, val colours: HomeCourtColours) {
     Sage("Tennis: sage", HomeCourtColours(court = Color(0xFF7DB594), surround = Color(0xFFA9CEB6),

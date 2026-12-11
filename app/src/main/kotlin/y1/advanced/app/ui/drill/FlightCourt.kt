@@ -66,7 +66,7 @@ private val padelCorners = listOf(-1f, 1f).flatMap { x ->
 }
 private fun corners(sport: Sport) = if (sport == Sport.Padel) padelCorners else courtCorners
 
-/** [spin] is the machine's spin level: positive is backspin, negative is topspin. */
+/** [spin] is the machine's spin level: positive is topspin, negative is backspin. */
 internal data class PreviewShot(val flight: ShotFlight, val aim: Float, val label: String? = null,
     val visit: PreviewVisit? = null, val spin: Int = 0)
 

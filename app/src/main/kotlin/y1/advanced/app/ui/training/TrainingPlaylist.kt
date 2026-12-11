@@ -22,6 +22,7 @@ import y1.advanced.app.ui.components.Caption
 import y1.advanced.app.ui.components.ColouredButton
 import y1.advanced.app.ui.components.DialogDismissButton
 import y1.advanced.app.ui.components.PageTitle
+import y1.advanced.app.ui.components.BarButtonHeight
 import y1.advanced.app.ui.components.PrimaryButton
 import y1.advanced.app.ui.components.SecondaryButton
 import y1.advanced.app.ui.components.TrainingNameDialog
@@ -230,11 +231,13 @@ internal fun Playlist(store: AdvancedStore, training: Training, current: Int?, d
         if (editing || (editable && items.isEmpty())) {
             Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton("Add drills", { adding = true }, Modifier.weight(1f), onWash = true) {
+                SecondaryButton("Add drills", { adding = true }, Modifier.weight(1f), minHeight = BarButtonHeight, onWash = true) {
                     Icon(Icons.Rounded.Add, null)
                 }
                 Box(Modifier.weight(1f)) {
-                    PrimaryButton("Done", { editing = false }, enabled = items.isNotEmpty()) { Icon(Icons.Rounded.Check, null) }
+                    PrimaryButton("Done", { editing = false }, enabled = items.isNotEmpty(), minHeight = BarButtonHeight) {
+                        Icon(Icons.Rounded.Check, null)
+                    }
                 }
             }
         } else {
@@ -246,9 +249,11 @@ internal fun Playlist(store: AdvancedStore, training: Training, current: Int?, d
             if (current != null) {
                 Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SecondaryButton("End training", end) { Icon(Icons.Rounded.Flag, null) }
+                    SecondaryButton("End training", end, minHeight = BarButtonHeight, onWash = true) {
+                        Icon(Icons.Rounded.Flag, null)
+                    }
                     Box(Modifier.weight(1f)) {
-                        PrimaryButton(label, { start(marked) }) { Icon(Icons.Rounded.PlayArrow, null) }
+                        PrimaryButton(label, { start(marked) }, minHeight = BarButtonHeight) { Icon(Icons.Rounded.PlayArrow, null) }
                     }
                 }
             } else BottomAction {
