@@ -1,0 +1,301 @@
+import XCTest
+@testable import Y1Core
+
+final class SessionClockTests: XCTestCase {
+    private func hexBytes(_ hex: String) -> [UInt8] {
+        stride(from: 0, to: hex.count, by: 2).map {
+            let start = hex.index(hex.startIndex, offsetBy: $0)
+            return UInt8(hex[start..<hex.index(start, offsetBy: 2)], radix: 16)!
+        }
+    }
+
+    func testVisitsRepeatInOrderAtEachVisitsFeedPace() {
+        let visits = [SessionVisit(9, 2), SessionVisit(1)]
+        let clock = SessionClock(sinceMs: 100)
+        XCTAssertEqual(0, clock.at(1599, visits).total)
+        let first = clock.at(1600, visits)
+        XCTAssertEqual(1, first.ballsAtVisit)
+        XCTAssertEqual(1500, first.remainingMs(visits))
+        let second = first.at(3100, visits)
+        XCTAssertEqual(1, second.visit)
+        XCTAssertEqual(10_000, second.remainingMs(visits))
+        let nextCycle = second.at(13100, visits)
+        XCTAssertEqual(3, nextCycle.total)
+        XCTAssertEqual(0, nextCycle.visit)
+        XCTAssertEqual(1500, nextCycle.remainingMs(visits))
+        XCTAssertEqual(nextCycle, clock.at(13100, visits))
+    }
+
+    func testPauseAndFeedChangeKeepTheCountAndFractionOfTheNextBall() {
+        let slow = SessionVisit(1)
+        let fast = SessionVisit(9)
+        let paused = SessionClock(sinceMs: 0).at(25_000, [slow]).with { $0.sinceMs = nil }
+        XCTAssertEqual(2, paused.total)
+        XCTAssertEqual(paused, paused.at(85_000, [slow]))
+        let resumed = paused.changePace(slow, fast).with { $0.sinceMs = 90_000 }
+        XCTAssertEqual(750, resumed.remainingMs([fast]))
+        XCTAssertEqual(2, resumed.at(90_749, [fast]).total)
+        XCTAssertEqual(3, resumed.at(90_750, [fast]).total)
+    }
+
+    func testDelayedUpdateMatchesIndividualBallUpdatesWithRepeatPlacements() {
+        let visits = [SessionVisit(2), SessionVisit(6, 3), SessionVisit(8)]
+        let start = SessionClock(sinceMs: 0)
+        let finish = 1_000_000
+        var clock = start
+        for now in stride(from: 300, through: finish, by: 300) { clock = clock.at(now, visits) }
+        XCTAssertEqual(clock.at(finish, visits), start.at(finish, visits))
+    }
+
+    func testMachineClockAccumulatesOnlyConfirmedActiveTimeAcrossReports() {
+        let active = FeedReport.decode([0x18, 0x01, 0x28, 0x02])
+        let idle = FeedReport.decode([0x18, 0x03])
+        let unknown = FeedReport.decode([0x18, 0x01])
+        XCTAssertEqual(.Unknown, unknown)
+        let playing = FeedReport().update(active, 2000).update(active, 2500)
+        let stopped = playing.update(idle, 6000)
+        XCTAssertEqual(4000, stopped.elapsedAt(20000))
+        let interrupted = stopped.update(active, 25000).update(unknown, 26000)
+        XCTAssertEqual(5000, interrupted.elapsedAt(60000))
+    }
+
+    func testProgramProgressKeepsTheClockRunningUntilTheMachineReportsPause() {
+        XCTAssertEqual(.Active, FeedReport.decode([0x18, 1, 0x28, 3]))
+        XCTAssertEqual(.Active, FeedReport.decode([0x18, 1, 0x28, 3, 0x30, 1, 0x38, 1]))
+        XCTAssertEqual(.Active, FeedReport.decode([0x18, 1, 0x20, 1, 0x28, 3, 0x30, 2, 0x38, 1]))
+        XCTAssertEqual(.Paused, FeedReport.decode([0x18, 2, 0x20, 1, 0x28, 3, 0x30, 2, 0x38, 1]))
+        XCTAssertEqual(.Paused, FeedReport.decode([0x18, 2, 0x28, 3, 0x30, 4]))
+        XCTAssertEqual(.Unknown, FeedReport.decode([0x18, 1, 0x28, 3, 0x30, 2, 0x38]))
+        XCTAssertEqual(.Unknown, FeedReport.decode([0x18, 1, 0x28, 0x80]))
+    }
+
+    func testElapsedTimeCountsOnlyWhilePlaying() {
+        let visits = [SessionVisit(9)]
+        let paused = SessionClock(sinceMs: 0).at(4_000, visits).with { $0.sinceMs = nil }
+        XCTAssertEqual(4_000, paused.elapsedAt(60_000))
+        let resumed = paused.with { $0.sinceMs = 60_000 }
+        XCTAssertEqual(6_500, resumed.elapsedAt(62_500))
+        XCTAssertEqual(6_500, resumed.at(62_500, visits).elapsedAt(62_500))
+        XCTAssertEqual("1:05", elapsedText(65_999))
+        XCTAssertEqual("1:00:01", elapsedText(3_601_000))
+    }
+
+    func testTwoTargetLoopUsesTheReportedVisitAcrossPauseAndResume() {
+        var report = FeedReport()
+        func update(_ hex: String, _ at: Int) -> Int? {
+            report = report.update(hexBytes(hex), at)
+            return report.visitFor(2)
+        }
+        XCTAssertNil(update("1801200228023002", 0))
+        XCTAssertEqual(0, update("1801280230013801", 8500))
+        XCTAssertEqual(1, update("1802200128023001", 12000))
+        XCTAssertEqual(1, update("1801200128023001", 17000))
+        XCTAssertEqual(1, update("18012001280230023801", 21500))
+        XCTAssertEqual(0, update("1801280230033801", 30500))
+        XCTAssertEqual(0, update("1802280230033801", 31000))
+        XCTAssertNil(report.visitFor(3))
+        XCTAssertEqual(26000, report.elapsedAt(32000))
+        XCTAssertNil(update("1803", 33000))
+    }
+
+    func testRepeatedTargetKeepsItsOwnVisitIndex() {
+        let third = FeedReport().update([0x18, 1, 0x20, 2, 0x28, 3, 0x30, 4, 0x38, 2], 1000)
+        XCTAssertEqual(2, third.visitFor(3))
+        let first = third.update([0x18, 1, 0x28, 3], 2000)
+        XCTAssertEqual(0, first.visitFor(3))
+        XCTAssertEqual(1000, first.elapsedAt(2000))
+    }
+
+    func testNoBallAlertFollowsTheRecordedValues() {
+        XCTAssertEqual(true, noBallAlert([0x18, 0x01]))
+        XCTAssertEqual(false, noBallAlert([]))
+        XCTAssertNil(noBallAlert([0x18, 0x03]))
+    }
+
+    func testDynamicFeedChangeUpdatesEveryReplicaOfSelectedNodeAndScalesActiveReplica() {
+        let visits = [SessionVisit(1), SessionVisit(5), SessionVisit(1), SessionVisit(3), SessionVisit(1)]
+        let visitNodes = [0, 1, 0, 2, 0]
+        let feeds = [1, 5, 1, 3, 1]
+        let clock = SessionClock(sinceMs: 0)
+        let (updatedFeeds, updatedClock) = changeSessionFeed(visits, feeds, clock, 5_000, 0, 9, visitNodes)
+        XCTAssertEqual([9, 5, 9, 3, 9], updatedFeeds)
+        func applied(_ f: [Int]) -> [SessionVisit] { visits.enumerated().map { i, v in v.with { $0.feed = f[i] } } }
+        XCTAssertEqual(750, updatedClock.remainingMs(applied(updatedFeeds)))
+        let nextVisits = applied(updatedFeeds)
+        let (otherFeeds, otherClock) = changeSessionFeed(nextVisits, updatedFeeds, updatedClock, 5_000, 1, 8, visitNodes)
+        XCTAssertEqual([9, 8, 9, 3, 9], otherFeeds)
+        XCTAssertEqual(750, otherClock.remainingMs(applied(otherFeeds)))
+    }
+
+    func testSequenceFeedChangeUpdatesOnlyTheSelectedVisit() {
+        let visits = [SessionVisit(4), SessionVisit(4), SessionVisit(4)]
+        let (updated, _) = changeSessionFeed(visits, [4, 4, 4], SessionClock(sinceMs: 0), 0, 1, 7)
+        XCTAssertEqual([4, 7, 4], updated)
+    }
+
+    func testClockGuardsOutOfBoundsVisitAndEmptyVisits() {
+        let single = [SessionVisit(9, 1)]
+        let stale = SessionClock(total: 3, visit: 4, ballsAtVisit: 2, partialMs: 500, sinceMs: 1000, runMs: 5000)
+        XCTAssertEqual(1500, stale.remainingMs(single))
+        let settled = stale.at(2000, single)
+        XCTAssertEqual(0, settled.visit)
+        XCTAssertEqual(0, settled.ballsAtVisit)
+        XCTAssertEqual(1000, settled.partialMs)
+        XCTAssertEqual(3, settled.total)
+        XCTAssertEqual(4, stale.at(2500, single).total)
+        XCTAssertEqual(0, stale.remainingMs([]))
+        XCTAssertEqual(0, stale.at(2000, []).visit)
+    }
+
+    func testPausedClockNormalizesStaleVisitAndOversizedPartialTime() {
+        let single = [SessionVisit(9, 2)]
+        let staleVisit = SessionClock(total: 4, visit: 3, ballsAtVisit: 1, partialMs: 900, sinceMs: nil, runMs: 6000)
+        let normalizedVisit = staleVisit.at(20_000, single)
+        XCTAssertEqual(0, normalizedVisit.visit)
+        XCTAssertEqual(0, normalizedVisit.ballsAtVisit)
+        XCTAssertEqual(0, normalizedVisit.partialMs)
+        XCTAssertNil(normalizedVisit.sinceMs)
+        XCTAssertEqual(4, normalizedVisit.total)
+
+        let staleBalls = SessionClock(total: 4, visit: 0, ballsAtVisit: 5, partialMs: 400, sinceMs: nil, runMs: 6000)
+        let normalizedBalls = staleBalls.at(20_000, single)
+        XCTAssertEqual(0, normalizedBalls.ballsAtVisit)
+        XCTAssertEqual(0, normalizedBalls.partialMs)
+
+        let oversized = SessionClock(total: 1, visit: 0, ballsAtVisit: 0, partialMs: 99_000, sinceMs: nil)
+        XCTAssertEqual(1500, oversized.remainingMs(single))
+        XCTAssertEqual(0, oversized.normalized(single).partialMs)
+
+        let (feeds, afterFeed) = changeSessionFeed(single, [9], staleVisit, 20_000, 0, 1)
+        XCTAssertEqual([1], feeds)
+        XCTAssertEqual(0, afterFeed.visit)
+        XCTAssertEqual(0, afterFeed.ballsAtVisit)
+        XCTAssertEqual(0, afterFeed.partialMs)
+    }
+
+    func testChangePaceScalesAndClampsPartialTime() {
+        let slow = SessionVisit(1)
+        let fast = SessionVisit(9)
+        XCTAssertEqual(750, SessionClock(partialMs: 5_000).changePace(slow, fast).partialMs)
+        XCTAssertEqual(1_500, SessionClock(partialMs: 99_000).changePace(slow, fast).partialMs)
+        XCTAssertEqual(0, SessionClock(partialMs: -200).changePace(slow, fast).partialMs)
+    }
+
+    func testSessionStateFingerprintResetsMismatchAndPausesOnRestore() {
+        let drillA = Drill("Drill A", id: "drill-a", steps: [Step(1, feed: 5), Step(3, feed: 7)])
+        let drillB = Drill("Drill B", id: "drill-b", steps: [Step(2, feed: 5), Step(4, feed: 7)])
+        let visitsA = [SessionVisit(5), SessionVisit(7)]
+        let visitsB = [SessionVisit(5), SessionVisit(7)]
+        let fpA = sessionFingerprint(drillA, nil, visitsA, nil, [])
+        let fpB = sessionFingerprint(drillB, nil, visitsB, nil, [])
+        XCTAssertNotEqual(fpA, fpB)
+
+        let running = SessionState(fingerprint: fpA, feeds: [9, 7], nodeFeeds: [], selected: 1,
+                                   clock: SessionClock(total: 1, visit: 0, ballsAtVisit: 0, partialMs: 0, sinceMs: 1_000, runMs: 2_000),
+                                   played: true)
+        let saved = prepareSessionStateForSave(running, visitsA, 4_000)
+        XCTAssertNil(saved.clock.sinceMs)
+        XCTAssertEqual(5_000, saved.clock.runMs)
+        XCTAssertEqual(2, saved.clock.total)
+
+        let restoredPreview = restoreSessionState(running, fpA, visitsA, nil, 0, nil)
+        XCTAssertNil(restoredPreview.clock.sinceMs)
+        XCTAssertEqual([9, 7], restoredPreview.feeds)
+        XCTAssertEqual(1, restoredPreview.selected)
+        XCTAssertTrue(restoredPreview.played)
+
+        let restoredY1 = restoreSessionState(saved, fpA, visitsA, nil, 0, 12_000)
+        XCTAssertEqual(12_000, restoredY1.clock.sinceMs)
+        XCTAssertEqual(5_000, restoredY1.clock.runMs)
+
+        let mismatched = restoreSessionState(saved, fpB, visitsB, nil, 0, nil)
+        XCTAssertEqual(fpB, mismatched.fingerprint)
+        XCTAssertEqual([5, 7], mismatched.feeds)
+        XCTAssertEqual(0, mismatched.clock.total)
+        XCTAssertEqual(0, mismatched.clock.runMs)
+        XCTAssertFalse(mismatched.played)
+    }
+
+    func testFeedChangeRealignsMismatchedFeedArrayAndHandlesEmptyVisits() {
+        let visits = [SessionVisit(3), SessionVisit(5), SessionVisit(7)]
+        XCTAssertEqual([3, 5, 9], changeSessionFeed(visits, [3], SessionClock(sinceMs: 0), 0, 2, 9).0)
+        XCTAssertEqual([2, 5, 7], changeSessionFeed(visits, [3, 5, 7, 8, 9], SessionClock(sinceMs: 0), 0, 0, 2).0)
+        XCTAssertEqual([], changeSessionFeed([], [3], SessionClock(sinceMs: 0), 0, 0, 6).0)
+    }
+}
+
+final class TrainingSessionModelTests: XCTestCase {
+    private func setup() -> (TrainingPlan, Y1Program, ControlState, LinkState) {
+        let plan = prepareTraining(Drill("3 → 4 → 3", steps: [Step(3, id: "a"), Step(4, id: "b"), Step(3, id: "c", count: 3)]),
+                                   nil, seed: 42)
+        let program = try! plan.program.get()
+        return (plan, program, ControlState(available: true, program: program), LinkState(connected: "Test Y1"))
+    }
+
+    func testChangingPaceAndReducingCountKeepsProgressAndAdvancesCompletedShots() {
+        MainActor.assumeIsolated {
+            let steps = [Step(3, count: 3, feed: 1), Step(3, feed: 9)]
+            let model = prepareTraining(Drill("Test", steps: steps), nil, seed: 0).sessionModel(nil, machineTime: nil)
+            model.togglePreview(now: 0)
+            model.pauseClock(now: 15_000)
+            model.syncSequence([steps[0].with { $0.feed = 9 }, steps[1]], now: 18_000)
+            XCTAssertEqual(750, model.state.clock.partialMs)
+            model.syncSequence([steps[0].with { $0.count = 1 }, steps[1]], now: 20_000)
+            let state = model.state
+            XCTAssertEqual(1, state.clock.visit)
+            XCTAssertEqual(0, state.clock.ballsAtVisit)
+            XCTAssertEqual(1, state.clock.total)
+            XCTAssertEqual(15_000, state.clock.runMs)
+            XCTAssertEqual([1, 1], model.visits(state).map(\.count))
+            XCTAssertNil(state.clock.sinceMs)
+        }
+    }
+
+    func testNextWaitsForIdleAndLinkLossCancelsIt() {
+        let (plan, _, loaded, _) = setup()
+        MainActor.assumeIsolated {
+            let model = plan.sessionModel(nil, machineTime: { 0 })
+            XCTAssertTrue(model.requestLeave(.Next, control: loaded, connected: true))
+            XCTAssertNil(model.leaveAfterReport(active: true, control: loaded.with { $0.leaving = true }, connected: true))
+            XCTAssertEqual(.Next, model.leaveAfterReport(active: true, control: ControlState(leaving: true), connected: true))
+            XCTAssertNil(model.pendingLeave)
+
+            XCTAssertTrue(model.requestLeave(.Finish, control: loaded, connected: true))
+            XCTAssertNil(model.leaveAfterReport(active: true, control: ControlState(), connected: false))
+            XCTAssertNil(model.pendingLeave)
+            XCTAssertFalse(model.requestLeave(.Back, control: loaded, connected: false))
+        }
+    }
+
+    func testAReloadPlaysOnlyOnceAndNeverAfterALinkDrop() {
+        let (plan, program, loaded, connected) = setup()
+        MainActor.assumeIsolated {
+            let model = plan.sessionModel(nil, machineTime: { 0 })
+            let applying = loaded.with { $0.pending = .Apply }
+            model.reloaded(5)
+            XCTAssertFalse(model.playAfterReport(active: true, program: program, link: connected, control: applying, ready: true))
+            XCTAssertFalse(model.playAfterReport(active: true, program: program, link: connected, control: loaded, ready: false))
+            XCTAssertTrue(model.playAfterReport(active: true, program: program, link: connected, control: loaded, ready: true))
+            XCTAssertFalse(model.playAfterReport(active: true, program: program, link: connected, control: loaded, ready: true))
+            model.reloaded(1)
+            XCTAssertFalse(model.playAfterReport(active: true, program: program, link: LinkState(), control: ControlState(), ready: true))
+            XCTAssertFalse(model.playAfterReport(active: true, program: program, link: connected, control: loaded, ready: true))
+        }
+    }
+
+    func testReloadAndRepeatedReportsCreditOnlyNewBallsAndTime() {
+        let (plan, _, _, _) = setup()
+        MainActor.assumeIsolated {
+            let model = plan.sessionModel(nil, machineTime: { 100 })
+            var reported: [[Int]] = []
+            let report: (Int, Int) -> Void = { reported.append([$0, $1]) }
+            model.countReported(3)
+            model.reportProgress(nil, now: 1100, tell: report)
+            model.reloaded(3)
+            model.reportProgress(nil, now: 1100, tell: report)
+            model.reportProgress(2, now: 2100, tell: report)
+            model.reportProgress(2, now: 2100, tell: report)
+            XCTAssertEqual([[3, 1000], [2, 1000]], reported)
+        }
+    }
+}

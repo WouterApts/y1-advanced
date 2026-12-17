@@ -1,0 +1,47 @@
+# XcodeGen project for the iOS app: run `xcodegen generate` in this folder to make Y1Advanced.xcodeproj.
+# The app target compiles the Y1Core sources directly, so the core's internal types need no `public`.
+# The core's tests run with `swift test` inside Y1Core (on macOS or Linux).
+name: Y1Advanced
+options:
+  bundleIdPrefix: y1.advanced
+  deploymentTarget:
+    # iOS 18 runs on the same iPhones as iOS 17 (XS and XR onwards); the UI uses its scroll APIs.
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    # Swift 6 language mode with complete checking; the UI types are @MainActor.
+    SWIFT_STRICT_CONCURRENCY: complete
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "4"
+targets:
+  Y1Advanced:
+    type: application
+    platform: iOS
+    sources:
+      - path: Y1Advanced
+      - path: Y1Core/Sources/Y1Core
+        excludes:
+          - "Resources/licenses"
+      # A folder reference, so the texts keep their licenses/ subfolder in the bundle.
+      - path: Y1Core/Sources/Y1Core/Resources/licenses
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: y1.advanced.app
+        PRODUCT_NAME: Y1 Advanced
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_KEY_CFBundleDisplayName: Y1 Advanced
+        INFOPLIST_KEY_UILaunchScreen_Generation: true
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIUserInterfaceStyle: Light
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: >-
+          Y1 Advanced uses Bluetooth to find your Y1 ball machine and send it your drills.
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: false
+        # Set your team in Xcode, or here as DEVELOPMENT_TEAM, to run on a phone.
+        CODE_SIGN_STYLE: Automatic

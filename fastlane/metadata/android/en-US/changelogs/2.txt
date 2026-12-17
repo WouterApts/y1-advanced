@@ -1,0 +1,1 @@
+Second test release of Y1 Advanced, with fixes and improvements across the drill editor, the library and the home screen. Please keep reporting bugs and ideas in the testers group.

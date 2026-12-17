@@ -1,0 +1,439 @@
+[
+  {
+    "name": "Third-Shot Drop Ladder",
+    "id": "pb-adv-drop-ladder",
+    "steps": [
+      {
+        "target": 13,
+        "id": "pb-adv-drop-ladder-s1",
+        "count": 1,
+        "speed": 7,
+        "angle": 20,
+        "interval": 1,
+        "feed": 7,
+        "spin": 0,
+        "aim": 0
+      },
+      {
+        "target": 13,
+        "id": "pb-adv-drop-ladder-s2",
+        "count": 1,
+        "speed": 8,
+        "angle": 20,
+        "interval": 1,
+        "feed": 9,
+        "spin": -1,
+        "aim": 0
+      },
+      {
+        "target": 3,
+        "id": "pb-adv-drop-ladder-s3",
+        "count": 1,
+        "speed": 2,
+        "angle": 45,
+        "interval": 1,
+        "feed": 10,
+        "spin": 0,
+        "aim": 0
+      },
+      {
+        "target": 8,
+        "id": "pb-adv-drop-ladder-s4",
+        "count": 1,
+        "speed": 5,
+        "angle": 40,
+        "interval": 1,
+        "feed": 9,
+        "spin": -1,
+        "aim": 0
+      }
+    ],
+    "bagPosition": "PICKLEBALL_M3",
+    "customBag": null,
+    "shot": null,
+    "graph": null,
+    "tags": [
+      "Dink",
+      "Drop",
+      "Transition",
+      "Volley"
+    ],
+    "updatedAt": 0,
+    "note": "Start at the baseline and work your way up to the kitchen line.\n\nDrop the first deep ball into the kitchen and move in, then reset the low drive softly into the kitchen.\n\nDink the soft ball at the line, put the chest-high ball away, and jog back to the baseline."
+  },
+  {
+    "name": "Shake & Bake",
+    "id": "pb-adv-shake-bake",
+    "steps": [
+      {
+        "target": 13,
+        "id": "pb-adv-shake-bake-s1",
+        "count": 1,
+        "speed": 5,
+        "angle": 40,
+        "interval": 1,
+        "feed": 7,
+        "spin": 0,
+        "aim": 0
+      },
+      {
+        "target": 13,
+        "id": "pb-adv-shake-bake-s2",
+        "count": 1,
+        "speed": 8,
+        "angle": 20,
+        "interval": 1,
+        "feed": 9,
+        "spin": -1,
+        "aim": 0
+      },
+      {
+        "target": 8,
+        "id": "pb-adv-shake-bake-s3",
+        "count": 1,
+        "speed": 4,
+        "angle": 45,
+        "interval": 1,
+        "feed": 10,
+        "spin": 0,
+        "aim": 0
+      }
+    ],
+    "bagPosition": "PICKLEBALL_M3",
+    "customBag": null,
+    "shot": null,
+    "graph": null,
+    "tags": [
+      "Drive",
+      "Reset",
+      "Transition"
+    ],
+    "updatedAt": 0,
+    "note": "Start at the baseline.\n\nDrive the high-bouncing ball hard and take two steps in. Soften the fast block at your feet into the kitchen.\n\nStep up to put the pop-up away, then jog back to the baseline."
+  },
+  {
+    "name": "Kitchen Dinks → Lob",
+    "id": "pb-adv-dink-lob",
+    "steps": [
+      {
+        "target": 4,
+        "id": "pb-adv-dink-lob-s1",
+        "count": 1,
+        "speed": 2,
+        "angle": 45,
+        "interval": 1,
+        "feed": 7,
+        "spin": 0,
+        "aim": 10
+      },
+      {
+        "target": 3,
+        "id": "pb-adv-dink-lob-s2",
+        "count": 1,
+        "speed": 2,
+        "angle": 45,
+        "interval": 1,
+        "feed": 9,
+        "spin": 0,
+        "aim": 0
+      },
+      {
+        "target": 2,
+        "id": "pb-adv-dink-lob-s3",
+        "count": 1,
+        "speed": 2,
+        "angle": 45,
+        "interval": 1,
+        "feed": 9,
+        "spin": 0,
+        "aim": -10
+      },
+      {
+        "target": 12,
+        "id": "pb-adv-dink-lob-s4",
+        "count": 1,
+        "speed": 7,
+        "angle": 60,
+        "interval": 1,
+        "feed": 9,
+        "spin": 1,
+        "aim": -7.5
+      }
+    ],
+    "bagPosition": "PICKLEBALL_M3",
+    "customBag": null,
+    "shot": null,
+    "graph": null,
+    "tags": [
+      "Dink",
+      "Footwork",
+      "Kitchen",
+      "Lob"
+    ],
+    "updatedAt": 0,
+    "note": "Start at the kitchen line.\n\nMove side to side for three dinks across the court without stepping into the kitchen.\n\nWhen the lob comes, turn right away, run it down, and reset it softly before coming back to the line."
+  },
+  {
+    "name": "Kitchen Hands Battle",
+    "id": "pb-adv-hands-battle",
+    "steps": [],
+    "bagPosition": "PICKLEBALL_M3",
+    "customBag": null,
+    "shot": null,
+    "graph": {
+      "states": [
+        {
+          "members": [
+            {
+              "target": 4,
+              "id": "pb-adv-hands-battle-n1-s1",
+              "count": 1,
+              "speed": 2,
+              "angle": 45,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": 10
+            },
+            {
+              "target": 2,
+              "id": "pb-adv-hands-battle-n1-s2",
+              "count": 1,
+              "speed": 2,
+              "angle": 45,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": -10
+            }
+          ],
+          "x": 307.0,
+          "y": 63.0,
+          "id": "pb-adv-hands-battle-n1",
+          "chances": {
+            "pb-adv-hands-battle-n1": 30,
+            "pb-adv-hands-battle-n2": 30,
+            "pb-adv-hands-battle-n3": 25,
+            "pb-adv-hands-battle-n4": 15
+          },
+          "badgeNumber": 1
+        },
+        {
+          "members": [
+            {
+              "target": 3,
+              "id": "pb-adv-hands-battle-n2-s1",
+              "count": 1,
+              "speed": 2,
+              "angle": 40,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": 0
+            }
+          ],
+          "x": 126.0,
+          "y": 65.0,
+          "id": "pb-adv-hands-battle-n2",
+          "chances": {
+            "pb-adv-hands-battle-n3": 25,
+            "pb-adv-hands-battle-n1": 30,
+            "pb-adv-hands-battle-n2": 30,
+            "pb-adv-hands-battle-n4": 15
+          },
+          "badgeNumber": 2
+        },
+        {
+          "members": [
+            {
+              "target": 13,
+              "id": "pb-adv-hands-battle-n3-s1",
+              "count": 1,
+              "speed": 9,
+              "angle": 10,
+              "interval": 1,
+              "feed": 10,
+              "spin": 1,
+              "aim": 2.5
+            }
+          ],
+          "x": 54.0,
+          "y": 276.0,
+          "id": "pb-adv-hands-battle-n3",
+          "chances": {
+            "pb-adv-hands-battle-n3": 20,
+            "pb-adv-hands-battle-n2": 40,
+            "pb-adv-hands-battle-n1": 30,
+            "pb-adv-hands-battle-n4": 10
+          },
+          "badgeNumber": 3
+        },
+        {
+          "members": [
+            {
+              "target": 13,
+              "id": "pb-adv-hands-battle-n4-s1",
+              "count": 1,
+              "speed": 7,
+              "angle": 60,
+              "interval": 1,
+              "feed": 9,
+              "spin": 1,
+              "aim": -2.5
+            }
+          ],
+          "x": 365.0,
+          "y": 281.0,
+          "id": "pb-adv-hands-battle-n4",
+          "chances": {
+            "pb-adv-hands-battle-n2": 40,
+            "pb-adv-hands-battle-n1": 40,
+            "pb-adv-hands-battle-n3": 20
+          },
+          "badgeNumber": 4,
+          "extraSeconds": {
+            "pb-adv-hands-battle-n1": 2,
+            "pb-adv-hands-battle-n2": 2,
+            "pb-adv-hands-battle-n3": 2
+          }
+        }
+      ],
+      "startId": "pb-adv-hands-battle-n1"
+    },
+    "tags": [
+      "Dink",
+      "Kitchen",
+      "Match play",
+      "Volley"
+    ],
+    "updatedAt": 0,
+    "note": "Stay at the kitchen line with your paddle up and ready.\n\nMost balls are soft dinks, but fast speed-ups at your body and sudden lobs can show up at any time.\n\nCounter the speed-ups with a short punch, chase down the lobs, and get back to the line."
+  },
+  {
+    "name": "Transition Zone Survival",
+    "id": "pb-adv-transition",
+    "steps": [],
+    "bagPosition": "PICKLEBALL_M3",
+    "customBag": null,
+    "shot": null,
+    "graph": {
+      "states": [
+        {
+          "members": [
+            {
+              "target": 13,
+              "id": "pb-adv-transition-n1-s1",
+              "count": 1,
+              "speed": 7,
+              "angle": 20,
+              "interval": 1,
+              "feed": 9,
+              "spin": 1,
+              "aim": 0
+            }
+          ],
+          "x": -65.0,
+          "y": 264.0,
+          "id": "pb-adv-transition-n1",
+          "chances": {
+            "pb-adv-transition-n1": 50,
+            "pb-adv-transition-n3": 30,
+            "pb-adv-transition-n2": 20
+          },
+          "badgeNumber": 1
+        },
+        {
+          "members": [
+            {
+              "target": 6,
+              "id": "pb-adv-transition-n2-s1",
+              "count": 1,
+              "speed": 5,
+              "angle": 25,
+              "interval": 1,
+              "feed": 10,
+              "spin": 0,
+              "aim": -10
+            },
+            {
+              "target": 10,
+              "id": "pb-adv-transition-n2-s2",
+              "count": 1,
+              "speed": 5,
+              "angle": 25,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": 10
+            }
+          ],
+          "x": 67.0,
+          "y": 121.0,
+          "id": "pb-adv-transition-n2",
+          "chances": {
+            "pb-adv-transition-n1": 35,
+            "pb-adv-transition-n3": 20,
+            "pb-adv-transition-n2": 45
+          },
+          "badgeNumber": 2
+        },
+        {
+          "members": [
+            {
+              "target": 3,
+              "id": "pb-adv-transition-n3-s1",
+              "count": 1,
+              "speed": 2,
+              "angle": 45,
+              "interval": 1,
+              "feed": 10,
+              "spin": 0,
+              "aim": 0
+            }
+          ],
+          "x": 179.0,
+          "y": 265.0,
+          "id": "pb-adv-transition-n3",
+          "chances": {
+            "pb-adv-transition-n4": 100
+          },
+          "badgeNumber": 3
+        },
+        {
+          "members": [
+            {
+              "target": 13,
+              "id": "pb-adv-transition-n4-s1",
+              "count": 1,
+              "speed": 5,
+              "angle": 60,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": 0
+            }
+          ],
+          "x": 62.0,
+          "y": 335.0,
+          "id": "pb-adv-transition-n4",
+          "chances": {
+            "pb-adv-transition-n1": 100
+          },
+          "badgeNumber": 4,
+          "extraSeconds": {
+            "pb-adv-transition-n1": 3
+          }
+        }
+      ],
+      "startId": "pb-adv-transition-n1"
+    },
+    "tags": [
+      "Defense",
+      "Reset",
+      "Transition",
+      "Volley"
+    ],
+    "updatedAt": 0,
+    "note": "Stand 1 to 2 meters behind the kitchen line.\n\nBlock the drives softly into the kitchen and reach for the wide balls to stay in the point.\n\nWhen the short drop pulls you in, get ready for the lob right behind it, then recover back to the transition zone."
+  }
+]

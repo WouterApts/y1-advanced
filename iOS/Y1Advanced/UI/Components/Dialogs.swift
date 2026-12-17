@@ -1,0 +1,191 @@
+import SwiftUI
+import UIKit
+
+/// Shows `dialog` over everything, sheets included, on a dimmed scrim, as Compose's Dialog window does. The system's
+/// slide-up is turned off; the card fades and grows in like Material's dialog.
+private struct DialogPresenter<Dialog: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    var dismissOnScrim = true
+    let dialog: () -> Dialog
+
+    func body(content: Content) -> some View {
+        content.background {
+            Color.clear
+                .fullScreenCover(isPresented: $isPresented) {
+                    DialogScrim(dismiss: dismissOnScrim ? { isPresented = false } : nil, content: dialog)
+                        .presentationBackground(.clear)
+                }
+                .transaction { $0.disablesAnimations = true }
+        }
+    }
+}
+
+private struct DialogScrim<Content: View>: View {
+    let dismiss: (() -> Void)?
+    @ViewBuilder let content: () -> Content
+    @State private var shown = false
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(shown ? 0.32 : 0)
+                .ignoresSafeArea()
+                .onTapGesture { dismiss?() }
+            content()
+                .scaleEffect(shown ? 1 : 0.92)
+                .opacity(shown ? 1 : 0)
+        }
+        .onAppear { withAnimation(.easeOut(duration: 0.15)) { shown = true } }
+    }
+}
+
+extension View {
+    func materialDialog<D: View>(isPresented: Binding<Bool>, dismissOnScrim: Bool = true,
+                                 @ViewBuilder _ dialog: @escaping () -> D) -> some View {
+        modifier(DialogPresenter(isPresented: isPresented, dismissOnScrim: dismissOnScrim, dialog: dialog))
+    }
+
+    func materialDialog<Item, D: View>(item: Binding<Item?>, dismissOnScrim: Bool = true,
+                                       @ViewBuilder _ dialog: @escaping (Item) -> D) -> some View {
+        let shown = Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
+        return materialDialog(isPresented: shown, dismissOnScrim: dismissOnScrim) {
+            if let value = item.wrappedValue { dialog(value) }
+        }
+    }
+}
+
+/// Material 3's AlertDialog: a 28 point card of surface colour with a title, a body and buttons at the end.
+struct AlertDialog<Body: View, Buttons: View>: View {
+    var title: String?
+    @ViewBuilder var text: () -> Body
+    @ViewBuilder var buttons: () -> Buttons
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let title {
+                Text(title).textStyle(Typo.headlineSmall).foregroundStyle(palette.onSurface)
+                    .padding(.bottom, 16)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            text()
+                .textStyle(Typo.bodyMedium)
+                .foregroundStyle(palette.onSurfaceVariant)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                buttons()
+            }
+            .padding(.top, 24)
+        }
+        .padding(24)
+        .frame(minWidth: 280, maxWidth: 560)
+        .background(RoundedRectangle(cornerRadius: Radius.extraLarge, style: .continuous).fill(palette.surface))
+        .padding(.horizontal, 24)
+    }
+}
+
+extension AlertDialog where Body == EmptyView {
+    init(title: String, @ViewBuilder buttons: @escaping () -> Buttons) {
+        self.init(title: title, text: { EmptyView() }, buttons: buttons)
+    }
+}
+
+/// A Material filled button for dialogs.
+struct FilledButton: View {
+    let label: String
+    var enabled = true
+    let action: () -> Void
+    @Environment(\.palette) private var palette
+
+    init(_ label: String, enabled: Bool = true, action: @escaping () -> Void) {
+        self.label = label; self.enabled = enabled; self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(label).textStyle(Typo.labelLarge.with { $0.size = 14; $0.weight = .medium })
+                .padding(.horizontal, 24)
+                .frame(minHeight: 40)
+                .foregroundStyle(enabled ? palette.onPrimary : palette.onSurface.opacity(0.38))
+                .background(Capsule().fill(enabled ? palette.primary : palette.onSurface.opacity(0.12)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+    }
+}
+
+/// A Material outlined text field: a 4 point outline whose label floats into the border once the field has focus or
+/// text. When `selectAllOnFocus` is set, focusing the field selects its text, as the Android dialogs preselect names.
+struct OutlinedTextField: View {
+    let label: String
+    @Binding var text: String
+    var isError = false
+    var supporting: String? = nil
+    var placeholder: String? = nil
+    var autofocus = false
+    var selectAllOnFocus = false
+    var capitalization: TextInputAutocapitalization = .sentences
+    var leading: AppIcon? = nil
+    var onSubmit: () -> Void = {}
+    var maxLength: Int? = nil
+    @FocusState private var focused: Bool
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let raised = focused || !text.isEmpty
+        let stroke = isError ? palette.error : focused ? palette.primary : palette.outline
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                if let leading { Icon(leading).foregroundStyle(palette.onSurfaceVariant) }
+                TextField("", text: $text, prompt: placeholder.map { Text($0).foregroundStyle(palette.onSurfaceVariant) })
+                    .textStyle(Typo.bodyLarge)
+                    .foregroundStyle(palette.onSurface)
+                    .textInputAutocapitalization(capitalization)
+                    .submitLabel(.done)
+                    .focused($focused)
+                    .onSubmit(onSubmit)
+                    .tint(isError ? palette.error : palette.primary)
+                    .onChange(of: text) { _, new in
+                        if let maxLength, new.count > maxLength { text = String(new.prefix(maxLength)) }
+                    }
+                if !text.isEmpty && leading == .search {
+                    Button { text = "" } label: { Icon(.close) }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(palette.onSurfaceVariant)
+                        .accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 56)
+            .overlay {
+                RoundedRectangle(cornerRadius: 4).strokeBorder(stroke, lineWidth: focused || isError ? 2 : 1)
+            }
+            .overlay(alignment: .topLeading) {
+                if !label.isEmpty {
+                    Text(label)
+                        .textStyle(raised ? Typo.bodySmall.with { $0.size = 12 } : Typo.bodyLarge)
+                        .foregroundStyle(isError ? palette.error : focused ? palette.primary : palette.onSurfaceVariant)
+                        .padding(.horizontal, 4)
+                        .background(raised ? palette.surface : .clear)
+                        .offset(x: 12, y: raised ? -8 : 17)
+                        .allowsHitTesting(false)
+                        .animation(.easeOut(duration: 0.15), value: raised)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { focused = true }
+            if let supporting {
+                Text(supporting).textStyle(Typo.bodySmall.with { $0.size = 12 })
+                    .foregroundStyle(isError ? palette.error : palette.onSurfaceVariant)
+                    .padding(.horizontal, 16)
+            }
+        }
+        .padding(.top, 8)
+        .onAppear { if autofocus { focused = true } }
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+            guard selectAllOnFocus, let field = note.object as? UITextField else { return }
+            DispatchQueue.main.async { field.selectAll(nil) }
+        }
+    }
+}

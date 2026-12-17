@@ -1,0 +1,26 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="16dp" android:height="16dp"
+    android:viewportWidth="32" android:viewportHeight="32">
+
+    <!-- The ball from the pickleball My Drills tile, alone, with fewer and larger holes and a darker rim so it reads
+         at 16 dp on white. -->
+    <path android:pathData="M1.4,16 a14.6,14.6 0,1 0,29.2 0 a14.6,14.6 0,1 0,-29.2 0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="10.3" android:centerY="10.3" android:gradientRadius="22.6">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="0.45" android:color="#FFF9F8F4" />
+                <item android:offset="0.8" android:color="#FFE1E2DD" />
+                <item android:offset="1" android:color="#FFABB0AD" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#667D8582"
+        android:pathData="M3.53,23.00 A0.86,2.19 150.7 1,1 5.03,22.16 A0.86,2.19 150.7 1,1 3.53,23.00 Z M11.37,29.74 A0.73,2.19 108.6 1,1 11.83,28.36 A0.73,2.19 108.6 1,1 11.37,29.74 Z" />
+    <path android:fillColor="#8C7D8582"
+        android:pathData="M20.30,3.28 A1.19,2.19 -71.3 1,1 19.54,5.54 A1.19,2.19 -71.3 1,1 20.30,3.28 Z M8.77,5.02 A1.27,2.19 -123.4 1,1 10.17,7.15 A1.27,2.19 -123.4 1,1 8.77,5.02 Z M28.17,16.66 A1.49,2.19 3.1 1,1 25.19,16.50 A1.49,2.19 3.1 1,1 28.17,16.66 Z M23.36,27.40 A1.15,2.19 57.2 1,1 22.11,25.47 A1.15,2.19 57.2 1,1 23.36,27.40 Z" />
+    <path android:fillColor="#B07D8582"
+        android:pathData="M20.26,9.97 A2.04,2.19 -54.7 1,1 17.91,13.30 A2.04,2.19 -54.7 1,1 20.26,9.97 Z M6.67,15.02 A1.88,2.19 -174.0 1,1 10.41,15.41 A1.88,2.19 -174.0 1,1 6.67,15.02 Z M15.13,24.40 A1.96,2.19 95.9 1,1 15.53,20.50 A1.96,2.19 95.9 1,1 15.13,24.40 Z" />
+    <path android:strokeColor="#FF6B7371" android:strokeWidth="1.8"
+        android:pathData="M1.4,16 a14.6,14.6 0,1 0,29.2 0 a14.6,14.6 0,1 0,-29.2 0 Z" />
+</vector>

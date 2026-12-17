@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="advanced.y1.idleprobe">
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <application android:label="Y1 idle probe" android:debuggable="true"/>
+    <instrumentation android:name=".IdleProbe" android:targetPackage="advanced.y1.idleprobe"/>
+</manifest>

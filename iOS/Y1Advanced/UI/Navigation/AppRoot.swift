@@ -1,0 +1,319 @@
+import SwiftUI
+import UIKit
+
+/// The app's root: the navigation stack and the screen for each route, with the panels that open over any screen.
+struct AppRoot: View {
+    @Bindable var app: AppNavigation
+    @Environment(\.palette) private var palette
+
+    private var store: AdvancedStore { app.store }
+
+    var body: some View {
+        NavigationStack(path: $app.path) {
+            HomeDestination(app: app)
+                .screen(wash: false)
+                .navigationDestination(for: Route.self) { route in
+                    destination(route)
+                        .screen(wash: !route.plainBackground)
+                        // The screen on top while it slides away takes no taps, as Android blocks a leaving screen.
+                        .allowsHitTesting(app.path.contains(route))
+                }
+        }
+        .appDialogs(app)
+    }
+
+    @ViewBuilder private func destination(_ route: Route) -> some View {
+        switch route {
+        case let .drills(focusId, created):
+            DrillsScreen(store: store, selected: store.selected, focusId: focusId, created: created, back: app.back,
+                         edit: app.openDrill, create: { app.dialog = .createDrill },
+                         start: { chosen, seed in
+                             store.select(chosen.id)
+                             app.start(app.request(chosen, seed: seed))
+                         })
+        case let .trainings(presetId, arrivingId):
+            TrainingsScreen(store: store, selected: store.selected, detail: app.presetDetail ?? presetId, arrivingId: arrivingId,
+                            closeDetail: { app.presetDetail = nil }, back: app.back,
+                            open: { app.navigate(.playlist(trainingId: $0.id)) },
+                            create: { name in
+                                let made = Training(name)
+                                store.saveTraining(made)
+                                app.navigate(.playlist(trainingId: made.id, mode: .New))
+                            },
+                            start: { preset in
+                                store.select(preset.id)
+                                app.start(app.request(nil, presetId: preset.id))
+                            },
+                            customize: app.customize, history: { app.navigate(.history) })
+        case let .playlist(trainingId, mode):
+            PlaylistDestination(app: app, trainingId: trainingId, mode: mode)
+        case .editor:
+            EditorDestination(app: app, route: route)
+        case .custom:
+            CustomDestination(app: app, route: route)
+        case let .session(session):
+            SessionDestination(app: app, route: session)
+        case .settings:
+            SettingsScreen(store: store, connected: app.connection.state.connected,
+                           onCalibrate: { app.navigate(.calibration()) }, onAppearance: { app.navigate(.appearance) },
+                           onTags: { app.navigate(.tags) },
+                           onAbout: { app.navigate(.about) }, back: app.back)
+        case .appearance:
+            AppearanceScreen(store: store, back: app.back)
+        case .tags:
+            ManageTagsScreen(library: store.tagLibrary, back: app.back)
+        case .about:
+            AboutScreen(back: app.back) { app.navigate(.licence(name: $0)) }
+        case let .licence(name):
+            LicenceScreen(name: name, back: app.back)
+        case .calibration:
+            let machine = app.connection.state.connected
+            CalibrationScreen(machineName: machine, sport: store.sport, existing: store.calibrationFor(machine, store.sport),
+                              showIntroInitially: !store.calibrationGuideSeen, onDismissIntro: store.markCalibrationGuideSeen,
+                              shotSent: app.calibrationShotSent,
+                              onFireStep: { app.dialog = .confirmCalibrationShot($0.visit.with(count: 1)) },
+                              onSave: store.saveCalibration, onReset: { store.clearCalibration(machine ?? "default", store.sport) },
+                              back: app.back)
+        case .history:
+            HistoryScreen(records: store.shownHistory, sport: store.sport, notice: app.historyNotice,
+                          noticeShown: { app.historyNotice = nil }, back: app.back,
+                          open: { app.navigate(.summary(recordId: $0.id, fresh: false)) },
+                          remove: store.removeRecords, addToTraining: store.addDrillsToTraining, restore: store.restoreHistory)
+        case let .summary(recordId, fresh):
+            SummaryDestination(app: app, recordId: recordId, fresh: fresh)
+        }
+    }
+}
+
+private extension View {
+    /// Every screen draws its own background, as the NavHost's screens draw over the app's wash. The system bar is
+    /// hidden: each screen has its own `PageTitle`.
+    func screen(wash: Bool) -> some View { modifier(ScreenChrome(wash: wash)) }
+}
+
+private struct ScreenChrome: ViewModifier {
+    let wash: Bool
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .warmNeutralWash(palette, enabled: wash)
+            .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+/// Hiding the navigation bar also turns off the edge swipe back. Turn it on again, except while a screen asks to
+/// confirm before it closes (`AppNavigation.blockSwipeBack`).
+extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
+    override open func viewDidLoad() {
+        super.viewDidLoad()
+        interactivePopGestureRecognizer?.delegate = self
+    }
+
+    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        viewControllers.count > 1 && !SwipeBack.blocked
+    }
+}
+
+/// Set by the root from `AppNavigation.blockSwipeBack`, which UIKit cannot observe.
+@MainActor
+enum SwipeBack { static var blocked = false }
+
+// MARK: - Destinations
+
+private struct HomeDestination: View {
+    let app: AppNavigation
+
+    var body: some View {
+        let store = app.store
+        let selected = store.selected
+        let drill = selected == CUSTOM_ID ? store.custom : store.drills.first { $0.id == selected }
+        let training = drill == nil ? store.training(selected) : nil
+        let preset = drill == nil && training == nil ? store.presets.first { $0.id == selected } ?? store.presets.first : nil
+        let selection: Selection? = training.map { training in
+            let items = store.itemsOf(training)
+            return trainingSelection(training, items, store.placeIn(training, items)?.current)
+        } ?? selectionOf(drill, preset)
+        HomeScreen(link: app.connection.state, selection: selection, drillCount: store.drills.count,
+                   trainingCount: store.trainings.count,
+                   hasDraft: store.draft?.steps.isEmpty == false || store.randomDraft?.graph?.start != nil,
+                   onConnect: { app.connect() }, onSettings: { app.navigate(.settings) },
+                   onSelection: {
+                       // Slide in like the Quick Shot tile, rather than appearing at once as from a drill card.
+                       if let drill, drill.id == CUSTOM_ID { app.navigate(.custom(drillId: CUSTOM_ID)) }
+                       else if let drill { app.library(focusId: drill.id) }
+                       else if let training { app.navigate(.playlist(trainingId: training.id)) }
+                       else if let preset { app.navigate(.trainings(presetId: preset.id)) }
+                   },
+                   onTrainings: { app.navigate(.trainings()) }, onDrills: { app.navigate(.drills()) },
+                   onProgram: { app.dialog = .createDrill }, onQuick: { app.navigate(.custom(drillId: CUSTOM_ID)) },
+                   onStart: {
+                       if let drill, !drill.runnable { app.openDrill(drill) }
+                       else if let training {
+                           if store.itemsOf(training).isEmpty { app.navigate(.playlist(trainingId: training.id)) }
+                           else { app.startOuting(training, store.placeIn(training)?.current ?? 0) }
+                       } else { app.start(app.request(drill, presetId: preset?.id)) }
+                   },
+                   sport: store.sport, onSport: store.chooseSport, welcome: store.welcome, onWelcome: store.advanceWelcome)
+    }
+}
+
+private struct PlaylistDestination: View {
+    let app: AppNavigation
+    let trainingId: String
+    let mode: PlaylistMode
+    /// Kept so the screen still draws while it slides away after the training was deleted.
+    @State private var initial: Training?
+
+    var body: some View {
+        let store = app.store
+        let current = store.training(trainingId)
+        if let training = current ?? initial {
+            let place = store.placeIn(training)
+            PlaylistScreen(store: store, training: training, current: place?.current, done: place?.done ?? [], mode: mode,
+                           back: app.back, start: { app.startOuting(training, $0) },
+                           copy: { name in
+                               let copied = store.copyTraining(training, name)
+                               app.navigateFromHome(.trainings(arrivingId: copied.id))
+                           },
+                           customize: app.customize, edit: app.openDrill,
+                           end: {
+                               if (store.outing?.balls ?? 0) > 0 { app.dialog = .confirmEnd } else { app.finishOuting() }
+                           },
+                           delete: {
+                               if store.outing?.trainingId == training.id { _ = store.endOuting(epochMillis()) }
+                               store.removeTraining(training)
+                               app.navigateFromHome(.trainings())
+                           })
+                .onAppear { if initial == nil { initial = current } }
+        } else {
+            Color.clear.onAppear {
+                if case .playlist(trainingId, _) = app.path.last { app.back() }
+            }
+        }
+    }
+}
+
+private struct SessionDestination: View {
+    let app: AppNavigation
+    let route: SessionRoute
+
+    var body: some View {
+        let session = app.session(route)
+        // A release build never plays without the Y1, also not for a Preview route that comes back.
+        if !session.live && !AppNavigation.offlinePlayback {
+            Color.clear.onAppear { if app.isTop(.session(route)) { app.back() } }
+        } else {
+            screen(session)
+        }
+    }
+
+    @ViewBuilder
+    private func screen(_ session: SessionDetails) -> some View {
+        let store = app.store
+        let me = Route.session(route)
+        let training = route.trainingId.flatMap(store.training)
+        let valid = route.trainingId == nil || store.outing.map { $0.trainingId == route.trainingId && $0.entryId == route.entryId } == true
+        let active = app.isTop(me) && valid
+        let items = training.map(store.itemsOf) ?? []
+        let index = (items.firstIndex { $0.entry.id == route.entryId } ?? -1).atLeast(0)
+        let item = items.indices.contains(index) ? items[index] : nil
+        let following = items.indices.contains(index + 1) ? items[index + 1] : nil
+        let previous = items.indices.contains(index - 1) ? items[index - 1] : nil
+        let live = session.live
+        let model = session.model(live: live, connection: app.connection)
+        let onTop = { app.isTop(me) }
+        let plan = session.currentPlan
+        TrainingSessionScreen(
+            model: model, drill: plan.drill, preset: session.preset, machine: live ? app.connection : nil,
+            back: {
+                guard onTop() else { return }
+                if route.trainingId == nil, let record = session.soloRecord(now: epochMillis()) {
+                    store.addRecord(record)
+                    store.queueSupportPrompt()
+                }
+                app.back()
+            },
+            active: active, randomized: session.drill?.graph != nil, compiled: plan.program,
+            switchMode: AppNavigation.offlinePlayback && (live || app.connection.state.connected != nil)
+                ? { session.live.toggle() } : nil,
+            ballLimit: session.ballLimit, changeBallLimit: { session.ballLimit = $0 }, graph: plan.graph,
+            reconnect: { app.connect(.reconnect) },
+            editStep: { session.editStep($0, $1) },
+            saveChanges: session.edited.map { saveChanges($0, onTop: onTop) },
+            training: training.map { training in
+                SessionTraining(name: training.name, index: index, size: items.count, next: following,
+                                nextMovesBag: following != nil && following?.bagKey != item?.bagKey,
+                                done: store.placeIn(training, items)?.done ?? [], previous: previous)
+            },
+            // These stay set while the screen slides away, so its buttons do not change. Each action checks that this
+            // session is still on top.
+            next: training != nil && following != nil ? { if onTop() { app.turnDrill(route, live: live, by: 1) } } : nil,
+            previous: training != nil && previous != nil ? { if onTop() { app.turnDrill(route, live: live, by: -1) } } : nil,
+            finish: training != nil && index == items.count - 1 ? { if onTop() { app.finishOuting() } } : nil,
+            progress: !active || !live ? nil
+                : training != nil && item != nil ? { count, ms in
+                    store.addOutingProgress(training!.id, entryId: item!.entry.id, balls: count, ms: ms, now: epochMillis())
+                }
+                : session.addSoloProgress)
+            // Next and Previous slide the new drill in from their side.
+            .id(route.key + (live ? "machine" : "preview"))
+            .transition(route.turn == 0 ? .identity : .asymmetric(
+                insertion: .move(edge: route.turn > 0 ? .trailing : .leading),
+                removal: .move(edge: route.turn > 0 ? .leading : .trailing)))
+            .onChange(of: valid) { _, ok in if !ok && app.isTop(me) { app.back() } }
+    }
+}
+
+extension SessionDestination {
+    /// The prompt for leaving a session whose sequence Quick Edit changed: save it as a new drill, overwrite the saved
+    /// drill, or discard the changes.
+    func saveChanges(_ edited: Drill, onTop: @escaping () -> Bool)
+        -> (_ cancel: @escaping () -> Void, _ leave: @escaping () -> Void) -> AnyView {
+        let store = app.store
+        let overwrite = app.session(route).preset == nil && store.drills.contains { $0.id == edited.id }
+        return { (cancel: @escaping () -> Void, leave: @escaping () -> Void) -> AnyView in
+            AnyView(SaveSessionChanges(
+                drill: edited, canOverwrite: overwrite,
+                suggested: overwrite ? store.suggestCopyName(edited) : store.suggestName(edited),
+                taken: { store.nameTaken($0, exceptId: "") }, tagLibrary: store.tagLibrary, cancel: cancel, discard: leave,
+                save: { saved in
+                    guard onTop() else { return }
+                    store.save(saved)
+                    leave()
+                }))
+        }
+    }
+}
+
+private struct SummaryDestination: View {
+    let app: AppNavigation
+    let recordId: String
+    let fresh: Bool
+
+    var body: some View {
+        let store = app.store
+        // Sessions played while the sample history shows still go to the real history.
+        let record = store.shownHistory.first { $0.id == recordId } ?? store.history.first { $0.id == recordId }
+        if let record {
+            let source = record.training ? nil : record.sourceId
+            let drill = app.drill(source)
+            let preset = drill == nil ? source.flatMap { id in store.presets.first { $0.id == id } } : nil
+            TrainingSummaryScreen(record: record, sport: store.sport, fresh: fresh, done: app.back,
+                                  delete: { store.removeRecord(record.id); app.back() },
+                                  trainings: fresh ? [] : store.shownHistory.trainingsFor(record),
+                                  addTo: { training in
+                                      let before = store.shownHistory
+                                      store.addDrillsToTraining([record.id], training.id)
+                                      app.historyNotice = HistoryNotice(message: "\(record.name) added to \(training.name)", before: before)
+                                      app.back()
+                                  },
+                                  drill: drill ?? preset?.cardDrill(), preset: preset, inlinePreview: store.inlineDrillPreview,
+                                  // History replaces the summary, so Back from History goes Home, as Done does.
+                                  history: { app.navigateFromHome(.history) })
+        } else {
+            Color.clear.onAppear { if case .summary(recordId, _) = app.path.last { app.back() } }
+        }
+    }
+}

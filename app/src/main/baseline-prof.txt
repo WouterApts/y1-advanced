@@ -1,0 +1,3 @@
+# AOT-compile app classes on install.
+HSPLy1/advanced/app/**->**(**)**
+Ly1/advanced/app/**;

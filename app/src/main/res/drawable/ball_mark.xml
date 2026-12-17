@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ball from the My Drills tile, alone: white with red seams and a darker rim so it reads on white. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="16dp" android:height="16dp"
+    android:viewportWidth="32" android:viewportHeight="32">
+
+    <path android:pathData="M1.4,16 a14.6,14.6 0,1 0,29.2 0 a14.6,14.6 0,1 0,-29.2 0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="10" android:centerY="10" android:gradientRadius="24">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="0.45" android:color="#FFF9F8F4" />
+                <item android:offset="0.8" android:color="#FFE1E2DD" />
+                <item android:offset="1" android:color="#FFABB0AD" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group>
+        <clip-path android:pathData="M1.4,16 a14.6,14.6 0,1 0,29.2 0 a14.6,14.6 0,1 0,-29.2 0 Z" />
+        <path android:strokeColor="#FFFDF6" android:strokeWidth="4.4"
+            android:pathData="M-2,16 C8,16 16,9 17,-2 M12,34 C13,25 19,17 33,15" />
+        <path android:strokeColor="#DC5260" android:strokeWidth="2.6"
+            android:pathData="M-2,16 C8,16 16,9 17,-2 M12,34 C13,25 19,17 33,15" />
+    </group>
+    <path android:strokeColor="#FF6B7371" android:strokeWidth="1.8"
+        android:pathData="M1.4,16 a14.6,14.6 0,1 0,29.2 0 a14.6,14.6 0,1 0,-29.2 0 Z" />
+</vector>

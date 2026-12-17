@@ -1,0 +1,1 @@
+Third test release of Y1 Advanced. The home screen shows the selected drill more clearly, with its court, name and bag line, and the bag's side view stands on its own. Dynamic drills only lead to shots with a chance above zero, and shots that lost their connection stay on the board for editing. Please keep reporting bugs and ideas in the testers group.

@@ -1,0 +1,163 @@
+# Builds the iOS app on a GitHub macOS runner, so compile errors show up without a Mac.
+# The app is built for the simulator without code signing; the core tests run with `swift test`.
+name: iOS
+
+on:
+  push:
+    paths:
+      - "iOS/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "iOS/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: iOS
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Versions
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Core tests
+        working-directory: iOS/Y1Core
+        run: swift test 2>&1 | tee ../core-tests.log
+
+      - name: Generate the Xcode project
+        if: always()
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build the app for the simulator
+        id: build
+        if: always()
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Y1Advanced.xcodeproj \
+            -target Y1Advanced \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee app-build.log
+
+      - name: List errors
+        if: always()
+        run: |
+          {
+            echo "## Compile errors"
+            echo
+            echo '```'
+            # One line per distinct diagnostic, paths made relative to the repo.
+            grep -hE '(^/.*: (error|warning: .*concurren))|^error: ' app-build.log core-tests.log 2>/dev/null \
+              | sed "s#${GITHUB_WORKSPACE}/##" | sort -u | head -300 || true
+            echo '```'
+            echo
+            echo "Errors: $(grep -hE '(^/.*: error:)|^error: ' app-build.log 2>/dev/null | sort -u | wc -l)"
+            # A compiler crash prints no error line, only a stack dump and the request it was working on.
+            if grep -q 'Stack dump:' app-build.log 2>/dev/null; then
+              echo
+              echo "**The Swift compiler crashed:**"
+              echo '```'
+              grep -A4 'Stack dump:' app-build.log | grep -E 'While |Apple Swift' | sed "s#${GITHUB_WORKSPACE}/##"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Opens each screen named in ScreenshotLaunch.swift (debug builds only), checks the app is still running,
+      # and takes a screenshot. The simulator has no Bluetooth, so the app shows its no-Bluetooth state.
+      - name: Open each screen in the simulator
+        id: screens
+        if: steps.build.outcome == 'success'
+        run: |
+          set -uo pipefail
+          APP="build/Debug-iphonesimulator/Y1 Advanced.app"
+          BUNDLE=y1.advanced.app
+          # The newest iOS runtime's first iPhone.
+          read -r DEVICE NAME < <(xcrun simctl list devices available -j | jq -r '
+            [.devices | to_entries[] | select(.key | contains("iOS"))] | sort_by(.key) | last | .value
+            | map(select(.name | startswith("iPhone"))) | .[0] | "\(.udid) \(.name)"')
+          echo "Simulator: $NAME ($DEVICE)"
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100 \
+            --cellularBars 4 --wifiBars 3 || true
+          xcrun simctl install "$DEVICE" "$APP"
+          mkdir -p screens
+          # The list in ScreenshotLaunch.screens, from its line to the closing bracket.
+          screens=$(awk '/static let screens/,/\]/' Y1Advanced/App/ScreenshotLaunch.swift | grep -o '"[a-z-]*"' | tr -d '"')
+          failed=""
+          for screen in $screens; do
+            xcrun simctl terminate "$DEVICE" "$BUNDLE" 2>/dev/null || true
+            out=$(xcrun simctl launch --stdout="$PWD/screens/$screen.log" --stderr="$PWD/screens/$screen.log" \
+              "$DEVICE" "$BUNDLE" -screenshotScreen "$screen") || out=""
+            # simctl prints "y1.advanced.app: <pid>"; a simulator app is an ordinary process on the Mac.
+            pid=${out##*: }
+            sleep 5
+            if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+              echo "$screen: running"
+            else
+              echo "::error::The app stopped after opening $screen"
+              failed="$failed $screen"
+            fi
+            xcrun simctl io "$DEVICE" screenshot "screens/$screen.png" >/dev/null 2>&1 || true
+          done
+          cp ~/Library/Logs/DiagnosticReports/*Y1* screens/ 2>/dev/null || true
+          {
+            echo "## Screens on $NAME"
+            echo
+            for screen in $screens; do
+              case " $failed " in *" $screen "*) echo "- ❌ $screen: the app stopped" ;; *) echo "- ✅ $screen" ;; esac
+            done
+            echo
+            echo "Screenshots, app output and crash reports are in the ios-screens artifact."
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ -z "$failed" ]
+
+      - name: Keep the screenshots
+        if: always() && steps.screens.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-screens
+          path: iOS/screens
+          if-no-files-found: ignore
+
+      # The simulator app, zipped as Appetize.io and `xcrun simctl install` take it, to try the app without a Mac.
+      - name: Zip the simulator app
+        if: steps.build.outcome == 'success'
+        run: ditto -c -k --sequesterRsrc --keepParent "build/Debug-iphonesimulator/Y1 Advanced.app" Y1Advanced-simulator.zip
+
+      - name: Keep the simulator app
+        if: steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-app
+          path: iOS/Y1Advanced-simulator.zip
+          compression-level: 0
+          if-no-files-found: ignore
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-logs
+          path: |
+            iOS/app-build.log
+            iOS/core-tests.log
+          if-no-files-found: ignore

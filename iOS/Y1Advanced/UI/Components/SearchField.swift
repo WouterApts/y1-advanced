@@ -1,0 +1,55 @@
+import SwiftUI
+
+private let SearchWidth: CGFloat = 188
+private let SearchClosed: CGFloat = 48
+
+/// A search button in a page title that opens into a field. It closes again when it loses focus while empty.
+struct SearchField: View {
+    @Binding var text: String
+    let description: String
+    var onOpenChange: (Bool) -> Void = { _ in }
+    @State private var open = false
+    @FocusState private var focused: Bool
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            if open {
+                HStack(spacing: 8) {
+                    Icon(.search, size: 20).foregroundStyle(palette.onSurfaceVariant)
+                    TextField("", text: $text, prompt: Text("Search").foregroundColor(palette.onSurfaceVariant))
+                        .textStyle(Typo.bodyLarge)
+                        .foregroundStyle(palette.onSurface)
+                        .focused($focused)
+                        .submitLabel(.search)
+                        .onSubmit { focused = false }
+                        .autocorrectionDisabled()
+                        .accessibilityLabel(description)
+                    if !text.isEmpty {
+                        Button { text = "" } label: { Icon(.close, size: 18).frame(width: 36, height: 36) }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(palette.onSurfaceVariant)
+                            .accessibilityLabel("Clear search")
+                    } else {
+                        Spacer().frame(width: 8)
+                    }
+                }
+                .padding(.leading, 14).padding(.trailing, 4)
+                .frame(height: 44)
+                .background(Capsule().fill(palette.surfaceContainerHigh))
+                .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .trailing)))
+            } else {
+                IconButton(.search, description, tint: palette.onSurfaceVariant) {
+                    withAnimation(.easeOut(duration: 0.22)) { open = true }
+                    focused = true
+                }
+            }
+        }
+        .frame(width: open ? SearchWidth : SearchClosed, height: 48, alignment: .trailing)
+        .onAppear { if !text.isEmpty { open = true } }
+        .onChange(of: focused) { _, now in
+            if !now && text.isEmpty { withAnimation(.easeOut(duration: 0.22)) { open = false } }
+        }
+        .onChange(of: open) { _, now in onOpenChange(now) }
+    }
+}

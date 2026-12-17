@@ -1,0 +1,522 @@
+import SwiftUI
+
+private let TileGap: CGFloat = 10
+private let TileLedge: CGFloat = 4
+private let PageSide: CGFloat = 18
+private let HeroTopGap: CGFloat = 4
+private let SelectionLift: CGFloat = 14
+private let SelectionPad: CGFloat = 6
+/// How far a tap presses the selection in, as a share of its size.
+private let SelectionPress: CGFloat = 0.03
+/// The tap's wash reaches a little past the selection's sides.
+private let SelectionWashBleed: CGFloat = 6
+private let LineGap: CGFloat = 18
+private let TightGaps: CGFloat = 16
+private let BagLift: CGFloat = 26
+// The image is 568 × 600 px. BagCentre is the centre of the bag body as a share of the width. The straps are to its
+// right.
+private let HomeBagAspect: CGFloat = 568 / 600
+private let BagCentre: CGFloat = 0.42
+// The middle of the bag's base, as a share of the image height.
+private let BagFootShare: CGFloat = 0.93
+
+private func heroBagWidth(_ width: CGFloat, _ height: CGFloat) -> CGFloat {
+    min(width * 0.62, 275, max(0, height - 16 + BagLift) * HomeBagAspect)
+}
+
+private func heroFullHeight(_ width: CGFloat) -> CGFloat { heroBagWidth(width, .infinity) / HomeBagAspect - BagLift + 16 }
+
+/// The home screen: the machine on its court, the selection, the four tiles and Start.
+struct HomeScreen: View {
+    let link: LinkState
+    let selection: Selection?
+    let drillCount: Int
+    let trainingCount: Int
+    let hasDraft: Bool
+    let onConnect: () -> Void
+    let onSettings: () -> Void
+    let onSelection: () -> Void
+    let onTrainings: () -> Void
+    let onDrills: () -> Void
+    let onProgram: () -> Void
+    let onQuick: () -> Void
+    let onStart: () -> Void
+    var sport: Sport = .Tennis
+    var onSport: (Sport) -> Void = { _ in }
+    var welcome: Welcome = .Done
+    var onWelcome: (Welcome) -> Void = { _ in }
+    @State private var sportMenu = false
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    SportSwitcher(sport: sport) { sportMenu = true }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    IconButton(.settings, "Settings", tint: palette.onSurfaceVariant, action: onSettings)
+                }
+                .padding(.trailing, 6).padding(.top, 4)
+                .frame(minHeight: 58)
+                .headerBand()
+                // Drawn over the Start area, so the tiles' shadows can reach into it.
+                VStack(spacing: 0) {
+                    HeroLayout {
+                        MachineHero(link: link, onConnect: onConnect, sport: sport)
+                        HomeSelection(selection: selection, onClick: selection != nil ? onSelection : onTrainings)
+                        SelectionBand()
+                    }
+                    .frame(maxHeight: .infinity)
+                    HStack(spacing: TileGap) {
+                        LibraryTile(title: "Training", description: trainingCount == 0 ? "Ready-to-play drills"
+                                    : trainingCount == 1 ? "1 saved training" : "\(trainingCount) saved trainings",
+                                    click: onTrainings) { TileArtwork(ground: .court, sport: sport) }
+                        LibraryTile(title: "My Drills", description: drillCount == 1 ? "1 saved drill" : "\(drillCount) saved drills",
+                                    click: onDrills) { TileArtwork(ground: .bounce, sport: sport) }
+                    }
+                    Spacer().frame(height: 10)
+                    HStack(spacing: TileGap) {
+                        LibraryTile(title: "New Drill", description: hasDraft ? "Continue draft" : "Pick your targets",
+                                    click: onProgram, artworkBottomPadding: 8) { TileImage(name: "tile_sequence") }
+                        LibraryTile(title: "Quick Shot", description: "Set up a feed", click: onQuick, artworkBottomPadding: 8) {
+                            TileImage(name: "tile_sliders")
+                        }
+                    }
+                }
+                .frame(maxWidth: 600)
+                .padding(.horizontal, PageSide)
+                .padding(.top, HeroTopGap)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .zIndex(1)
+                BottomAction {
+                    let label = selection?.training?.size == 0 ? "Open training"
+                        : selection?.training?.current != nil ? "Continue training"
+                        : selection == nil || selection?.training != nil ? "Start training"
+                        : selection?.drill?.id == CUSTOM_ID ? "Start Quick Shot" : "Start drill"
+                    PrimaryButton(label: label, action: onStart, large: true, icon: .play)
+                }
+                .background(LinearGradient(colors: [palette.background, palette.washFoot], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea(edges: .bottom))
+            }
+        }
+        // Earlier versions saved a step that pointed out the sport switcher; the welcome now says where it is instead.
+        .task(id: welcome) { if welcome == .SportTip { onWelcome(.Done) } }
+        .materialDialog(isPresented: $sportMenu) {
+            SportDialog(current: sport) { chosen in
+                sportMenu = false
+                onSport(chosen)
+            }
+        }
+        .materialDialog(isPresented: Binding(get: { welcome == .ChooseSport }, set: { _ in }), dismissOnScrim: false) {
+            WelcomeDialog { chosen in
+                onSport(chosen)
+                onWelcome(.Done)
+            }
+        }
+    }
+}
+
+/// Lays out the hero, the selection that overlaps its foot, and the band behind the selection. The selection gets the
+/// room it needs first; the hero shrinks to what is left.
+private struct HeroLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let width = bounds.width, maxHeight = bounds.height
+        let fullGaps = 2 * LineGap - SelectionPad
+        let fullHero = heroFullHeight(width)
+        let room = maxHeight - fullHero + SelectionLift - fullGaps
+        let need = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        let gaps = max(TightGaps, fullGaps - max(0, need - room))
+        let selectionHeight = min(maxHeight, max(0, max(room, need)))
+        let selection = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: selectionHeight))
+        let heroRoom = max(0, maxHeight - selection.height + SelectionLift - gaps)
+        let heroHeight = min(heroRoom, heroBagWidth(width, heroRoom) / HomeBagAspect - BagLift + 16)
+        let top = max(0, heroHeight - SelectionLift)
+        let line = (top + selection.height - SelectionPad + maxHeight) / 2
+        let bandTop = max(0, heroHeight - HeroFadeDepth)
+        subviews[2].place(at: CGPoint(x: bounds.minX, y: bounds.minY + bandTop), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: width, height: max(0, line - bandTop)))
+        subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: width, height: heroRoom))
+        subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + top), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: width, height: selection.height))
+    }
+}
+
+private struct SportSwitcher: View {
+    let sport: Sport
+    let open: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 10) {
+                Y1Mark(numeral: palette.onSurface).frame(width: 50, height: 34)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Y1 Advanced").textStyle(Typo.brandTitle).foregroundStyle(palette.onSurface).lineLimit(1)
+                    HStack(spacing: 0) {
+                        Text(sport.label).textStyle(Typo.sportBadge).lineLimit(1)
+                        Icon(.dropDown, size: 12).frame(width: 20, height: 20)
+                    }
+                    .foregroundStyle(palette.secondary)
+                }
+            }
+            .padding(EdgeInsets(top: 6, leading: PageSide, bottom: 6, trailing: 12))
+            .frame(minHeight: 54)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Y1 Advanced, sport: \(sport.label)")
+        .accessibilityHint("Change sport")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// The surface band behind the selection, reaching past the page padding to the screen edges.
+private struct SelectionBand: View {
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        palette.surface
+            .overlay(alignment: .bottom) { palette.outlineVariant.frame(height: 1) }
+            .padding(.horizontal, -PageSide)
+    }
+}
+
+/// A tap on the selection presses it in and lights it up, then it springs back and the next screen slides in.
+/// The short wait lets the tap be seen before the screen changes.
+private struct HomeSelection: View {
+    let selection: Selection?
+    let onClick: () -> Void
+    @Environment(\.palette) private var palette
+    @State private var picked = false
+    @State private var glow = false
+    @State private var opening = false
+
+    var body: some View {
+        Button(action: pick) {
+            Group {
+                if let selection {
+                    SelectionSummary(selection: selection)
+                } else {
+                    Text("Choose a drill").textStyle(Typo.titleLarge)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .padding(.horizontal, 2)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.small))
+        }
+        .buttonStyle(SelectionPressStyle(picked: picked, glow: glow, wash: palette.secondaryContainer))
+        .padding(.vertical, SelectionPad)
+    }
+
+    private func pick() {
+        guard !opening else { return }
+        opening = true
+        withAnimation(.easeOut(duration: 0.08)) { picked = true; glow = true }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.5)) { picked = false }
+            try? await Task.sleep(for: .milliseconds(110))
+            onClick()
+            withAnimation(.easeOut(duration: 0.35)) { glow = false }
+            opening = false
+        }
+    }
+}
+
+private struct SelectionPressStyle: ButtonStyle {
+    let picked: Bool
+    let glow: Bool
+    let wash: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        let light = glow ? 0.9 : configuration.isPressed ? 0.45 : 0
+        configuration.label
+            .background(RoundedRectangle(cornerRadius: Radius.small).fill(wash.opacity(light))
+                .padding(.horizontal, -SelectionWashBleed))
+            .scaleEffect(configuration.isPressed || picked ? 1 - SelectionPress : 1)
+            .animation(.easeOut(duration: configuration.isPressed ? 0.055 : 0.11), value: configuration.isPressed)
+    }
+}
+
+private struct MachineHero: View {
+    let link: LinkState
+    let onConnect: () -> Void
+    let sport: Sport
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let connected = link.connected != nil
+            let column = (width - TileGap) / 2
+            let bagWidth = heroBagWidth(width, geo.size.height)
+            let bagHeight = bagWidth / HomeBagAspect
+            let bagCentre = width - column / 2
+            let bagLeft = bagCentre - bagWidth * BagCentre
+            let readingWidth = (column - 12).clamped(120, 168)
+            ZStack(alignment: .topLeading) {
+                // The court runs past the page padding to the screen edges, and up under the header.
+                HomeCourt(sport: sport,
+                          foot: CGPoint(x: bagCentre + PageSide, y: HeroTopGap - BagLift + bagHeight * BagFootShare),
+                          bagHeight: bagHeight)
+                    .frame(width: width + 2 * PageSide, height: geo.size.height + HeroTopGap)
+                    .offset(x: -PageSide, y: -HeroTopGap)
+                // Drawn BagLift higher than its space, so the bag rises into the header band.
+                Image("y1_machine").resizable().scaledToFit()
+                    .frame(width: bagWidth, height: bagHeight)
+                    .saturation(connected ? 1 : 0)
+                    .opacity(connected ? 1 : 0.55)
+                    .offset(x: bagLeft, y: -BagLift)
+                    .accessibilityHidden(true)
+                // Only the part below the header takes taps, so the settings button stays reachable.
+                Button(action: onConnect) { Color.clear.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .frame(width: bagWidth, height: max(0, bagHeight - BagLift))
+                    .offset(x: bagLeft)
+                    .accessibilityLabel(connected ? "View Y1 connection" : "Connect to your Y1")
+                VStack(spacing: 0) {
+                    Spacer().frame(height: 4)
+                    if connected {
+                        BatteryReading(link: link, width: readingWidth, sport: sport)
+                        Button(action: onConnect) {
+                            VStack(spacing: 0) {
+                                // Grey text on the court measured under 3.5:1 contrast.
+                                Text(link.connected ?? "").textStyle(Typo.titleSmall).foregroundStyle(palette.onSurface)
+                                    .lineLimit(1).truncationMode(.tail)
+                                LinkPill(link: link, sport: sport).padding(.top, 3)
+                            }
+                            .padding(.horizontal, 8).padding(.vertical, 2)
+                            .contentShape(RoundedRectangle(cornerRadius: Radius.small))
+                        }
+                        .buttonStyle(.plain)
+                        .offset(y: -4)
+                        .accessibilityHint("View Y1 connection")
+                    } else {
+                        // An invisible copy of the reading and the name holds their space, so the pill sits where the
+                        // Connected pill does and the button stands in for the reading above it.
+                        ZStack {
+                            VStack(spacing: 0) {
+                                BatteryReading(link: link, width: readingWidth, sport: sport)
+                                Text(" ").textStyle(Typo.titleSmall).padding(.top, 2)
+                            }
+                            .hidden()
+                            .accessibilityHidden(true)
+                            if link.pending == nil && link.radio != .Missing { ConnectButton(onConnect: onConnect) }
+                        }
+                        LinkPill(link: link, sport: sport).padding(.top, 3).padding(.bottom, 2).offset(y: -4)
+                    }
+                }
+                .frame(width: column)
+                .frame(minHeight: bagHeight - BagLift)
+            }
+        }
+        .frame(maxHeight: heroFullHeight(UIScreenWidth.value))
+    }
+}
+
+private struct BatteryReading: View {
+    let link: LinkState
+    let width: CGFloat
+    let sport: Sport
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let percent = link.connected != nil ? link.batteryPercent : nil
+        let label = percent.map { "\($0)%" } ?? "—"
+        let base = NumberStyle.hero
+        let iconSlot = base.size * 0.76
+        // Room for a two-digit percentage until the first reading arrives.
+        let digits = percent.map(String.init) ?? "00"
+        let textWidth = textWidth(digits, base) + textWidth("%", base.with { $0.size *= NumberStyle.batteryPercentScale })
+        let scale = width / (iconSlot + textWidth)
+        let style = base.with { $0.size *= scale; $0.lineHeight *= scale }
+        let capHeight = style.uiFont.capHeight
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            BatteryGauge(percent: percent, sport: sport)
+                .frame(width: base.size * scale * 0.43, height: capHeight)
+                .frame(width: iconSlot * scale)
+                .alignmentGuide(.firstTextBaseline) { $0.height }
+            if let percent {
+                (Text("\(percent)") + Text("%").font(.system(size: style.size * NumberStyle.batteryPercentScale, weight: style.weight)))
+                    .textStyle(style).foregroundStyle(palette.onSurface).lineLimit(1)
+            } else {
+                Text(label).textStyle(style).foregroundStyle(palette.onSurfaceVariant).lineLimit(1)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(percent.map { "Battery \($0) percent" } ?? "Battery unknown")
+    }
+}
+
+struct BatteryGauge: View {
+    let percent: Int?
+    let sport: Sport
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let frame = palette.onSurface
+        let charge = percent.map { $0 < 20 } == true ? palette.error : sport == .Padel ? palette.bluetooth : palette.success
+        Canvas { context, size in
+            let w = size.width, h = size.height
+            let top = h * 0.09, line = w * 0.07, halfLine = line / 2
+            var casing = Path(roundedRect: CGRect(x: halfLine, y: top + halfLine, width: w - line, height: h - top - line),
+                              cornerRadius: w * 0.16 - halfLine)
+            casing.addPath(Path(roundedRect: CGRect(x: w * 0.33, y: halfLine, width: w * 0.34, height: top + 2 * line - halfLine),
+                                cornerRadius: line))
+            let outline = casing.union(Path())
+            context.fill(outline, with: .color(palette.surface))
+            context.stroke(outline, with: .color(frame), style: StrokeStyle(lineWidth: line, lineJoin: .round))
+            if let percent {
+                let inset = 2 * line
+                let fillHeight = (h - top - 2 * inset) * CGFloat(percent.clamped(0, 100)) / 100
+                context.fill(Path(roundedRect: CGRect(x: inset, y: h - inset - fillHeight, width: w - 2 * inset, height: fillHeight),
+                                  cornerRadius: line), with: .color(charge))
+            } else {
+                let mid = (top + h) / 2
+                var dash = Path()
+                dash.move(to: CGPoint(x: w * 0.35, y: mid)); dash.addLine(to: CGPoint(x: w * 0.65, y: mid))
+                context.stroke(dash, with: .color(frame), style: StrokeStyle(lineWidth: line, lineCap: .round))
+            }
+        }
+        .accessibilityLabel("Battery")
+    }
+}
+
+private struct LinkPill: View {
+    let link: LinkState
+    let sport: Sport
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let connected = link.connected != nil
+        let (label, content): (String, Color) = connected ? ("Connected", palette.onSurface)
+            : link.pending != nil ? ("Connecting…", palette.bluetooth) : ("Disconnected", palette.onSurfaceVariant)
+        let iconTint = sport == .Padel ? palette.bluetooth : palette.success
+        FrostedPill {
+            // An invisible copy of the Connected content sets the size, so the pill is the same size in every state.
+            ZStack {
+                HStack(spacing: 6) {
+                    Color.clear.frame(width: 18, height: 18)
+                    Text("Connected").textStyle(Typo.titleSmall).lineLimit(1)
+                }
+                .hidden()
+                HStack(spacing: 6) {
+                    if connected {
+                        Icon(.bluetoothConnected, size: 18).foregroundStyle(iconTint)
+                    } else if link.pending != nil {
+                        ProgressView().controlSize(.mini).tint(content)
+                    }
+                    Text(label).textStyle(Typo.titleSmall).foregroundStyle(content).lineLimit(1)
+                }
+            }
+        }
+    }
+}
+
+private struct ConnectButton: View {
+    let onConnect: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
+        Button(action: onConnect) {
+            HStack(spacing: 6) {
+                Icon(.bluetooth, size: 20)
+                Text("Connect machine").textStyle(Typo.labelLarge)
+            }
+            .foregroundStyle(palette.onHomeConnect)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(minHeight: 56)
+            .background(shape.fill(LinearGradient(colors: [palette.homeConnectSheen, palette.homeConnect], startPoint: .top, endPoint: .bottom))
+                .shadow(color: .black.opacity(0.3), radius: 8, y: 4))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [palette.homeConnectRim, palette.homeConnectRim.opacity(0.35)],
+                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(PressScaleStyle())
+    }
+}
+
+/// A small press scale for buttons that draw their own finish.
+struct PressScaleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: configuration.isPressed ? 0.065 : 0.1), value: configuration.isPressed)
+    }
+}
+
+private struct TileImage: View {
+    let name: String
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(2.25, contentMode: .fit)
+            .overlay { Image(name).resizable().scaledToFill() }
+            .clipped()
+            .accessibilityHidden(true)
+    }
+}
+
+/// A tile that sits on a ledge and sinks onto it when pressed.
+private struct LibraryTile<Artwork: View>: View {
+    let title: String
+    let description: String
+    let click: () -> Void
+    var artworkBottomPadding: CGFloat = 0
+    @ViewBuilder let artwork: () -> Artwork
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Button(action: click) {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).textStyle(Typo.titleLarge).lineLimit(1).truncationMode(.tail)
+                    Text(description).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant).offset(y: -3)
+                }
+                .padding(.leading, 14).padding(.trailing, 12).padding(.top, 12)
+                artwork()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.top, 3).padding(.bottom, artworkBottomPadding)
+            }
+            .foregroundStyle(palette.onSurface)
+        }
+        .buttonStyle(TileStyle())
+        .aspectRatio(5 / 4, contentMode: .fit)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct TileStyle: ButtonStyle {
+    @Environment(\.palette) private var palette
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
+        let press: CGFloat = configuration.isPressed ? 1 : 0
+        ZStack {
+            // The shadow falls from the lower part of the tile only.
+            GeometryReader { geo in
+                shape.fill(palette.tileShadow)
+                    .frame(width: geo.size.width - 6, height: geo.size.height * 0.6)
+                    .blur(radius: 9 / 2)
+                    .offset(x: 3, y: geo.size.height * 0.4 + 4)
+            }
+            shape.fill(LinearGradient(colors: [palette.tileLedge, palette.tileLedgeFoot], startPoint: .top, endPoint: .bottom))
+                .padding(.top, TileLedge)
+            configuration.label
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(shape.fill(palette.surface))
+                .overlay(shape.strokeBorder(palette.outlineVariant, lineWidth: 1))
+                .clipShape(shape)
+                .padding(.bottom, TileLedge)
+                .offset(y: TileLedge * press)
+        }
+        .contentShape(shape)
+        .animation(.easeOut(duration: configuration.isPressed ? 0.06 : 0.12), value: configuration.isPressed)
+    }
+}

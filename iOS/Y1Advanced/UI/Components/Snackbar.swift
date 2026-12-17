@@ -1,0 +1,110 @@
+import SwiftUI
+
+/// Material's snackbar: one message at a time at the foot of the screen, with an optional action.
+@MainActor
+@Observable
+final class SnackbarHost {
+    struct Message: Identifiable, Equatable {
+        let id = UUID()
+        let text: String
+        let action: String?
+    }
+
+    private(set) var current: Message?
+    @ObservationIgnored private var resume: CheckedContinuation<Bool, Never>?
+
+    /// Shows `text` for `millis`, replacing any message on show. True when the action was tapped.
+    @discardableResult
+    func showBrief(_ text: String, action: String? = nil, millis: Int = 2000) async -> Bool {
+        dismiss()
+        let message = Message(text: text, action: action)
+        current = message
+        return await withCheckedContinuation { continuation in
+            resume = continuation
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(millis))
+                if current?.id == message.id { dismiss() }
+            }
+        }
+    }
+
+    func performAction() { finish(true) }
+    func dismiss() { finish(false) }
+
+    private func finish(_ acted: Bool) {
+        current = nil
+        resume?.resume(returning: acted)
+        resume = nil
+    }
+}
+
+struct SnackbarView: View {
+    let host: SnackbarHost
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack {
+            Spacer()
+            if let message = host.current {
+                HStack(spacing: 8) {
+                    Text(message.text).textStyle(Typo.bodyMedium).foregroundStyle(palette.inverseOnSurface)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let action = message.action {
+                        TextButton(action, color: palette.inversePrimary) { host.performAction() }
+                    }
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, message.action == nil ? 16 : 8)
+                .frame(minHeight: 48)
+                .background(RoundedRectangle(cornerRadius: 4).fill(palette.inverseSurface))
+                .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
+                .padding(12)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .id(message.id)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: host.current)
+    }
+}
+
+/// SlideUpOverlay: shows `item` sliding up a sixth of its height and fading in; it keeps the last item while leaving.
+struct SlideUpOverlay<Item, Content: View>: View {
+    let item: Item?
+    @ViewBuilder let content: (Item, Bool) -> Content
+    @State private var shown: Item?
+
+    var body: some View {
+        ZStack {
+            if let current = item ?? shown {
+                content(current, item != nil)
+                    .contentShape(Rectangle())
+                    .onTapGesture {}
+                    .transition(.asymmetric(
+                        insertion: .modifier(active: SlideFraction(fraction: 1 / 6, opacity: 0),
+                                             identity: SlideFraction(fraction: 0, opacity: 1))
+                            .animation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.22)),
+                        removal: .modifier(active: SlideFraction(fraction: 1 / 6, opacity: 0),
+                                           identity: SlideFraction(fraction: 0, opacity: 1))
+                            .animation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.18))))
+            }
+        }
+        .animation(.default, value: item != nil)
+        .onChange(of: item != nil, initial: true) { _, present in
+            if present { shown = item } else {
+                Task { try? await Task.sleep(for: .milliseconds(200)); if item == nil { shown = nil } }
+            }
+        }
+    }
+}
+
+private struct SlideFraction: ViewModifier {
+    let fraction: CGFloat
+    let opacity: Double
+
+    func body(content: Content) -> some View {
+        content.visualEffect { effect, proxy in
+            effect.offset(y: proxy.size.height * fraction)
+        }
+        .opacity(opacity)
+    }
+}
