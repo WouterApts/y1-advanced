@@ -37,7 +37,24 @@ internal enum class CollectionLayout(val label: String) {
 
 internal val LocalCollectionLayout = compositionLocalOf { CollectionLayout.Menu }
 
-private val DesignKeys = setOf(KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_T)
+internal enum class PickleballPalette(val label: String) {
+    LagoonCyan("Pickleball: Lagoon Cyan"),
+    Current("Pickleball: Current teal"),
+    DeeperLagoon("Pickleball: Deeper Lagoon");
+
+    val isLagoon get() = this == LagoonCyan || this == DeeperLagoon
+
+    fun next() = entries[(ordinal + 1) % entries.size]
+
+    companion object {
+        val Default = LagoonCyan
+    }
+}
+
+internal val LocalPickleballPalette = compositionLocalOf { PickleballPalette.Default }
+
+private val DesignKeys = setOf(KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_T,
+    KeyEvent.KEYCODE_V)
 
 private val ComponentActivity.debuggable get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 

@@ -1,6 +1,7 @@
 package y1.advanced.app.navigation
 
 import y1.advanced.app.data.AdvancedStore
+import y1.advanced.app.data.BasicShot
 import y1.advanced.app.data.BuiltInTrainings
 import y1.advanced.app.data.CUSTOM_ID
 import y1.advanced.app.data.CustomBagPosition
@@ -14,6 +15,7 @@ import y1.advanced.app.data.Step
 import y1.advanced.app.data.Training
 import y1.advanced.app.data.TrainingEntry
 import y1.advanced.app.data.Welcome
+import y1.advanced.app.geometry.ShotGeometry
 import y1.advanced.app.machine.Y1Connection
 import y1.advanced.app.ui.calibration.TrajectoryCalibration
 import y1.advanced.app.ui.drill.CustomBagPositionsState
@@ -57,12 +59,14 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -930,6 +934,64 @@ class AdvancedNavigationTest {
         val mode = bounds("Mode")
         val badge = bounds(quick.shot!!.runMode.label)
         assertTrue(badge.top >= mode.bottom && badge.left <= mode.right && badge.right >= mode.left)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun homeCourtKeepsItsSizeAboveDrillTagsAndQuickShotSettings() {
+        mountApp()
+        fun court() = rule.onNodeWithTag("Home landing court", useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val height = with(rule.density) { 67.dp.roundToPx().toFloat() }
+        for (sport in Sport.entries) {
+            val drill = Drill("Volley", steps = listOf(Step(5)), bagPosition = sport.backPosition, tags = listOf("Touch"))
+            val dynamic = Drill("Alternating forehands and backhands", bagPosition = sport.backPosition,
+                graph = RandomGraph(listOf(DrillState(listOf(Step(3), Step(7)), 0f, 0f))), tags = listOf("Volley"))
+            val quick = Drill("Alternating forehands and backhands with recovery", bagPosition = sport.backPosition,
+                shot = BasicShot(recoveryCheck = true))
+            rule.runOnIdle {
+                store.chooseSport(sport)
+                store.save(drill)
+                store.save(dynamic)
+                store.save(quick)
+                store.select(drill.id)
+            }
+            val before = court()
+            assertEquals(height, before.height, .5f)
+            assertEquals(height * 2 * ShotGeometry.courtHalfWidth(sport) / ShotGeometry.courtHalf(sport), before.width, .6f)
+            val tags = rule.onNodeWithContentDescription("Touch", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertTrue(tags.top > before.bottom)
+
+            rule.runOnIdle { store.select(dynamic.id) }
+            val random = court()
+            assertEquals(before.size, random.size)
+            val dynamicTag = rule.onNodeWithText("Dynamic", useUnmergedTree = true).assertIsDisplayed()
+            assertTrue(dynamicTag.fetchSemanticsNode().boundsInRoot.top > random.bottom)
+            rule.onNodeWithContentDescription("Volley", useUnmergedTree = true).assertIsDisplayed()
+
+            rule.runOnIdle { store.select(quick.id) }
+            val after = court()
+            assertEquals(before.size, after.size)
+            assertEquals(before.right, after.right)
+            val mode = rule.onNodeWithText("Mode", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val note = rule.onNodeWithText("Recovery Check", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue(mode.top > maxOf(after.bottom, note.bottom))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactHomeKeepsQuickShotBelowTheConnectionControls() {
+        store.select(CUSTOM_ID)
+        mountApp()
+        val court = rule.onNodeWithTag("Home landing court", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals(with(rule.density) { 67.dp.roundToPx().toFloat() }, court.height, .5f)
+        fun bounds(label: String) = rule.onNodeWithText(label, useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds("SELECTED").top > bounds("Connect machine").bottom)
+        assertTrue(bounds("Mode").top > court.bottom)
+        rule.onNodeWithText("Start Quick Shot").assertIsDisplayed()
     }
 
     @Test

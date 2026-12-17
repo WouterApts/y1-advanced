@@ -2,6 +2,8 @@ package y1.advanced.app.ui.theme
 
 import y1.advanced.app.data.KitchenStyle
 import y1.advanced.app.data.Sport
+import y1.advanced.app.devtools.LocalPickleballPalette
+import y1.advanced.app.devtools.PickleballPalette
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -58,17 +60,40 @@ private val PickleballShotDark = CourtPalette(deep = Color(0xFF17403E), surface 
 private val PickleballShotDarkBrightKitchen = CourtPalette(deep = Color(0xFF17403E), surface = Color(0xFF22635F),
     service = Color(0xFF34847E), line = Color(0xFFE6F0EF), target = Color(0xFFE6F0EF))
 
+private class LightLagoonCourts(private val surface: Color) {
+    private fun court(kitchen: Color) = CourtPalette(deep = Color(0xFF1B6482), surface = surface, service = kitchen,
+        line = Color.White, target = Color.White, idle = Color(0xFF11465D), rim = Color(0xFF144E67))
+
+    private val darkKitchen = court(Color(0xFF2286AC))
+    private val lightKitchen = court(Color(0xFF50B5DA))
+
+    fun withKitchen(style: KitchenStyle) = if (style == KitchenStyle.Light) lightKitchen else darkKitchen
+}
+
+private val LagoonCyanCourts = LightLagoonCourts(Color(0xFF299AC2))
+private val DeeperLagoonCourts = LightLagoonCourts(Color(0xFF2893BB))
+
+private val PickleballShotDarkLagoon = CourtPalette(deep = Color(0xFF163B4D), surface = Color(0xFF215E78),
+    service = Color(0xFF1C526A), line = Color(0xFFE6F0F5), target = Color(0xFFE6F0F5))
+
+private val PickleballShotDarkBrightKitchenLagoon = CourtPalette(deep = Color(0xFF163B4D), surface = Color(0xFF215E78),
+    service = Color(0xFF2F7A9A), line = Color(0xFFE6F0F5), target = Color(0xFFE6F0F5))
+
 @Composable
 internal fun Sport.shotCourt(kitchen: KitchenStyle = LocalKitchenStyle.current): CourtPalette {
     val light = MaterialTheme.colorScheme.isLight
+    val palette = LocalPickleballPalette.current
     return when (this) {
         Sport.Tennis -> if (light) TennisShotLight else TennisShotDark
         Sport.Padel -> if (light) PadelShotLight else PadelShotDark
         Sport.Pickleball -> when {
-            light && kitchen == KitchenStyle.Light -> PickleballShotLightBrightKitchen
-            light -> PickleballShotLight
-            kitchen == KitchenStyle.Light -> PickleballShotDarkBrightKitchen
-            else -> PickleballShotDark
+            light -> when (palette) {
+                PickleballPalette.LagoonCyan -> LagoonCyanCourts.withKitchen(kitchen)
+                PickleballPalette.DeeperLagoon -> DeeperLagoonCourts.withKitchen(kitchen)
+                PickleballPalette.Current -> if (kitchen == KitchenStyle.Light) PickleballShotLightBrightKitchen else PickleballShotLight
+            }
+            kitchen == KitchenStyle.Light -> if (palette.isLagoon) PickleballShotDarkBrightKitchenLagoon else PickleballShotDarkBrightKitchen
+            else -> if (palette.isLagoon) PickleballShotDarkLagoon else PickleballShotDark
         }
     }
 }
@@ -100,15 +125,30 @@ private val HomePickleballDark = HomeCourtColours(court = Color(0xFF24635F), sur
 private val HomePickleballDarkBrightKitchen = HomeCourtColours(court = Color(0xFF24635F), surround = Color(0xFF17403E),
     haze = Color(0xFF131B1B), line = Color.White.copy(alpha = .62f), kitchen = Color(0xFF36847E))
 
+private val HomePickleballLightLagoon = HomeCourtColours(court = Color(0xFF61BBE0), surround = Color(0xFFA3D8EE),
+    haze = Color(0xFFE5F4FA), line = Color.White, kitchen = Color(0xFF4EA9D0))
+
+private val HomePickleballLightBrightKitchenLagoon = HomeCourtColours(court = Color(0xFF61BBE0), surround = Color(0xFFA3D8EE),
+    haze = Color(0xFFE5F4FA), line = Color.White, kitchen = Color(0xFF85CEEB))
+
+private val HomePickleballDarkLagoon = HomeCourtColours(court = Color(0xFF235F7A), surround = Color(0xFF163B4D),
+    haze = Color(0xFF131B20), line = Color.White.copy(alpha = .62f), kitchen = Color(0xFF1D536C))
+
+private val HomePickleballDarkBrightKitchenLagoon = HomeCourtColours(court = Color(0xFF235F7A), surround = Color(0xFF163B4D),
+    haze = Color(0xFF131B20), line = Color.White.copy(alpha = .62f), kitchen = Color(0xFF317B9C))
+
 @Composable
-internal fun ColorScheme.homeCourt(sport: Sport, kitchen: KitchenStyle = LocalKitchenStyle.current) = when (sport) {
-    Sport.Tennis -> if (isLight) HomeTennisLight else HomeTennisDark
-    Sport.Padel -> if (isLight) HomePadelLight else HomePadelDark
-    Sport.Pickleball -> when {
-        isLight && kitchen == KitchenStyle.Light -> HomePickleballLightBrightKitchen
-        isLight -> HomePickleballLight
-        kitchen == KitchenStyle.Light -> HomePickleballDarkBrightKitchen
-        else -> HomePickleballDark
+internal fun ColorScheme.homeCourt(sport: Sport, kitchen: KitchenStyle = LocalKitchenStyle.current): HomeCourtColours {
+    val lagoon = LocalPickleballPalette.current.isLagoon
+    return when (sport) {
+        Sport.Tennis -> if (isLight) HomeTennisLight else HomeTennisDark
+        Sport.Padel -> if (isLight) HomePadelLight else HomePadelDark
+        Sport.Pickleball -> when {
+            isLight && kitchen == KitchenStyle.Light -> if (lagoon) HomePickleballLightBrightKitchenLagoon else HomePickleballLightBrightKitchen
+            isLight -> if (lagoon) HomePickleballLightLagoon else HomePickleballLight
+            kitchen == KitchenStyle.Light -> if (lagoon) HomePickleballDarkBrightKitchenLagoon else HomePickleballDarkBrightKitchen
+            else -> if (lagoon) HomePickleballDarkLagoon else HomePickleballDark
+        }
     }
 }
 
@@ -117,20 +157,29 @@ private val HomeTileTennisLight = Color(0xFF63AA82)
 private val HomeTilePickleballLight = Color(0xFF4B9FA9)
 private val HomeTileKitchenDark = Color(0xFF3A8990)
 private val HomeTileKitchenLight = Color(0xFF6DC0C9)
+private val HomeTilePickleballLightLagoon = Color(0xFF4FB1D6)
+private val HomeTileKitchenDarkLagoon = Color(0xFF3E9FC4)
+private val HomeTileKitchenLightLagoon = Color(0xFF72C6E4)
 
 @Composable
-internal fun ColorScheme.homeTileCourt(sport: Sport) = when {
-    sport == Sport.Tennis && isLight -> HomeTileTennisLight
-    sport == Sport.Pickleball && isLight -> HomeTilePickleballLight
-    else -> homeCourt(sport).court
+internal fun ColorScheme.homeTileCourt(sport: Sport): Color {
+    val lagoon = LocalPickleballPalette.current.isLagoon
+    return when {
+        sport == Sport.Tennis && isLight -> HomeTileTennisLight
+        sport == Sport.Pickleball && isLight -> if (lagoon) HomeTilePickleballLightLagoon else HomeTilePickleballLight
+        else -> homeCourt(sport).court
+    }
 }
 
 @Composable
-internal fun ColorScheme.homeTileKitchen(kitchen: KitchenStyle = LocalKitchenStyle.current) = when {
-    isLight && kitchen == KitchenStyle.Light -> HomeTileKitchenLight
-    isLight -> HomeTileKitchenDark
-    kitchen == KitchenStyle.Light -> HomePickleballDarkBrightKitchen.kitchen
-    else -> HomePickleballDark.kitchen
+internal fun ColorScheme.homeTileKitchen(kitchen: KitchenStyle = LocalKitchenStyle.current): Color {
+    val lagoon = LocalPickleballPalette.current.isLagoon
+    return when {
+        isLight && kitchen == KitchenStyle.Light -> if (lagoon) HomeTileKitchenLightLagoon else HomeTileKitchenLight
+        isLight -> if (lagoon) HomeTileKitchenDarkLagoon else HomeTileKitchenDark
+        kitchen == KitchenStyle.Light -> if (lagoon) HomePickleballDarkBrightKitchenLagoon.kitchen else HomePickleballDarkBrightKitchen.kitchen
+        else -> if (lagoon) HomePickleballDarkLagoon.kitchen else HomePickleballDark.kitchen
+    }
 }
 
 internal class CoverSceneColours(val sky: Color, val farHill: Color, val nearHill: Color)
@@ -153,10 +202,25 @@ private val CoverPickleballLight = CoverSceneColours(sky = Color(0xFFFEF5F1), fa
 private val CoverPickleballDark = CoverSceneColours(sky = Color(0xFF161E1E), farHill = Color(0xFF335A58),
     nearHill = Color(0xFF264A48))
 
-internal fun ColorScheme.coverScene(sport: Sport) = when (sport) {
-    Sport.Tennis -> if (isLight) CoverTennisLight else CoverTennisDark
-    Sport.Padel -> if (isLight) CoverPadelLight else CoverPadelDark
-    Sport.Pickleball -> if (isLight) CoverPickleballLight else CoverPickleballDark
+private val CoverPickleballLightLagoon = CoverSceneColours(sky = Color(0xFFFEF5F1), farHill = Color(0xFF6FC3E4),
+    nearHill = Color(0xFF3A94B8))
+
+private val CoverPickleballDarkLagoon = CoverSceneColours(sky = Color(0xFF151D22), farHill = Color(0xFF2F566B),
+    nearHill = Color(0xFF234659))
+
+@Composable
+internal fun ColorScheme.coverScene(sport: Sport): CoverSceneColours {
+    val lagoon = LocalPickleballPalette.current.isLagoon
+    return when (sport) {
+        Sport.Tennis -> if (isLight) CoverTennisLight else CoverTennisDark
+        Sport.Padel -> if (isLight) CoverPadelLight else CoverPadelDark
+        Sport.Pickleball -> when {
+            isLight && lagoon -> CoverPickleballLightLagoon
+            isLight -> CoverPickleballLight
+            lagoon -> CoverPickleballDarkLagoon
+            else -> CoverPickleballDark
+        }
+    }
 }
 
 internal val ColorScheme.isLight get() = background.luminance() > .5f
@@ -221,10 +285,19 @@ val ColorScheme.success get() = if (isLight) Color(0xFF23873F) else Color(0xFF7F
 
 val ColorScheme.successContainer get() = if (isLight) Color(0xFFDFF3E2) else Color(0xFF1F3D27)
 
-internal fun ColorScheme.sportStatus(sport: Sport) = when (sport) {
-    Sport.Tennis -> success
-    Sport.Padel -> bluetooth
-    Sport.Pickleball -> if (isLight) Color(0xFF11808A) else Color(0xFF75D9CE)
+@Composable
+internal fun ColorScheme.sportStatus(sport: Sport): Color {
+    val lagoon = LocalPickleballPalette.current.isLagoon
+    return when (sport) {
+        Sport.Tennis -> success
+        Sport.Padel -> bluetooth
+        Sport.Pickleball -> when {
+            isLight && lagoon -> Color(0xFF0C7EA8)
+            isLight -> Color(0xFF11808A)
+            lagoon -> Color(0xFF73D1F5)
+            else -> Color(0xFF75D9CE)
+        }
+    }
 }
 
 val ColorScheme.washFoot get() = if (background.luminance() > .5f) lerp(surfaceContainerHighest, surfaceDim, .45f)

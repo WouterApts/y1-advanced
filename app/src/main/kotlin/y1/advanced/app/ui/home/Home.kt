@@ -111,33 +111,43 @@ fun Home(link: LinkState, selection: Selection?, drillCount: Int, trainingCount:
                 }
             }
             // Drawn over the Start area, so the tiles' shadows can reach into it.
-            Box(Modifier.fillMaxWidth().weight(1f).zIndex(1f), contentAlignment = Alignment.TopCenter) {
-                Column(Modifier.widthIn(max = 600.dp).fillMaxSize().padding(horizontal = PageSide)
-                    .padding(top = HeroTopGap)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).zIndex(1f), contentAlignment = Alignment.TopCenter) {
+                // On short screens let the card extend below the fold instead of squeezing its court
+                // or pushing the selected label over the connection controls.
+                val width = minOf(maxWidth, 600.dp) - 2 * PageSide
+                val tilesHeight = (width - TileGap) / TileAspect + TileGap
+                val available = maxHeight - tilesHeight
+                val compact = available < 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val scroll = if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier
+                Column(Modifier.widthIn(max = 600.dp).fillMaxSize().then(scroll).padding(horizontal = PageSide)
+                    .padding(top = if (compact) BagLift else HeroTopGap)) {
                     Layout({
                         MachineHero(link, onConnect, sport)
                         HomeSelection(selection, if (selection != null) onSelection else onTrainings)
                         SelectionBand()
-                    }, Modifier.weight(1f)) { measurables, constraints ->
+                    }, if (compact) Modifier.fillMaxWidth() else Modifier.weight(1f)) { measurables, constraints ->
                         val loose = constraints.copy(minHeight = 0)
                         val lift = SelectionLift.roundToPx()
                         val pad = SelectionPad.roundToPx()
                         val fullGaps = 2 * LineGap.roundToPx() - pad
                         val fullHero = heroFullHeight(constraints.maxWidth.toDp()).roundToPx()
-                        val room = constraints.maxHeight - fullHero + lift - fullGaps
                         val need = measurables[1].minIntrinsicHeight(constraints.maxWidth)
+                        val height = if (compact) maxOf((available - BagLift).roundToPx(),
+                            need + 160.dp.roundToPx() - lift + fullGaps)
+                            else constraints.maxHeight
+                        val room = height - fullHero + lift - fullGaps
                         val gaps = (fullGaps - (need - room).coerceAtLeast(0)).coerceAtLeast(TightGaps.roundToPx())
                         val selectionBox = measurables[1].measure(
-                            loose.copy(maxHeight = maxOf(room, need).coerceIn(0, constraints.maxHeight)))
+                            loose.copy(maxHeight = maxOf(room, need).coerceIn(0, height)))
                         val hero = measurables[0].measure(
-                            loose.copy(maxHeight = (constraints.maxHeight - selectionBox.height + lift - gaps)
+                            loose.copy(maxHeight = (height - selectionBox.height + lift - gaps)
                                 .coerceAtLeast(0)))
                         val top = (hero.height - lift).coerceAtLeast(0)
-                        val line = (top + selectionBox.height - pad + constraints.maxHeight) / 2
+                        val line = (top + selectionBox.height - pad + height) / 2
                         val bandTop = (hero.height - HeroFadeDepth.roundToPx()).coerceAtLeast(0)
                         val band = measurables[2].measure(Constraints.fixed(constraints.maxWidth,
                             (line - bandTop).coerceAtLeast(0)))
-                        layout(constraints.maxWidth, constraints.maxHeight) {
+                        layout(constraints.maxWidth, height) {
                             band.placeRelative(0, bandTop, zIndex = -1f)
                             hero.placeRelative(0, 0)
                             selectionBox.placeRelative(0, top)
@@ -158,7 +168,7 @@ fun Home(link: LinkState, selection: Selection?, drillCount: Int, trainingCount:
                             },
                             Modifier.weight(1f), onDrills) { TileArtwork(TileGround.Bounce, sport) }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(TileGap))
                     Row(horizontalArrangement = Arrangement.spacedBy(TileGap)) {
                         LibraryTile("New Drill", when {
                                 hasDraft -> if (largeText) "Resume" else "Continue draft"
@@ -360,6 +370,7 @@ private fun MachineHero(link: LinkState, onConnect: () -> Unit, sport: Sport, mo
 }
 
 private val TileGap = 10.dp
+private const val TileAspect = 5f / 4f
 
 private val TileLedge = 4.dp
 
@@ -563,7 +574,7 @@ private fun LibraryTile(title: String, description: String, modifier: Modifier, 
     val interactions = remember { MutableInteractionSource() }
     val press by rememberPressProgress(interactions)
     val ledgePx = with(LocalDensity.current) { TileLedge.toPx() }
-    Box(modifier.aspectRatio(5f / 4f).tileShadow(shape, colors.tileShadow)) {
+    Box(modifier.aspectRatio(TileAspect).tileShadow(shape, colors.tileShadow)) {
         Box(Modifier.matchParentSize().padding(top = TileLedge)
             .background(Brush.verticalGradient(listOf(colors.tileLedge, colors.tileLedgeFoot)), shape))
         Surface(onClick = click,

@@ -5,9 +5,11 @@ import y1.advanced.app.devtools.CollectionLayout
 import y1.advanced.app.devtools.LocalCollectionLayout
 import y1.advanced.app.devtools.LocalColumnBands
 import y1.advanced.app.devtools.LocalNextPopup
+import y1.advanced.app.devtools.LocalPickleballPalette
 import y1.advanced.app.devtools.LocalTargetPlacement
 import y1.advanced.app.devtools.MachinePopup
 import y1.advanced.app.devtools.MachinePopupPreview
+import y1.advanced.app.devtools.PickleballPalette
 import y1.advanced.app.devtools.TargetPlacement
 import y1.advanced.app.devtools.isDesignKey
 import y1.advanced.app.devtools.setDesignContent
@@ -48,6 +50,7 @@ class MainActivity : ComponentActivity() {
     private var columnBands by mutableStateOf(false)
     private var collectionLayout by mutableStateOf(CollectionLayout.Menu)
     private var targetPlacement by mutableStateOf(TargetPlacement.Default)
+    private var pickleballPalette by mutableStateOf(PickleballPalette.Default)
     private lateinit var store: AdvancedStore
     override fun onResume() {
         super.onResume()
@@ -77,6 +80,10 @@ class MainActivity : ComponentActivity() {
                 columnBands = !columnBands
                 "Column bands ${if (columnBands) "on" else "off"}"
             }
+            KeyEvent.KEYCODE_V -> {
+                pickleballPalette = pickleballPalette.next()
+                pickleballPalette.label
+            }
             else -> return
         }
         designToast?.cancel()
@@ -98,7 +105,7 @@ class MainActivity : ComponentActivity() {
         val store = AdvancedStore(applicationContext).also { store = it }
         setDesignContent(::flipDesign) {
             CompositionLocalProvider(LocalColumnBands provides columnBands, LocalTargetPlacement provides targetPlacement,
-                LocalCollectionLayout provides collectionLayout) {
+                LocalCollectionLayout provides collectionLayout, LocalPickleballPalette provides pickleballPalette) {
             AdvancedTheme("Light", store.sport) {
                 val view = LocalView.current
                 val light = MaterialTheme.colorScheme.background.luminance() > .5f

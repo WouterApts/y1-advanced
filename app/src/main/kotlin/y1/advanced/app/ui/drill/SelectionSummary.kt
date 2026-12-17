@@ -62,6 +62,7 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -82,11 +83,10 @@ import androidx.compose.ui.unit.*
 
 internal val SideViewHeight = 42.dp
 
-/**
- * The selected drill on Home, below the training context: the name with where the bag stands under it and the landing
- * court on its right, as tall as those two, then a full-width line under all three. That line holds a quick shot's settings, or the
- * Dynamic tag and the drill's tags.
- */
+// Keep the half-court level with the title. LandingCourt derives its width from the sport.
+private val HomeCourtHeight = 67.dp
+private val HomeCourtInset = 3.dp
+
 @Composable
 internal fun SelectionSummary(selection: Selection, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
@@ -99,10 +99,10 @@ internal fun SelectionSummary(selection: Selection, modifier: Modifier = Modifie
         val mode = selection.runMode
         val sport = selection.customBag?.sport ?: selection.placement.sport
         val bagStyle = LocalBagStyle.current
-        // The side view stands on its own, where the grey ground's bottom was, so it lines up with the court's bottom.
         val sideView = bagStyle == BagStyle.Graphic && selection.customBag == null && selection.placement.x == 0f
-        Layout({
-            Column {
+        Row(Modifier.fillMaxWidth().weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f).heightIn(min = HomeCourtHeight + HomeCourtInset),
+                verticalArrangement = Arrangement.SpaceBetween) {
                 SelectionName(selection.name, Modifier.weight(1f, fill = false))
                 Row(Modifier.padding(top = if (sideView) 6.dp + 2 * BagFramePadding else 6.dp),
                     verticalAlignment = if (sideView) Alignment.Bottom else Alignment.CenterVertically,
@@ -112,34 +112,15 @@ internal fun SelectionSummary(selection: Selection, modifier: Modifier = Modifie
                 }
                 selection.note?.let { Caption(it, Modifier.padding(top = 4.dp)) }
             }
-            Box {
-                if (mode != null) SelectionStats(selection.stats, mode)
-                else if (selection.randomized || selection.tags.isNotEmpty()) {
-                    DrillTagsRow(selection.randomized, selection.tags)
-                }
-            }
-            LandingCourt(rememberSpots(selection), sport, palette = sport.homeLandingCourt(), dotRadius = HomeDotRadius)
-        }, Modifier.fillMaxWidth()) { (details, footer, court), constraints ->
-            val width = constraints.maxWidth
-            val gap = 12.dp.roundToPx()
-            // The name keeps clear of this column, so a long name takes two smaller lines and the court stays small.
-            val column = minOf(width / 3, 112.dp.roundToPx())
-            val textWidth = (width - column - gap).coerceAtLeast(0)
-            val bottom = footer.measure(Constraints(maxWidth = width))
-            val footerHeight = if (bottom.height == 0) 0 else bottom.height + 9.dp.roundToPx()
-            val top = details.measure(Constraints(maxWidth = textWidth, maxHeight = constraints.maxHeight)
-                .offset(vertical = -footerHeight))
-            // The court runs from the top of the title's capitals to the bottom of the bag line, in its sport's
-            // aspect ratio. Only a court held back by its width is centred.
-            val inset = 3.dp.roundToPx()
-            val preview = court.measure(Constraints(maxWidth = minOf(column, 84.dp.roundToPx()),
-                maxHeight = (top.height - inset).coerceAtLeast(0)))
-            val height = top.height + footerHeight
-            layout(width, constraints.constrainHeight(height)) {
-                top.placeRelative(0, 0)
-                bottom.placeRelative(0, height - bottom.height)
-                preview.placeRelative(width - preview.width, inset + (top.height - inset - preview.height) / 2)
-            }
+            LandingCourt(rememberSpots(selection), sport,
+                Modifier.padding(top = HomeCourtInset).height(HomeCourtHeight).testTag("Home landing court"),
+                palette = sport.homeLandingCourt(), dotRadius = HomeDotRadius)
+        }
+        // Measure the full-width footer first so wrapped settings take space below both columns.
+        if (mode != null || selection.randomized || selection.tags.isNotEmpty()) {
+            Spacer(Modifier.height(9.dp))
+            if (mode != null) SelectionStats(selection.stats, mode)
+            else DrillTagsRow(selection.randomized, selection.tags)
         }
     }
 }
