@@ -51,17 +51,6 @@
         {
           "members": [
             {
-              "target": 7,
-              "id": "adv-baseline-depth-n1-s1",
-              "count": 1,
-              "speed": 10,
-              "angle": 30,
-              "interval": 1,
-              "feed": 9,
-              "spin": 1,
-              "aim": -5
-            },
-            {
               "target": 12,
               "id": "adv-baseline-depth-n1-s2",
               "count": 1,
@@ -84,28 +73,18 @@
               "aim": -5
             }
           ],
-          "x": 186.0,
-          "y": 50.0,
+          "x": 224.0,
+          "y": 64.0,
           "id": "adv-baseline-depth-n1",
           "chances": {
             "adv-baseline-depth-n2": 65,
-            "adv-baseline-depth-n1": 35
+            "adv-baseline-depth-n1": 25,
+            "adv-baseline-depth-n3": 10
           },
           "badgeNumber": 1
         },
         {
           "members": [
-            {
-              "target": 9,
-              "id": "adv-baseline-depth-n2-s1",
-              "count": 1,
-              "speed": 10,
-              "angle": 30,
-              "interval": 1,
-              "feed": 9,
-              "spin": 1,
-              "aim": 5
-            },
             {
               "target": 14,
               "id": "adv-baseline-depth-n2-s2",
@@ -124,19 +103,70 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 8,
+              "feed": 9,
               "spin": 0,
               "aim": 5
             }
           ],
-          "x": 185.0,
-          "y": 215.0,
+          "x": 224.0,
+          "y": 224.0,
           "id": "adv-baseline-depth-n2",
           "chances": {
             "adv-baseline-depth-n1": 65,
-            "adv-baseline-depth-n2": 35
+            "adv-baseline-depth-n2": 25,
+            "adv-baseline-depth-n4": 10
           },
           "badgeNumber": 2
+        },
+        {
+          "members": [
+            {
+              "target": 7,
+              "id": "adv-baseline-depth-n1-s1",
+              "count": 1,
+              "speed": 10,
+              "angle": 30,
+              "interval": 1,
+              "feed": 9,
+              "spin": 1,
+              "aim": -5
+            }
+          ],
+          "x": 44.0,
+          "y": 64.0,
+          "id": "adv-baseline-depth-n3",
+          "chances": {
+            "adv-baseline-depth-n1": 100
+          },
+          "badgeNumber": 3,
+          "extraSeconds": {
+            "adv-baseline-depth-n1": 2
+          }
+        },
+        {
+          "members": [
+            {
+              "target": 9,
+              "id": "adv-baseline-depth-n2-s1",
+              "count": 1,
+              "speed": 10,
+              "angle": 30,
+              "interval": 1,
+              "feed": 9,
+              "spin": 1,
+              "aim": 5
+            }
+          ],
+          "x": 44.0,
+          "y": 224.0,
+          "id": "adv-baseline-depth-n4",
+          "chances": {
+            "adv-baseline-depth-n2": 100
+          },
+          "badgeNumber": 4,
+          "extraSeconds": {
+            "adv-baseline-depth-n2": 2
+          }
         }
       ],
       "startId": "adv-baseline-depth-n2"
@@ -224,8 +254,8 @@
               "aim": -5
             }
           ],
-          "x": 101.0,
-          "y": 79.0,
+          "x": 55.0,
+          "y": 154.0,
           "id": "adv-wrong-foot-n1",
           "chances": {
             "adv-wrong-foot-n2": 80,
@@ -247,8 +277,8 @@
               "aim": 5
             }
           ],
-          "x": 275.0,
-          "y": 83.0,
+          "x": 315.0,
+          "y": 154.0,
           "id": "adv-wrong-foot-n2",
           "chances": {
             "adv-wrong-foot-n1": 80,
@@ -265,18 +295,21 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 8,
+              "feed": 9,
               "spin": 0,
               "aim": -7.5
             }
           ],
-          "x": 40.0,
-          "y": 234.0,
+          "x": 145.0,
+          "y": 46.0,
           "id": "adv-wrong-foot-n3",
           "chances": {
             "adv-wrong-foot-n2": 100
           },
-          "badgeNumber": 3
+          "badgeNumber": 3,
+          "extraSeconds": {
+            "adv-wrong-foot-n2": 1
+          }
         },
         {
           "members": [
@@ -287,18 +320,21 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 8,
+              "feed": 9,
               "spin": 0,
               "aim": 7.5
             }
           ],
-          "x": 331.0,
-          "y": 237.0,
+          "x": 225.0,
+          "y": 262.0,
           "id": "adv-wrong-foot-n4",
           "chances": {
             "adv-wrong-foot-n1": 100
           },
-          "badgeNumber": 4
+          "badgeNumber": 4,
+          "extraSeconds": {
+            "adv-wrong-foot-n1": 1
+          }
         }
       ],
       "startId": "adv-wrong-foot-n2"
@@ -321,7 +357,7 @@
         "speed": 12,
         "angle": 25,
         "interval": 1,
-        "feed": 7,
+        "feed": 6,
         "spin": 0,
         "aim": 5
       },

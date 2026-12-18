@@ -33,7 +33,7 @@ class AdvancedStore(context: Context) {
     // Defaults include generated ids, so write them to the JSON too.
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
     private val tennisPresets = loadTennisPresets(context, json)
-    private val padelPresets = listOf(padelTestPreset()) +
+    private val padelPresets = padelPresets() +
         loadAdvancedPresets(context, json, "y1_padel_advanced_drills.json")
     private val pickleballPresets = pickleballPresets() +
         loadAdvancedPresets(context, json, "y1_pickleball_advanced_drills.json")
@@ -142,7 +142,7 @@ class AdvancedStore(context: Context) {
     var feedSeconds by mutableStateOf(prefs.getBoolean("feedSeconds", false))
         private set
     var kitchenStyle by mutableStateOf(
-        KitchenStyle.entries.firstOrNull { it.name == prefs.getString("kitchenStyle", null) } ?: KitchenStyle.Dark)
+        KitchenStyle.entries.firstOrNull { it.name == prefs.getString("kitchenStyle", null) } ?: KitchenStyle.Light)
         private set
     val allTags by derivedStateOf { cleanTags(drills.flatMap { it.tags }) }
     val tagLibrary: TagLibrary = object : TagLibrary {

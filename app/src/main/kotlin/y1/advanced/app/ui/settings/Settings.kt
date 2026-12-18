@@ -342,7 +342,7 @@ private fun SettingsPreview() = AdvancedTheme {
             warning = true, onWarningChange = {},
             onAppearance = {},
             feedSeconds = false, onFeedSecondsChange = {},
-            kitchenStyle = KitchenStyle.Dark, onKitchenStyleChange = {},
+            kitchenStyle = KitchenStyle.Light, onKitchenStyleChange = {},
             calibrationStatus = "Default estimates",
             canResetCalibration = false, onResetCalibration = {}, onCalibrate = {},
             librarySummary = "2 trainings and 7 drills",

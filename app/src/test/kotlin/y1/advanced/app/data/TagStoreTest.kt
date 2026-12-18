@@ -61,18 +61,18 @@ class TagStoreTest {
         assertEquals(CourtSide.Left, store.courtSide)
         assertEquals(BagStyle.Graphic, store.bagStyle)
         assertEquals(PreviewSpeed.Real, store.previewSpeed)
-        assertEquals(KitchenStyle.Dark, store.kitchenStyle)
+        assertEquals(KitchenStyle.Light, store.kitchenStyle)
 
         store.changeCourtSide(CourtSide.Right)
         store.changeBagStyle(BagStyle.Text)
         store.changePreviewSpeed(PreviewSpeed.Fast)
-        store.changeKitchenStyle(KitchenStyle.Light)
+        store.changeKitchenStyle(KitchenStyle.Dark)
 
         val reloaded = AdvancedStore(app)
         assertEquals(CourtSide.Right, reloaded.courtSide)
         assertEquals(BagStyle.Text, reloaded.bagStyle)
         assertEquals(PreviewSpeed.Fast, reloaded.previewSpeed)
-        assertEquals(KitchenStyle.Light, reloaded.kitchenStyle)
+        assertEquals(KitchenStyle.Dark, reloaded.kitchenStyle)
     }
 
     @Test fun renameMergeAndDeleteReachEveryDrillAndAreSaved() {

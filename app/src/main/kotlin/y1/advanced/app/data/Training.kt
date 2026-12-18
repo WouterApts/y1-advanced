@@ -62,6 +62,12 @@ internal object BuiltInTags {
         "D4" to listOf("Net", "Volley"),
         "D5" to listOf("Net", "Overhead"),
         "D6" to listOf("Groundstroke", "Lob"),
+        "P1" to listOf("Defense", "Glass"),
+        "P2" to listOf("Net", "Volley"),
+        "P3" to listOf("Overhead", "Smash"),
+        "P4" to listOf("Bandeja", "Forehand", "Overhead"),
+        "P5" to listOf("Backhand", "Defense", "Glass"),
+        "P6" to listOf("Defense", "Forehand", "Glass"),
         "PB1" to listOf("Groundstroke"),
         "PB2" to listOf("Return"),
         "PB3" to listOf("Kitchen", "Dink"),
@@ -93,7 +99,7 @@ internal object BuiltInTrainings {
             "adv-wrong-foot", "adv-four-texture", "adv-approach-fh", "adv-approach-bh", "adv-ambush",
             "adv-volley-mix", "adv-match-chaos")
     )
-    private val padel = listOf(training("padel-basics", "Basics", null, "P1"),
+    private val padel = listOf(training("padel-basics", "Basics", null, "P1", "P2", "P3", "P4", "P5", "P6"),
         training("padel-advanced", "Advanced", CoverArt.PadelLungeMan, "padel-adv-bandeja", "padel-adv-vibora-smash",
             "padel-adv-double-glass", "padel-adv-net-hold", "padel-adv-fh-return", "padel-adv-bh-return"))
     private val pickleball = listOf(training("pickleball-basics", "Basics", null, "PB1", "PB2", "PB3", "PB4", "PB5", "PB6"),

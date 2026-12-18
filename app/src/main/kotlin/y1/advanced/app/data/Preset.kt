@@ -25,10 +25,20 @@ internal fun builtInPreset(drill: Drill, category: String) = Preset(drill.id, dr
     drill.shot?.let { listOf(SessionVisit(it.feed)) } ?: drill.steps.map { SessionVisit(it.feed, it.count.coerceIn(ProgramLevels.count)) }, drill.placement,
     shots = listOfNotNull(drill.shot), drill = drill)
 
-// A function, not a value, so it is never built before BagPosition.GLASS exists.
-internal fun padelTestPreset() = BasicShot(speed = 11, angle = 25, spin = 0, feed = 3).let { shot ->
-    Preset("P1", "Test shot", "Test", listOf("Position" to BagPosition.GLASS.label) + shot.details(),
-        listOf(SessionVisit(shot.feed)), BagPosition.GLASS, listOf(shot))
+internal fun padelPresets(): List<Preset> {
+    fun basic(id: String, name: String, shot: BasicShot, bag: BagPosition = BagPosition.GLASS) =
+        Preset(id, name, "Basic", listOf("Position" to bag.label) + shotStats(listOf(shot)),
+            listOf(SessionVisit(shot.feed)), bag, listOf(shot))
+
+    // Keep P1's original back-glass trajectory. The side feeds cross from the opposite service line.
+    return listOf(
+        basic("P1", "Back Glass", BasicShot(speed = 11, angle = 25, feed = 7)),
+        basic("P2", "Left-Right Volleys", BasicShot(speed = 9, angle = 25, feed = 10, runMode = RunMode.TWO_LINE, spread = 5f)),
+        basic("P3", "Smash", BasicShot(speed = 6, angle = 60, feed = 7)),
+        basic("P4", "Deep Forehand Bandeja", BasicShot(speed = 8, angle = 55, feed = 6, aim = 7.5f)),
+        basic("P5", "Left Side Glass", BasicShot(speed = 8, angle = 25, feed = 7, aim = -5f), BagPosition.PADEL_SERVICE_RIGHT),
+        basic("P6", "Right Side Glass", BasicShot(speed = 8, angle = 25, feed = 7, aim = 5f), BagPosition.PADEL_SERVICE_LEFT)
+    )
 }
 
 // Y1PB Basic drills mapped to Advanced speed levels; Neo's TEE is the kitchen line.

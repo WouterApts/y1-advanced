@@ -2,7 +2,6 @@ package y1.advanced.app.ui.theme
 
 import y1.advanced.app.R
 import y1.advanced.app.data.Sport
-import y1.advanced.app.devtools.LocalPickleballPalette
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.background
@@ -103,11 +102,10 @@ val AdvancedShapes = Shapes(
 fun AdvancedTheme(mode: String = "System", sport: Sport = Sport.Tennis, content: @Composable () -> Unit) {
     val dark = mode == "Dark" || mode == "System" && isSystemInDarkTheme()
     val base = if (dark) Dark else Light
-    val lagoon = LocalPickleballPalette.current.isLagoon
     val scheme = when (sport) {
         Sport.Tennis -> base.courtGreen(dark)
         Sport.Padel -> base.padel(dark)
-        Sport.Pickleball -> base.pickleball(dark, lagoon)
+        Sport.Pickleball -> base.pickleball(dark)
     }
     MaterialTheme(colorScheme = scheme, typography = AdvancedTypography, shapes = AdvancedShapes) {
         CompositionLocalProvider(LocalSport provides sport, content = content)
@@ -122,25 +120,13 @@ private val TennisAccentLight = Color(0xFF2D6A4C)
 private val TennisAccentDark = Color(0xFF9CCFB4)
 private val PadelAccentLight = Color(0xFF1D4C85)
 private val PadelAccentDark = Color(0xFFA6C5EE)
-private val PickleballAccentLight = Color(0xFF176973)
 private val PickleballAccentDark = Color(0xFF8FD3CC)
-private val PickleballAccentLightLagoon = Color(0xFF126585)
-private val PickleballAccentDarkLagoon = Color(0xFF8CD0EC)
 
 /** A sport's own accent in any sport's theme, so Tennis and Padel keep their colours side by side. */
-@Composable
-internal fun ColorScheme.sportAccent(sport: Sport): Color {
-    val lagoon = LocalPickleballPalette.current.isLagoon
-    return when (sport) {
-        Sport.Tennis -> if (isLight) TennisAccentLight else TennisAccentDark
-        Sport.Padel -> if (isLight) PadelAccentLight else PadelAccentDark
-        Sport.Pickleball -> when {
-            isLight && lagoon -> PickleballAccentLightLagoon
-            isLight -> PickleballAccentLight
-            lagoon -> PickleballAccentDarkLagoon
-            else -> PickleballAccentDark
-        }
-    }
+internal fun ColorScheme.sportAccent(sport: Sport) = when (sport) {
+    Sport.Tennis -> if (isLight) TennisAccentLight else TennisAccentDark
+    Sport.Padel -> if (isLight) PadelAccentLight else PadelAccentDark
+    Sport.Pickleball -> if (isLight) PickleballLight.accent else PickleballAccentDark
 }
 
 private fun ColorScheme.courtGreen(dark: Boolean) = if (dark) copy(
@@ -162,27 +148,16 @@ else copy(
     tertiary = PadelAccentLight, onTertiary = Color.White,
     tertiaryContainer = Color(0xFFDCE6F4), onTertiaryContainer = Color(0xFF0E2A4C))
 
-private fun ColorScheme.pickleball(dark: Boolean, lagoon: Boolean) = when {
-    dark && lagoon -> copy(
-        secondary = PickleballAccentDarkLagoon, onSecondary = Color(0xFF0A2E3F),
-        secondaryContainer = Color(0xFF1E4659), onSecondaryContainer = Color(0xFFCCEBF8),
-        tertiary = PickleballAccentDarkLagoon, onTertiary = Color(0xFF0A2E3F),
-        tertiaryContainer = Color(0xFF1E4659), onTertiaryContainer = Color(0xFFCCEBF8))
-    dark -> copy(
-        secondary = PickleballAccentDark, onSecondary = Color(0xFF0B3331),
-        secondaryContainer = Color(0xFF1F4A47), onSecondaryContainer = Color(0xFFCBEDE9),
-        tertiary = PickleballAccentDark, onTertiary = Color(0xFF0B3331),
-        tertiaryContainer = Color(0xFF1F4A47), onTertiaryContainer = Color(0xFFCBEDE9))
-    lagoon -> copy(
-        secondary = PickleballAccentLightLagoon, onSecondary = Color.White,
-        secondaryContainer = Color(0xFFD9EEF7), onSecondaryContainer = Color(0xFF0C3446),
-        tertiary = PickleballAccentLightLagoon, onTertiary = Color.White,
-        tertiaryContainer = Color(0xFFD9EEF7), onTertiaryContainer = Color(0xFF0C3446))
-    else -> copy(
-        secondary = PickleballAccentLight, onSecondary = Color.White,
-        secondaryContainer = Color(0xFFD8ECEE), onSecondaryContainer = Color(0xFF0E373B),
-        tertiary = PickleballAccentLight, onTertiary = Color.White,
-        tertiaryContainer = Color(0xFFD8ECEE), onTertiaryContainer = Color(0xFF0E373B))
+private fun ColorScheme.pickleball(dark: Boolean) = if (dark) copy(
+    secondary = PickleballAccentDark, onSecondary = Color(0xFF0B3331),
+    secondaryContainer = Color(0xFF1F4A47), onSecondaryContainer = Color(0xFFCBEDE9),
+    tertiary = PickleballAccentDark, onTertiary = Color(0xFF0B3331),
+    tertiaryContainer = Color(0xFF1F4A47), onTertiaryContainer = Color(0xFFCBEDE9))
+else with(PickleballLight) {
+    copy(secondary = accent, onSecondary = Color.White,
+        secondaryContainer = container, onSecondaryContainer = onContainer,
+        tertiary = accent, onTertiary = Color.White,
+        tertiaryContainer = container, onTertiaryContainer = onContainer)
 }
 
 @Composable

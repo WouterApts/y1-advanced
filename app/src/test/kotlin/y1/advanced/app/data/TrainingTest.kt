@@ -40,7 +40,7 @@ class TrainingTest {
         assertEquals(Cover.Art(CoverArt.ForehandMan), coverOf(tennis[1].cover))
         val padel = BuiltInTrainings.forSport(Sport.Padel)
         assertEquals(listOf("Basics", "Advanced"), padel.map { it.name })
-        assertEquals(listOf("P1"), padel[0].entries.map { it.drillId })
+        assertEquals(listOf("P1", "P2", "P3", "P4", "P5", "P6"), padel[0].entries.map { it.drillId })
         assertEquals(listOf("padel-adv-bandeja", "padel-adv-vibora-smash", "padel-adv-double-glass", "padel-adv-net-hold",
             "padel-adv-fh-return", "padel-adv-bh-return"), padel[1].entries.map { it.drillId })
         assertEquals(Cover.Art(CoverArt.PadelLungeMan), coverOf(padel[1].cover))
@@ -66,7 +66,9 @@ class TrainingTest {
     @Test fun builtInDrillsCarryTheirTags() {
         val volley = Preset("D4", "Volley", "Basic", emptyList(), emptyList())
         assertEquals(listOf("Net", "Volley"), TrainingItem(TrainingEntry("D4"), null, volley).tags)
-        assertTrue(TrainingItem(TrainingEntry("P1"), null, Preset("P1", "Test shot", "Test", emptyList(), emptyList())).tags.isEmpty())
+        for (preset in padelPresets()) {
+            assertTrue(preset.name, TrainingItem(TrainingEntry(preset.id), null, preset).tags.isNotEmpty())
+        }
     }
 
     @Test fun coverKeysReadBackAndUnknownOnesShowTheCourt() {

@@ -1,8 +1,10 @@
 package y1.advanced.app.data
 
+import y1.advanced.app.geometry.CourtPosition
 import y1.advanced.app.geometry.ShotGeometry
 import y1.advanced.app.geometry.TennisCourt
 import y1.advanced.app.geometry.withBag
+import y1.advanced.app.machine.ProgramLevels
 import y1.advanced.app.machine.machineProgram
 import y1.advanced.app.ui.session.prepareTraining
 import androidx.test.core.app.ApplicationProvider
@@ -28,7 +30,7 @@ class BuiltInDrillsTest {
         assertEquals(BagPosition.T, byName.getValue("Mini-Tennis").placement)
         assertEquals(BasicShot(10, 30, 1, 8), byName.getValue("Baseline").shots.single())
         assertEquals(BagPosition.M2, byName.getValue("Baseline").placement)
-        assertEquals(BasicShot(9, 25, 0, 9, RunMode.TWO_LINE, spread = 5f), byName.getValue("Volleys").shots.single())
+        assertEquals(BasicShot(9, 25, 0, 10, RunMode.TWO_LINE, spread = 5f), byName.getValue("Volleys").shots.single())
         assertEquals(BagPosition.M2, byName.getValue("Volleys").placement)
         assertEquals(BasicShot(6, 60, 0, 6), byName.getValue("Overhead").shots.single())
         assertEquals(BasicShot(9, 55, 0, 9), byName.getValue("Moonball").shots.single())
@@ -45,6 +47,57 @@ class BuiltInDrillsTest {
                 assertTrue(preset.name, !flight.stopped && bounce.z in 0f..TennisCourt.half && abs(bounce.x) < TennisCourt.halfWidth)
             }
         }
+    }
+
+    @Test fun padelBasicsFeedTheTwoVolleyLanesGlassAndOverheads() {
+        val store = AdvancedStore(ApplicationProvider.getApplicationContext())
+        store.chooseSport(Sport.Padel)
+        val items = store.itemsOf(store.builtInTrainings.single { it.name == "Basics" })
+        val volleys = items.single { it.name == "Left-Right Volleys" }.cardDrill
+        assertEquals(2, ProgramLevels.seconds(requireNotNull(volleys.shot).feed))
+        val targets = items.associate { item ->
+            val preset = requireNotNull(item.preset)
+            assertEquals("Basic", preset.category)
+            assertEquals(Sport.Padel, preset.placement.sport)
+            preset.name to machineProgram(null, preset, 1).getOrThrow().entries.map { visit ->
+                val flight = ShotGeometry.flight(visit, preset.placement)
+                assertTrue(preset.name, !flight.stopped && !flight.landsShortOfNet)
+                val bounce = flight.points.last()
+                CourtPosition.of(bounce.x, bounce.z, Sport.Padel).target
+            }
+        }
+        assertEquals(mapOf("Left-Right Volleys" to listOf(7, 9), "Left Side Glass" to listOf(6),
+            "Right Side Glass" to listOf(10), "Back Glass" to listOf(13), "Smash" to listOf(8),
+            "Deep Forehand Bandeja" to listOf(14)), targets)
+    }
+
+    @Test fun tennisRecoveryTimeOnlyAppliesAfterTheWideOrShortBall() {
+        val presets = AdvancedStore(ApplicationProvider.getApplicationContext()).presets
+        fun drill(id: String) = requireNotNull(presets.single { it.id == id }.drill)
+        val corners = requireNotNull(drill("adv-wrong-foot").graph)
+        val depth = requireNotNull(drill("adv-baseline-depth").graph)
+        for ((target, shortTarget) in listOf(12 to 7, 14 to 9)) {
+            val regular = corners.states.single { it.members.single().target == target && corners.badge(it) == "A" }
+            val wide = corners.states.single { it.members.single().target == target && corners.badge(it) == "B" }
+            val opposite = corners.states.single { it.members.single().target != target && corners.badge(it) == "A" }
+            assertEquals(4, ProgramLevels.seconds(regular.members.single().feed))
+            assertEquals(3, ProgramLevels.seconds(wide.members.single().feed))
+            assertEquals(20, regular.exits.getValue(wide.id))
+            assertTrue(regular.extraSeconds.isEmpty())
+            assertEquals(mapOf(opposite.id to 100), wide.exits)
+            assertEquals(mapOf(opposite.id to 1), wide.extraSeconds)
+
+            val group = depth.states.single { it.members.map(Step::target) == listOf(target, target) }
+            val short = depth.states.single { it.members.singleOrNull()?.target == shortTarget }
+            assertEquals(10, group.exits.getValue(short.id))
+            assertTrue(group.extraSeconds.isEmpty())
+            assertEquals(mapOf(group.id to 100), short.exits)
+            assertEquals(mapOf(group.id to 2), short.extraSeconds)
+        }
+        assertTrue(depth.targets.all { ProgramLevels.seconds(it.feed) == 3 })
+        val first = drill("adv-four-texture").steps.first()
+        assertEquals(14, first.target)
+        assertEquals(6, ProgramLevels.seconds(first.feed))
     }
 
     @Test fun advancedTrainingsPlayTheirSportsBuiltInDrills() {

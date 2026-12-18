@@ -1331,15 +1331,15 @@ class AdvancedNavigationTest {
         rule.onNodeWithText("Kitchen Color").assertIsDisplayed()
         rule.onNodeWithText("Dark").assertIsDisplayed()
         rule.onNodeWithText("Light").assertIsDisplayed()
-        assertEquals(KitchenStyle.Dark, store.kitchenStyle)
-
-        rule.onNodeWithText("Light").performClick()
-        rule.waitForIdle()
         assertEquals(KitchenStyle.Light, store.kitchenStyle)
 
         rule.onNodeWithText("Dark").performClick()
         rule.waitForIdle()
         assertEquals(KitchenStyle.Dark, store.kitchenStyle)
+
+        rule.onNodeWithText("Light").performClick()
+        rule.waitForIdle()
+        assertEquals(KitchenStyle.Light, store.kitchenStyle)
     }
 
     @Test

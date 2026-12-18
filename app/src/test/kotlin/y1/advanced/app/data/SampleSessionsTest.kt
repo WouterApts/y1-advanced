@@ -35,7 +35,7 @@ class SampleSessionsTest {
 
     @Test fun padelAndPickleballSamplesUseTheirOwnPresetsAndTrainings() {
         val cases = listOf(
-            Sport.Padel to listOf(padelTestPreset()),
+            Sport.Padel to padelPresets(),
             Sport.Pickleball to pickleballPresets()
         )
         for ((sport, sportPresets) in cases) {
