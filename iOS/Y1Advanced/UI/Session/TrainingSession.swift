@@ -322,7 +322,7 @@ struct TrainingSessionScreen: View {
         if let pending = control.pending {
             switch pending {
             case .Apply: return "Loading drill…"
-            case .TestShot: return "Testing shot…"
+            case .TestShot, .TestPlay: return "Testing shot…"
             case .Play: return "Waiting for Y1 to play…"
             case .Pause: return "Waiting for Y1 to pause…"
             case .Exit: return "Waiting for idle…"
@@ -380,7 +380,7 @@ struct TrainingSessionScreen: View {
                             .padding(.leading, 4).padding(.top, 12)
                     } else if direct, let link, let name = link.connected {
                         let sport = selection.map { $0.customBag?.sport ?? $0.placement.sport } ?? .Tennis
-                        MachineLine(name: name, percent: link.batteryPercent, sport: sport)
+                        MachineLine(name: name, percent: link.batteryPercent, batteryReadable: !link.batteryMissing, sport: sport)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.leading, 4).padding(.top, 12)
                     }
@@ -624,7 +624,7 @@ private struct SessionStats: View {
                 // A fixed slot, so − and + stay in place as the count and limit change.
                 let slot = textWidth("00", NumberStyle.large) + textWidth("/000", NumberStyle.large.with { $0.size *= NumberStyle.suffixScale })
                 (Text(shown) + (limit.map {
-                    Text("/\($0)").font(.system(size: style.size * NumberStyle.suffixScale, weight: style.weight))
+                    Text("/\($0)").font(.system(size: style.size * NumberStyle.suffixScale, weight: NumberStyle.suffixWeight))
                         .foregroundColor(palette.onSurfaceVariant)
                 } ?? Text("")))
                     .textStyle(style)
@@ -678,11 +678,12 @@ private struct PreviousDrillButton: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
+        // The size goes on the label: a frame outside the button would not stretch its surface.
         GreyButton(action: onClick, edge: (1, palette.footButtonEdge), padding: EdgeInsets(), minHeight: 60) {
-            if busy { ProgressView() } else { Icon(.skipPrevious, size: 28) }
+            Group { if busy { ProgressView() } else { Icon(.skipPrevious, size: 28) } }
+                .frame(width: 60)
+                .frame(maxHeight: .infinity)
         }
-        .frame(width: 60)
-        .frame(maxHeight: .infinity)
         .disabled(!enabled || busy)
         .accessibilityLabel("Previous drill")
     }
@@ -753,6 +754,7 @@ private struct FinishTrainingButton: View {
 private struct MachineLine: View {
     let name: String
     let percent: Int?
+    let batteryReadable: Bool
     let sport: Sport
     @Environment(\.palette) private var palette
 
@@ -761,7 +763,13 @@ private struct MachineLine: View {
             Icon(.bluetoothConnected, size: 18).foregroundStyle(palette.success)
             Text(name).textStyle(Typo.titleSmall).foregroundStyle(palette.onSurfaceVariant).lineLimit(1)
             Text("·").textStyle(Typo.titleSmall).foregroundStyle(palette.onSurfaceVariant)
-            BatteryGauge(percent: percent, sport: sport).frame(width: 11, height: 18)
+            if percent == nil && batteryReadable {
+                ProgressView().controlSize(.small).tint(palette.sportStatus(sport))
+                    .frame(width: 14, height: 14)
+                    .accessibilityLabel("Reading battery")
+            } else {
+                BatteryGauge(percent: percent, sport: sport).frame(width: 11, height: 18)
+            }
             if let percent { Text("\(percent)%").textStyle(NumberStyle.small) }
         }
         .accessibilityElement(children: .combine)

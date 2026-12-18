@@ -1,15 +1,234 @@
 import SwiftUI
+import UIKit
 
 private let NodeSize: CGFloat = 48
 private let GroupPadding: CGFloat = 6
 private let MemberGap: CGFloat = 4
-private let BoardSpace = "board"
 
 func stateHeight(_ state: DrillState) -> CGFloat { state.members.count == 1 ? NodeSize : NodeSize + GroupPadding * 2 }
 
 func stateWidth(_ state: DrillState) -> CGFloat {
     let count = min(state.members.count, 4)
     return count == 1 ? NodeSize : NodeSize * CGFloat(count) + MemberGap * CGFloat(count - 1) + GroupPadding * 2
+}
+
+/// A single stationary touch layer over the entire board, mirroring Android's `Box(...).pointerInput` state machine:
+/// - Tap a node/member to edit (or select while grouping)
+/// - Double-tap background or node (outside grouping) to center on the starting shot
+/// - Tap a percentage pill to open its connections
+/// - Drag a node (beyond touch slop before the long-press timeout) to move it
+/// - Hold a node (for 0.4 s within touch slop) then drag anywhere to link it to another node
+/// - Drag the background to pan
+///
+/// Running all board touches in one stationary UIView avoids SwiftUI gesture-graph conflicts and moving-view coordinate drift.
+private struct BoardTouchOverlay: UIViewRepresentable {
+    struct Snapshot {
+        let states: [DrillState]
+        let centres: [String: CGPoint]
+        let routePills: [(pill: CGRect, sourceId: String)]
+        let grouping: Bool
+        let onLinkBegan: (DrillState, CGPoint) -> Void
+        let onLinkChanged: (CGPoint) -> Void
+        let onLinkEnded: (DrillState, CGPoint) -> Void
+        let onLinkCancelled: () -> Void
+        let onMoveBegan: (DrillState, CGPoint) -> Void
+        let onMoveChanged: (CGPoint) -> Void
+        let onMoveEnded: (DrillState, CGPoint) -> Void
+        let onMoveCancelled: () -> Void
+        let onPanBy: (CGPoint) -> Void
+        let onPick: (DrillState, Step?) -> Void
+        let onOpenConnections: (DrillState) -> Void
+        let onDoubleTap: () -> Void
+    }
+
+    let snapshot: Snapshot
+
+    func makeUIView(context: Context) -> BoardTouchUIView {
+        let view = BoardTouchUIView()
+        view.backgroundColor = .clear
+        view.isMultipleTouchEnabled = true
+        view.snapshot = snapshot
+        return view
+    }
+
+    func updateUIView(_ uiView: BoardTouchUIView, context: Context) {
+        let wasGrouping = uiView.snapshot?.grouping ?? false
+        uiView.snapshot = snapshot
+        if !wasGrouping && snapshot.grouping {
+            uiView.cancelActiveGesture()
+        }
+    }
+}
+
+private final class BoardTouchUIView: UIView {
+    private enum Mode {
+        case idle
+        case pendingNode(source: DrillState, member: Step?, down: CGPoint)
+        case pendingBackground(down: CGPoint)
+        case moving(source: DrillState)
+        case linking(source: DrillState)
+        case panning(last: CGPoint)
+    }
+
+    private static let longPressMillis = 400
+    private static let doubleTapMillis = 220
+    private static let nodeTouchSlop: CGFloat = 10
+    private static let panTouchSlop: CGFloat = 6
+
+    var snapshot: BoardTouchOverlay.Snapshot?
+    private var activeTouch: UITouch?
+    private var mode: Mode = .idle
+    private var longPressTask: Task<Void, Never>?
+    private var singleTapTask: Task<Void, Never>?
+
+    private func hitNode(_ point: CGPoint) -> DrillState? {
+        guard let snap = snapshot else { return nil }
+        return snap.states.reversed().first { state in
+            guard let centre = snap.centres[state.id] else { return false }
+            return abs(point.x - centre.x) <= stateWidth(state) / 2 && abs(point.y - centre.y) <= stateHeight(state) / 2
+        }
+    }
+
+    private func hitMember(in state: DrillState, at point: CGPoint) -> Step? {
+        if state.members.count <= 1 { return state.members.first }
+        guard let centre = snapshot?.centres[state.id] else { return state.members.first }
+        let visible = state.members.count > 4 ? 3 : state.members.count
+        let slots = visible + (visible < state.members.count ? 1 : 0)
+        let left = centre.x - stateWidth(state) / 2 + GroupPadding
+        let stride = NodeSize + MemberGap
+        let index = Int(floor((point.x - left + MemberGap / 2) / stride)).clamped(0, slots - 1)
+        return index < visible ? state.members[index] : nil
+    }
+
+    func cancelActiveGesture() {
+        longPressTask?.cancel()
+        longPressTask = nil
+        let previous = mode
+        mode = .idle
+        activeTouch = nil
+        switch previous {
+        case .linking: snapshot?.onLinkCancelled()
+        case .moving: snapshot?.onMoveCancelled()
+        default: break
+        }
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let snap = snapshot else { return }
+        if activeTouch != nil || (event?.allTouches?.filter { $0.phase != .ended && $0.phase != .cancelled }.count ?? 0) > 1 {
+            cancelActiveGesture()
+            return
+        }
+        guard let touch = touches.first else { return }
+        let point = touch.location(in: self)
+        activeTouch = touch
+        if let source = hitNode(point) {
+            let member = hitMember(in: source, at: point)
+            mode = .pendingNode(source: source, member: member, down: point)
+            if !snap.grouping {
+                longPressTask?.cancel()
+                let sourceId = source.id
+                longPressTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .milliseconds(Self.longPressMillis))
+                    guard !Task.isCancelled, let self, self.activeTouch != nil,
+                          case let .pendingNode(src, _, down) = self.mode, src.id == sourceId else { return }
+                    self.singleTapTask?.cancel()
+                    self.singleTapTask = nil
+                    self.mode = .linking(source: src)
+                    self.snapshot?.onLinkBegan(src, down)
+                }
+            }
+        } else {
+            mode = .pendingBackground(down: point)
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let activeTouch, touches.contains(activeTouch), let snap = snapshot else { return }
+        let point = activeTouch.location(in: self)
+        switch mode {
+        case let .pendingNode(source, _, down):
+            if !snap.grouping && hypot(point.x - down.x, point.y - down.y) >= Self.nodeTouchSlop {
+                longPressTask?.cancel()
+                longPressTask = nil
+                singleTapTask?.cancel()
+                singleTapTask = nil
+                mode = .moving(source: source)
+                snap.onMoveBegan(source, down)
+                snap.onMoveChanged(point)
+            }
+        case let .pendingBackground(down):
+            if hypot(point.x - down.x, point.y - down.y) >= Self.panTouchSlop {
+                singleTapTask?.cancel()
+                singleTapTask = nil
+                mode = .panning(last: point)
+                snap.onPanBy(CGPoint(x: point.x - down.x, y: point.y - down.y))
+            }
+        case .moving:
+            snap.onMoveChanged(point)
+        case .linking:
+            snap.onLinkChanged(point)
+        case let .panning(last):
+            mode = .panning(last: point)
+            snap.onPanBy(CGPoint(x: point.x - last.x, y: point.y - last.y))
+        case .idle:
+            break
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let activeTouch, touches.contains(activeTouch) else { return }
+        let point = activeTouch.location(in: self)
+        let tapCount = activeTouch.tapCount
+        longPressTask?.cancel()
+        longPressTask = nil
+        let finished = mode
+        mode = .idle
+        self.activeTouch = nil
+        guard let snap = snapshot else { return }
+        switch finished {
+        case let .moving(source):
+            snap.onMoveEnded(source, point)
+        case let .linking(source):
+            snap.onLinkEnded(source, point)
+        case .panning, .idle:
+            break
+        case let .pendingNode(source, member, _):
+            if snap.grouping {
+                singleTapTask?.cancel()
+                singleTapTask = nil
+                snap.onPick(source, member)
+            } else if tapCount >= 2 {
+                singleTapTask?.cancel()
+                singleTapTask = nil
+                snap.onDoubleTap()
+            } else {
+                singleTapTask?.cancel()
+                singleTapTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .milliseconds(Self.doubleTapMillis))
+                    guard !Task.isCancelled, let self else { return }
+                    self.singleTapTask = nil
+                    self.snapshot?.onPick(source, member)
+                }
+            }
+        case .pendingBackground:
+            if let route = snap.routePills.first(where: { $0.pill.insetBy(dx: -10, dy: -10).contains(point) }),
+               let state = snap.states.first(where: { $0.id == route.sourceId }) {
+                singleTapTask?.cancel()
+                singleTapTask = nil
+                snap.onOpenConnections(state)
+            } else if tapCount >= 2 {
+                singleTapTask?.cancel()
+                singleTapTask = nil
+                snap.onDoubleTap()
+            }
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let activeTouch, touches.contains(activeTouch) else { return }
+        cancelActiveGesture()
+    }
 }
 
 /// The board where the user places the shots of a dynamic drill and connects them. Positions are in points with the
@@ -35,11 +254,10 @@ struct RandomGraphBoard: View {
     @State private var initialPan: CGPoint = .zero
     @State private var boardSize: CGSize = .zero
     @State private var bob: CGFloat = 0
-    @State private var backgroundPan: CGSize?
 
     var body: some View {
         let centres = centres()
-        let hover = linking != nil ? hit(onBoard(finger), centres)?.id : nil
+        let hover = linking.flatMap { sourceId in hit(onBoard(finger), centres, excluding: sourceId, padding: 6)?.id }
         let routes = routeShapes(centres)
         ZStack(alignment: .topLeading) {
             Canvas { context, size in
@@ -72,22 +290,6 @@ struct RandomGraphBoard: View {
                     context.fill(Path(ellipseIn: CGRect(x: end.x - 5, y: end.y - 5, width: 10, height: 10)), with: .color(palette.secondary))
                 }
             }
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 6)
-                .onChanged { value in
-                    let last = backgroundPan ?? .zero
-                    panBy(CGPoint(x: value.translation.width - last.width, y: value.translation.height - last.height))
-                    backgroundPan = value.translation
-                }
-                .onEnded { _ in backgroundPan = nil })
-            .onTapGesture(count: 2) { centerOnStart() }
-            .onTapGesture { at in
-                // A tap on a percentage opens that shot's connections.
-                if let route = routes.first(where: { $0.pill.insetBy(dx: -8, dy: -8).contains(at) }),
-                   let state = graph.states.first(where: { $0.id == route.sourceId }) {
-                    openConnections(state)
-                }
-            }
             .accessibilityLabel("Drill pattern board")
             .accessibilityAction(named: "Center on starting shot") { centerOnStart() }
 
@@ -104,15 +306,62 @@ struct RandomGraphBoard: View {
                 let centre = centres[state.id] ?? .zero
                 let active = selected.contains(state.id) || state.id == linking || state.id == hover
                 StateNode(graph: graph, state: state, active: active, selected: selected.contains(state.id),
-                          starting: state.id == graph.start?.id, grouping: grouping,
-                          tap: { member in pick(state, member) }, doubleTap: centerOnStart)
+                          starting: state.id == graph.start?.id,
+                          tap: { member in pick(state, member) })
                     .frame(width: stateWidth(state), height: stateHeight(state))
-                    // While grouping, only the taps that choose shots work.
-                    .gesture(nodeGestures(state), including: grouping ? .subviews : .all)
                     .position(centre)
             }
+            BoardTouchOverlay(snapshot: BoardTouchOverlay.Snapshot(
+                states: graph.states,
+                centres: centres,
+                routePills: routes.map { ($0.pill, $0.sourceId) },
+                grouping: grouping,
+                onLinkBegan: { source, point in
+                    origin = point
+                    finger = point
+                    initialPan = pan
+                    linking = source.id
+                    confirmHaptic()
+                },
+                onLinkChanged: { point in
+                    finger = point
+                },
+                onLinkEnded: { source, point in
+                    let destination = hit(onBoard(point), self.centres(), excluding: source.id, padding: 6)
+                    linking = nil
+                    if let destination {
+                        connect(source, destination)
+                    }
+                },
+                onLinkCancelled: {
+                    linking = nil
+                },
+                onMoveBegan: { source, point in
+                    moving = source.id
+                    origin = point
+                    finger = point
+                    initialPan = pan
+                },
+                onMoveChanged: { point in
+                    finger = point
+                },
+                onMoveEnded: { source, point in
+                    if moving == source.id {
+                        move(source, CGPoint(x: point.x - origin.x - (pan.x - initialPan.x),
+                                             y: point.y - origin.y - (pan.y - initialPan.y)))
+                        moving = nil
+                    }
+                },
+                onMoveCancelled: {
+                    moving = nil
+                },
+                onPanBy: panBy,
+                onPick: pick,
+                onOpenConnections: openConnections,
+                onDoubleTap: centerOnStart
+            ))
+            .accessibilityHidden(true)
         }
-        .coordinateSpace(name: BoardSpace)
         .clipped()
         .background(palette.sequencePanel)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { boardSize = $0 }
@@ -143,7 +392,7 @@ struct RandomGraphBoard: View {
     private var dragging: Bool { moving != nil || linking != nil }
 
     private var edgeSpeed: CGPoint {
-        guard dragging else { return .zero }
+        guard dragging, hypot(finger.x - origin.x, finger.y - origin.y) >= 10 else { return .zero }
         func speed(_ position: CGFloat, _ size: CGFloat) -> CGFloat {
             let band = min(40, size / 2)
             if band <= 0 { return 0 }
@@ -166,59 +415,16 @@ struct RandomGraphBoard: View {
         return result
     }
 
-    private func hit(_ point: CGPoint, _ centres: [String: CGPoint]) -> DrillState? {
+    private func hit(_ point: CGPoint, _ centres: [String: CGPoint], excluding: String? = nil, padding: CGFloat = 0) -> DrillState? {
         graph.states.reversed().first { state in
-            guard let centre = centres[state.id] else { return false }
-            return abs(point.x - centre.x) <= stateWidth(state) / 2 && abs(point.y - centre.y) <= stateHeight(state) / 2
+            guard state.id != excluding, let centre = centres[state.id] else { return false }
+            return abs(point.x - centre.x) <= stateWidth(state) / 2 + padding &&
+                abs(point.y - centre.y) <= stateHeight(state) / 2 + padding
         }
     }
 
     private func onBoard(_ point: CGPoint) -> CGPoint {
         CGPoint(x: min(max(point.x, 0), boardSize.width), y: min(max(point.y, 0), boardSize.height))
-    }
-
-    /// A drag moves the node. A long press, then a drag, draws a link to the node it ends on.
-    private func nodeGestures(_ state: DrillState) -> some Gesture {
-        let link = LongPressGesture(minimumDuration: 0.5)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(BoardSpace)))
-            .onChanged { value in
-                switch value {
-                case .first(true):
-                    if linking == nil {
-                        confirmHaptic()
-                        linking = state.id
-                        initialPan = pan
-                    }
-                case let .second(true, drag?):
-                    if linking == nil { linking = state.id; initialPan = pan }
-                    finger = drag.location
-                default: break
-                }
-            }
-            .onEnded { value in
-                if case let .second(true, drag?) = value,
-                   let destination = hit(onBoard(drag.location), centres()), destination.id != state.id {
-                    connect(state, destination)
-                }
-                linking = nil
-            }
-        let drag = DragGesture(minimumDistance: 10, coordinateSpace: .named(BoardSpace))
-            .onChanged { value in
-                guard linking == nil else { return }
-                if moving == nil {
-                    moving = state.id
-                    origin = value.startLocation
-                    initialPan = pan
-                }
-                finger = value.location
-            }
-            .onEnded { value in
-                guard moving == state.id else { return }
-                move(state, CGPoint(x: value.location.x - origin.x - (pan.x - initialPan.x),
-                                    y: value.location.y - origin.y - (pan.y - initialPan.y)))
-                moving = nil
-            }
-        return link.exclusively(before: drag)
     }
 
     private struct Route {
@@ -326,7 +532,7 @@ struct RandomGraphBoard: View {
             arrow.closeSubpath()
         }
         let extra = source.extraTo(target.id)
-        let label = extra > 0 ? "\(percent)% · +\(extra)s" : "\(percent)%"
+        let label = extra > 0 ? "\(percent)% · +\(extra)\(SecondsUnit)" : "\(percent)%"
         let labelWidth = textWidth(label, NumberStyle.chance)
         let labelHeight = NumberStyle.chance.lineHeight
         let pill = CGRect(x: caption.x - labelWidth / 2 - 7, y: caption.y - labelHeight / 2 - 3,
@@ -354,9 +560,7 @@ private struct StateNode: View {
     let active: Bool
     let selected: Bool
     let starting: Bool
-    let grouping: Bool
     let tap: (Step?) -> Void
-    let doubleTap: () -> Void
     @Environment(\.palette) private var palette
 
     /// What VoiceOver reads for one target in the node. Kept out of `body`, where it slowed type checking.
@@ -384,19 +588,18 @@ private struct StateNode: View {
                         if grouped { LetterBadge(letter: state.memberLetter(member)) }
                     }
                     .frame(width: NodeSize, height: NodeSize)
-                    .contentShape(Circle())
-                    .modifier(NodeTap(grouping: grouping, tap: { tap(member) }, doubleTap: doubleTap))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(nodeLabel(member))
                     .accessibilityValue(active ? "Selected" : "")
                     .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { tap(member) }
                 }
                 if visible < state.members.count {
                     Text("+\(state.members.count - visible)").textStyle(NumberStyle.small).foregroundStyle(palette.onSurface)
                         .frame(width: NodeSize, height: NodeSize)
-                        .contentShape(Circle())
-                        .modifier(NodeTap(grouping: grouping, tap: { tap(nil) }, doubleTap: doubleTap))
                         .accessibilityLabel("All targets in group")
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { tap(nil) }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -410,28 +613,15 @@ private struct StateNode: View {
             if selected {
                 CornerIcon(icon: .check).offset(x: 5, y: -6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .allowsHitTesting(false)
                     .accessibilityLabel("Selected")
             }
             if starting {
                 CornerIcon(icon: .flag).offset(x: -6, y: -9)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .allowsHitTesting(false)
                     .accessibilityLabel("Starting shot")
             }
-        }
-    }
-}
-
-/// No double-tap wait while grouping, so taps select at once.
-private struct NodeTap: ViewModifier {
-    let grouping: Bool
-    let tap: () -> Void
-    let doubleTap: () -> Void
-
-    func body(content: Content) -> some View {
-        if grouping {
-            content.onTapGesture(perform: tap)
-        } else {
-            content.onTapGesture(count: 2, perform: doubleTap).onTapGesture(perform: tap)
         }
     }
 }

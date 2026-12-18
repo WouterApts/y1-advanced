@@ -64,7 +64,8 @@ struct HomeScreen: View {
                     HeroLayout {
                         MachineHero(link: link, onConnect: onConnect, sport: sport)
                         HomeSelection(selection: selection, onClick: selection != nil ? onSelection : onTrainings)
-                        SelectionBand()
+                        // Behind the hero and the selection, as Android places it with zIndex -1.
+                        SelectionBand().zIndex(-1)
                     }
                     .frame(maxHeight: .infinity)
                     HStack(spacing: TileGap) {
@@ -158,7 +159,7 @@ private struct SportSwitcher: View {
                     Text("Y1 Advanced").textStyle(Typo.brandTitle).foregroundStyle(palette.onSurface).lineLimit(1)
                     HStack(spacing: 0) {
                         Text(sport.label).textStyle(Typo.sportBadge).lineLimit(1)
-                        Icon(.dropDown, size: 12).frame(width: 20, height: 20)
+                        Icon(.dropDown, size: 20)
                     }
                     .foregroundStyle(palette.secondary)
                 }
@@ -327,6 +328,7 @@ private struct BatteryReading: View {
 
     var body: some View {
         let percent = link.connected != nil ? link.batteryPercent : nil
+        let loading = percent == nil && link.connected != nil && !link.batteryMissing
         let label = percent.map { "\($0)%" } ?? "—"
         let base = NumberStyle.hero
         let iconSlot = base.size * 0.76
@@ -342,14 +344,23 @@ private struct BatteryReading: View {
                 .frame(width: iconSlot * scale)
                 .alignmentGuide(.firstTextBaseline) { $0.height }
             if let percent {
-                (Text("\(percent)") + Text("%").font(.system(size: style.size * NumberStyle.batteryPercentScale, weight: style.weight)))
+                (Text("\(percent)") + Text("%").font(.system(size: style.size * NumberStyle.batteryPercentScale, weight: NumberStyle.suffixWeight)))
                     .textStyle(style).foregroundStyle(palette.onSurface).lineLimit(1)
             } else {
                 Text(label).textStyle(style).foregroundStyle(palette.onSurfaceVariant).lineLimit(1)
             }
         }
+        .opacity(loading ? 0 : 1)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(percent.map { "Battery \($0) percent" } ?? "Battery unknown")
+        .accessibilityHidden(loading)
+        .overlay {
+            if loading {
+                ProgressView().tint(palette.sportStatus(sport))
+                    .frame(width: capHeight * 0.8, height: capHeight * 0.8)
+                    .accessibilityLabel("Reading battery")
+            }
+        }
     }
 }
 

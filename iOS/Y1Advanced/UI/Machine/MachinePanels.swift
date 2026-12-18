@@ -252,11 +252,10 @@ struct PanelMainButton: View {
     var body: some View {
         let fill = bluetooth ? palette.bluetooth : palette.primary
         let content = bluetooth ? (fill.luminance > 0.5 ? Ink : .white) : palette.onPrimary
-        ColouredButton(action: action, fill: fill, content: content, minHeight: PanelMainHeight) {
+        ColouredButton(action: action, fill: fill, content: content, minHeight: PanelMainHeight, fillWidth: true) {
             if let icon { Icon(icon, size: 26); Spacer().frame(width: 10) }
             Text(label).textStyle(Typo.titleLarge)
         }
-        .frame(maxWidth: .infinity)
         .buttonStyleFillWidth()
     }
 }
@@ -268,7 +267,7 @@ struct PanelSecondaryButton: View {
     var minHeight: CGFloat = PanelSecondaryHeight
 
     var body: some View {
-        GreyButton(action: action, minHeight: minHeight) {
+        GreyButton(action: action, minHeight: minHeight, fillWidth: true) {
             if let icon { Icon(icon, size: 24); Spacer().frame(width: 10) }
             Text(label).textStyle(Typo.titleMedium)
         }
@@ -356,16 +355,73 @@ struct BallLimitPanel: View {
 struct CalibrationPrompt: View {
     let machine: String
     let dismiss: () -> Void
+    var estimated = false
     let calibrate: () -> Void
     @Environment(\.palette) private var palette
 
     var body: some View {
+        let message = estimated
+            ? "Pickleball trajectories are estimated until calibrated. Match previews to \(machine)’s real bounces."
+            : "Match shot trajectory previews to \(machine)’s real bounces."
         ActionPanel(title: "Calibrate trajectories?", icon: .myLocation, iconTint: palette.onPrimaryContainer,
-                    iconContainer: palette.primaryContainer,
-                    message: "Match shot trajectory previews to \(machine)’s real bounces.") {
+                    iconContainer: palette.primaryContainer, message: message) {
             PanelMainButton(label: "Calibrate now", action: calibrate, icon: .myLocation)
             PanelSecondaryButton(label: "Not now", action: dismiss)
         }
+    }
+}
+
+/// The connected machine is for another sport. Offers its sports, or staying in `sport`.
+struct MachineMismatchDialog: View {
+    let machine: String
+    let model: MachineModel
+    let sport: Sport
+    let dismiss: () -> Void
+    let switchSport: (Sport) -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let kind = model == .Y1PB ? "pickleball" : "tennis & padel"
+        let symbol = Icon(.warning, size: 40).foregroundStyle(palette.onErrorContainer).offset(y: -2)
+            .frame(width: 68, height: 68)
+            .background(Circle().fill(palette.errorContainer))
+            .padding(.bottom, 8)
+        ActionPanel(title: "This is a \(model.label)", symbol: AnyView(symbol)) {
+            VStack(spacing: 6) {
+                Text("\(machine) is a \(kind) machine.").textStyle(Typo.bodyLarge)
+                Text("The current mode is incompatible, drills will not load correctly.").textStyle(Typo.bodyLarge)
+                Text("Please switch modes.").textStyle(Typo.bodyLarge)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 14)
+        } actions: {
+            ForEach(Array(model.sports.enumerated()), id: \.element) { index, choice in
+                PoppingSportChoice(sport: choice, index: index) { switchSport(choice) }
+            }
+            PanelSecondaryButton(label: "Stay in \(sport.label)", action: dismiss)
+        }
+    }
+}
+
+/// A sport choice that pops slightly larger and settles back, one after another, to draw the eye.
+private struct PoppingSportChoice: View {
+    let sport: Sport
+    let index: Int
+    let choose: () -> Void
+    @State private var scale: CGFloat = 0.92
+
+    var body: some View {
+        SportChoice(sport: sport, current: false, choose: choose)
+            .scaleEffect(scale)
+            .task {
+                try? await Task.sleep(for: .milliseconds(140 + index * 80))
+                withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.2)) { scale = 1.035 }
+                try? await Task.sleep(for: .milliseconds(200))
+                // Android's spring: damping ratio 0.6, stiffness 420.
+                withAnimation(.spring(response: 2 * .pi / sqrt(420), dampingFraction: 0.6)) { scale = 1 }
+            }
     }
 }
 

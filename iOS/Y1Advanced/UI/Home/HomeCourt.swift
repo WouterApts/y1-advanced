@@ -87,6 +87,8 @@ private func depthFade(_ y: CGFloat, _ range: ClosedRange<CGFloat>) -> Double {
 private let BottomSlant: CGFloat = 30
 private let BottomFeather: CGFloat = 18
 let HeroFadeDepth: CGFloat = BottomSlant + BottomFeather + 8
+/// How many screen pixels one pixel of the grain tile covers. Android draws the tile in device pixels (it is a
+/// drawable-nodpi bitmap), so the grain stays this fine on every screen.
 let GrainScale: CGFloat = 1.6
 
 /// The tennis or padel court behind the machine on Home, drawn in perspective. `foot` is where the bag's base stands,
@@ -96,9 +98,12 @@ struct HomeCourt: View {
     let foot: CGPoint
     let bagHeight: CGFloat
     @Environment(\.palette) private var palette
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         let colours = palette.homeCourt(sport)
+        // The tile is a 1x image, so one of its pixels is a point: scale it down to GrainScale screen pixels.
+        let grainScale = GrainScale / max(1, displayScale)
         let light = palette.isLight
         let scene = switch sport {
         case .Tennis: TennisScene
@@ -148,7 +153,7 @@ struct HomeCourt: View {
                     startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
                 layer.fill(all, with: .linearGradient(Gradient(stops: LeftHaze.map { .init(color: haze.opacity($0.1), location: $0.0) }),
                                                       startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)))
-                layer.fill(all, with: .tiledImage(Image("court_grain"), scale: GrainScale))
+                layer.fill(all, with: .tiledImage(Image("court_grain"), scale: grainScale))
                 let shadowTop: CGFloat = 6
                 layer.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: shadowTop)),
                            with: .linearGradient(Gradient(colors: [.black.opacity(light ? 0.05 : 0.2), .clear]),

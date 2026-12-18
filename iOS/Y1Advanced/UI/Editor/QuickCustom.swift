@@ -91,7 +91,7 @@ struct CustomShotScreen: View {
                             } label: {
                                 MenuValueButton(action: {}) {
                                     Text(shot.runMode.label)
-                                    Icon(.dropDown, size: 10).padding(.horizontal, 7)
+                                    Icon(.dropDown, size: 22)
                                 }
                                 .allowsHitTesting(false)
                             }
@@ -100,7 +100,7 @@ struct CustomShotScreen: View {
                             Toggle(isOn: Binding(get: { shot.recoveryCheck }, set: { on in update(shot.with { $0.recoveryCheck = on }) })) {
                                 Text("Recovery Check").textStyle(Typo.titleMedium).foregroundStyle(palette.onSurface)
                             }
-                            .tint(palette.secondary)
+                            .tint(palette.primary)
                             .frame(minHeight: 56)
                         }
                         Spacer().frame(height: 24)

@@ -54,9 +54,11 @@ extension View {
     }
 }
 
-/// Material 3's AlertDialog: a 28 point card of surface colour with a title, a body and buttons at the end.
+/// Material 3's AlertDialog: a 28 point card with a title, a body and buttons at the end. Its colour is Material's
+/// surfaceContainerHigh unless `container` says otherwise, as Android's `containerColor`.
 struct AlertDialog<Body: View, Buttons: View>: View {
     var title: String?
+    var container: Color? = nil
     @ViewBuilder var text: () -> Body
     @ViewBuilder var buttons: () -> Buttons
     @Environment(\.palette) private var palette
@@ -75,18 +77,25 @@ struct AlertDialog<Body: View, Buttons: View>: View {
                 Spacer(minLength: 0)
                 buttons()
             }
+            // Compose pads each 40 dp dialog button to a 48 dp touch target, which spaces the row out.
+            .frame(minHeight: 48)
             .padding(.top, 24)
         }
         .padding(24)
         .frame(minWidth: 280, maxWidth: 560)
-        .background(RoundedRectangle(cornerRadius: Radius.extraLarge, style: .continuous).fill(palette.surface))
-        .padding(.horizontal, 24)
+        .background(RoundedRectangle(cornerRadius: Radius.extraLarge, style: .continuous)
+            .fill(container ?? palette.surfaceContainerHigh))
+        // Android's platform dialog window leaves about 45 dp each side on a phone.
+        .padding(.horizontal, DialogSideMargin)
     }
 }
 
+/// The space beside an AlertDialog, measured from Android's dialog window on a 411 dp wide phone.
+let DialogSideMargin: CGFloat = 45
+
 extension AlertDialog where Body == EmptyView {
-    init(title: String, @ViewBuilder buttons: @escaping () -> Buttons) {
-        self.init(title: title, text: { EmptyView() }, buttons: buttons)
+    init(title: String, container: Color? = nil, @ViewBuilder buttons: @escaping () -> Buttons) {
+        self.init(title: title, container: container, text: { EmptyView() }, buttons: buttons)
     }
 }
 

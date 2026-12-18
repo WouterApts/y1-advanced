@@ -414,30 +414,34 @@ private struct HistoryRow: View {
                 : "\(record.drillsPlayed) of \(record.drillCount) drills"
             return "Training · \(drills) · \(startTime(record))"
         }()
-        HStack(spacing: 12) {
-            if selecting {
-                Group {
-                    if picked { BagSelectionCheck() } else { Circle().strokeBorder(palette.outline, lineWidth: 2).frame(width: 24, height: 24) }
+        Button {
+            selecting ? toggle() : open()
+        } label: {
+            HStack(spacing: 12) {
+                if selecting {
+                    Group {
+                        if picked { BagSelectionCheck() } else { Circle().strokeBorder(palette.outline, lineWidth: 2).frame(width: 24, height: 24) }
+                    }
+                    .transition(.move(edge: .leading).combined(with: .opacity))
                 }
-                .transition(.move(edge: .leading).combined(with: .opacity))
+                RecordThumb(record: record, sport: sport)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(record.name).textStyle(Typo.titleMedium).foregroundStyle(palette.onSurface).lineLimit(1)
+                    Caption(caption)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .trailing, spacing: 2) {
+                    BallCount(balls: record.balls)
+                    PlayTime(ms: record.ms)
+                }
             }
-            RecordThumb(record: record, sport: sport)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(record.name).textStyle(Typo.titleMedium).foregroundStyle(palette.onSurface).lineLimit(1)
-                Caption(caption)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .trailing, spacing: 2) {
-                BallCount(balls: record.balls)
-                PlayTime(ms: record.ms)
-            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .frame(minHeight: 72)
+            .background(picked ? palette.primaryContainer : palette.surface)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .frame(minHeight: 72)
-        .background(picked ? palette.primaryContainer : palette.surface)
-        .contentShape(Rectangle())
-        .onTapGesture { selecting ? toggle() : open() }
-        .onLongPressGesture { if !selecting { confirmHaptic(); startSelecting() } }
+        .buttonStyle(.plain)
+        .gesture(ScrollSafeLongPress { if !selecting { startSelecting() } })
         .animation(.easeInOut(duration: 0.2), value: selecting)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
@@ -819,7 +823,7 @@ func minutesOf(_ ms: Int) -> Int { (1..<60_000).contains(ms) ? 1 : Int((Double(m
 /// A time as "1 h 5 min" with the units set smaller, in `style`.
 func timeValue(_ ms: Int, _ style: TextStyle) -> Text {
     let minutes = minutesOf(ms)
-    let suffix = Font.system(size: style.size * NumberStyle.suffixScale, weight: style.weight)
+    let suffix = Font.system(size: style.size * NumberStyle.suffixScale, weight: NumberStyle.suffixWeight)
     let unit = { (text: String) in Text(text).font(suffix) }
     let number = { (value: Int) in Text("\(value)").font(style.font) }
     let value = minutes >= 60 ? number(minutes / 60) + unit(" h ") + number(minutes % 60) : number(minutes)

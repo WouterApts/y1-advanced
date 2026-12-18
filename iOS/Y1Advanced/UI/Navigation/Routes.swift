@@ -44,6 +44,14 @@ enum Route: Hashable, Codable {
         default: false
         }
     }
+
+    /// Screens whose floating bottom action stays pinned behind the search keyboard rather than riding up with it.
+    var ignoresKeyboard: Bool {
+        switch self {
+        case .drills, .trainings: true
+        default: false
+        }
+    }
 }
 
 struct SessionRoute: Hashable, Codable {

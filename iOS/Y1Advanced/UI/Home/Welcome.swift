@@ -21,8 +21,8 @@ struct WelcomeDialog: View {
         }
         .padding(.horizontal, 24).padding(.vertical, 28)
         .background(RoundedRectangle(cornerRadius: Radius.extraLarge, style: .continuous).fill(palette.surfaceContainerLow))
-        .padding(.horizontal, 24)
-        .frame(maxWidth: 560)
+        .padding(.horizontal, 16)
+        .frame(maxWidth: 440)
     }
 }
 
@@ -36,8 +36,8 @@ struct SportDialog: View {
         SportChoices(current: current, choose: choose)
             .padding(20)
             .background(RoundedRectangle(cornerRadius: Radius.extraLarge, style: .continuous).fill(palette.surfaceContainerLow))
-            .padding(.horizontal, 24)
-            .frame(maxWidth: 560)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: 440)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Change sport")
     }
@@ -46,18 +46,24 @@ struct SportDialog: View {
 private struct SportChoices: View {
     let current: Sport?
     let choose: (Sport) -> Void
+    @State private var risen = false
 
     var body: some View {
         VStack(spacing: 12) {
-            ForEach(Sport.allCases, id: \.self) { sport in
+            ForEach(Array(Sport.allCases.enumerated()), id: \.element) { index, sport in
+                // Each choice rises into place a little after the one above.
                 SportChoice(sport: sport, current: sport == current) { choose(sport) }
+                    .opacity(risen ? 1 : 0)
+                    .offset(y: risen ? 0 : 14)
+                    .animation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.26).delay(0.04 + Double(index) * 0.055), value: risen)
             }
         }
+        .onAppear { risen = true }
     }
 }
 
 /// A sport in its own colour. The `current` one has a solid edge and a check.
-private struct SportChoice: View {
+struct SportChoice: View {
     let sport: Sport
     let current: Bool
     let choose: () -> Void
@@ -65,37 +71,67 @@ private struct SportChoice: View {
 
     var body: some View {
         let accent = palette.sportAccent(sport)
-        let shape = RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
+        let face = lerp(palette.surface, accent, current ? 0.1 : 0.035)
         Button(action: choose) {
-            ZStack(alignment: .trailing) {
-                TileArtwork(ground: .court, sport: sport).frame(width: 142)
-                    .mask(LinearGradient(colors: [.clear, .white, .white], startPoint: .leading, endPoint: .trailing))
-                    .accessibilityHidden(true)
-                HStack(spacing: 14) {
-                    ZStack(alignment: .bottomTrailing) {
-                        Circle().fill(accent.opacity(0.13)).frame(width: 44, height: 44)
-                        Icon(sport.icon, size: 25).foregroundStyle(accent).frame(width: 44, height: 44)
-                        if current {
-                            Icon(.checkCircle, size: 16).foregroundStyle(accent).accessibilityHidden(true)
+            HStack(spacing: 14) {
+                ZStack(alignment: .bottomTrailing) {
+                    Circle().fill(accent.opacity(current ? 0.16 : 0.1)).frame(width: 50, height: 50)
+                    Icon(sport.icon, size: 32).foregroundStyle(accent).frame(width: 50, height: 50)
+                    if current {
+                        ZStack {
+                            Circle().fill(face)
+                            Circle().fill(accent).padding(2.5)
+                            Icon(.check, size: 15).foregroundStyle(palette.surface)
                         }
+                        .frame(width: 24, height: 24)
+                        .offset(x: 4, y: 4)
+                        .accessibilityHidden(true)
                     }
-                    Text(sport.label).textStyle(Typo.sportBadge.scaled(1.2)).foregroundStyle(accent)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
                 }
-                .padding(.leading, 14)
-                .frame(minHeight: 80)
+                Text(sport.label).textStyle(SportNameStyle).foregroundStyle(accent).lineLimit(1)
+                Spacer(minLength: 0)
             }
-            .background(shape.fill(lerp(palette.surface, accent, current ? 0.1 : 0.035)))
-            .overlay(shape.strokeBorder(current ? accent : accent.opacity(0.45), lineWidth: current ? 2.5 : 1.5))
-            .clipShape(shape)
-            .background(alignment: .bottom) {
-                shape.fill(accent.opacity(current ? 1 : 0.55)).offset(y: 4)
+            .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 10)
+            .frame(minHeight: 80)
+            .background {
+                // The court fills the height, 2.25 times as wide, and runs 10 points past the right edge.
+                GeometryReader { geo in
+                    let width = geo.size.height * 2.25
+                    TileArtwork(ground: .court, sport: sport)
+                        .frame(width: width, height: geo.size.height)
+                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white, location: 0.5)],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .position(x: geo.size.width + 10 - width / 2, y: geo.size.height / 2)
+                }
+                .accessibilityHidden(true)
             }
-            .padding(.bottom, 4)
-            .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SportChoiceStyle(accent: accent, face: face, current: current))
         .accessibilityAddTraits(current ? .isSelected : [])
     }
 }
+
+/// The choice's face sits on a ledge in the sport's colour and sinks onto it while pressed.
+private struct SportChoiceStyle: ButtonStyle {
+    let accent: Color
+    let face: Color
+    let current: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
+        configuration.label
+            .background(shape.fill(face))
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(current ? accent : accent.opacity(0.3), lineWidth: current ? 2 : 1))
+            .contentShape(shape)
+            .padding(.bottom, ChoiceLedge)
+            .offset(y: configuration.isPressed ? ChoiceLedge : 0)
+            .animation(.linear(duration: configuration.isPressed ? 0.055 : 0.11), value: configuration.isPressed)
+            // The ledge: the face's own size, ChoiceLedge lower.
+            .background { shape.fill(accent.opacity(current ? 1 : 0.55)).padding(.top, ChoiceLedge) }
+    }
+}
+
+private let ChoiceLedge: CGFloat = 4
+
+private let SportNameStyle = Typo.sportBadge.with { $0.size = 22; $0.lineHeight = 26 }

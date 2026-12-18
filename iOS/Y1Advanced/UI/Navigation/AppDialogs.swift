@@ -26,6 +26,8 @@ extension View {
 private struct AppDialogs: ViewModifier {
     let app: AppNavigation
     @State private var wasConnected: Bool?
+    /// The machine, model and sport the mismatch panel last opened for, so it opens once for each.
+    @State private var mismatchShown: String?
     /// Set when the user asked for Bluetooth access, so the search starts as soon as the answer is yes.
     @State private var searchWhenReady = false
     @Environment(\.bluetoothAccess) private var access
@@ -37,6 +39,7 @@ private struct AppDialogs: ViewModifier {
         let dialog = app.dialog
         let panel = dialog.map(isPanel) ?? false
         let bottomSheet = dialog == .createDrill || dialog == .support
+        let mismatchKey = machine.map { "\($0) \(link.model?.rawValue ?? "") \(app.store.sport.rawValue)" }
         let canAskForSupport = app.path.isEmpty && app.store.welcome == .Done && app.store.outing == nil &&
             !link.noBall && dialog == nil && app.store.supportPromptPending && scenePhase == .active
         content
@@ -48,11 +51,21 @@ private struct AppDialogs: ViewModifier {
                 ShotGeometry.calibration = calibration
                 clearLandingCache()
             }
+            // A machine for another sport asks to switch once per machine and sport, over nothing but the connect and
+            // calibrate panels.
+            .onChange(of: MismatchCheck(key: mismatchKey, dialog: dialog), initial: true) { _, check in
+                guard let found = app.mismatch(), mismatchShown != check.key else { return }
+                switch app.dialog {
+                case nil, .connect, .calibrate:
+                    mismatchShown = check.key
+                    app.dialog = found
+                default: break
+                }
+            }
             .onChange(of: machine) { _, now in
                 clearLandingCache()
-                if let mismatch = app.mismatch() {
-                    app.dialog = mismatch
-                } else if let now, wasConnected == false, !app.store.seenMachines.contains(now),
+                if now == nil { mismatchShown = nil }
+                if let now, wasConnected == false, !app.store.seenMachines.contains(now), app.mismatch() == nil,
                    app.store.predictionCalibration(now, app.store.sport) == nil {
                     switch app.dialog {
                     case .connect: app.dialog = .connect(promptMachine: now)
@@ -125,7 +138,7 @@ private struct AppDialogs: ViewModifier {
 
     private func isPanel(_ dialog: AppDialog) -> Bool {
         switch dialog {
-        case .calibrate, .connect, .reconnect, .connectToStart: true
+        case .calibrate, .connect, .reconnect, .connectToStart, .machineMismatch: true
         default: false
         }
     }
@@ -133,7 +146,7 @@ private struct AppDialogs: ViewModifier {
     private var alertBinding: Binding<AppDialog?> {
         Binding(get: {
             switch app.dialog {
-            case .confirmEnd, .replaceOuting, .testShot, .machineMismatch: app.dialog
+            case .confirmEnd, .replaceOuting, .testShot: app.dialog
             default: nil
             }
         }, set: { if $0 == nil { app.dialog = nil } })
@@ -159,14 +172,6 @@ private struct AppDialogs: ViewModifier {
     @ViewBuilder private func alertView(_ dialog: AppDialog) -> some View {
         let dismiss = { app.dialog = nil }
         switch dialog {
-        case .machineMismatch(let machine, let model):
-            AlertDialog(title: "Switch sport?",
-                        text: { Text("\(machine) is a \(model.label). Choose a compatible sport to use this machine.") }) {
-                DialogDismissButton("Cancel", action: dismiss)
-                ForEach(model.sports, id: \.self) { sport in
-                    TextButton(sport.label) { app.switchSport(sport) }
-                }
-            }
         case .testShot(let message):
             AlertDialog(title: "Test shot", text: { Text(message) }) { TextButton("OK", action: dismiss) }
         case .confirmEnd, .replaceOuting:
@@ -202,10 +207,13 @@ private struct AppDialogs: ViewModifier {
                 app.store.markMachineSeen(machine)
                 app.dialog = nil
             }
-            CalibrationPrompt(machine: machine, dismiss: close) {
+            CalibrationPrompt(machine: machine, dismiss: close, estimated: !ShotGeometry.measured(app.store.sport)) {
                 close()
                 app.navigate(.calibration())
             }
+        case let .machineMismatch(machine, model):
+            MachineMismatchDialog(machine: machine, model: model, sport: app.store.sport, dismiss: { app.dialog = nil },
+                                  switchSport: app.switchSport)
         default:
             connectionPanel(dialog)
         }
@@ -276,6 +284,11 @@ private struct AppDialogs: ViewModifier {
 }
 
 private let TestShotWarning = "Continue sends one test ball. Keep the launch path clear and stand away from the ball outlet."
+
+private struct MismatchCheck: Equatable {
+    let key: String?
+    let dialog: AppDialog?
+}
 
 private struct TestShotErrorKey: Equatable {
     let error: String?

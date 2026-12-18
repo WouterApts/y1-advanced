@@ -34,7 +34,11 @@ struct PageTitle<Badge: View, Action: View>: View {
     @ViewBuilder private var titleRow: some View {
         let row = HStack(spacing: 10) {
             if section == nil {
-                Text(title).textStyle(Typo.headlineSmall)
+                Text(title)
+                    .textStyle(Typo.headlineSmall)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .truncationMode(.tail)
             } else {
                 FittedTitle(title: title, scale: titleScale)
             }

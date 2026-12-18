@@ -188,7 +188,9 @@ struct PlaylistScreen: View {
                     Button(role: .destructive) { remove(item.entry) } label: { Label("Remove", systemImage: "trash") }
                 }
                 .swipeActions(edge: .leading) {
-                    Button { copyEntry(item.entry) } label: { Label("Copy", systemImage: "doc.on.doc") }.tint(palette.secondary)
+                    Button { copyEntry(item.entry) } label: {
+                        Label { Text("Copy") } icon: { AppIcon.copy.menuImage }
+                    }.tint(palette.secondary)
                 }
                 .accessibilityAction(named: "Set balls") { limiting = item.entry.id }
             }
@@ -235,10 +237,11 @@ struct PlaylistScreen: View {
     // MARK: Changes
 
     private func tap(_ item: TrainingItem, _ proxy: ScrollViewProxy) {
-        withAnimation(.easeInOut(duration: 0.25)) { openEntry = openEntry == item.entry.id ? nil : item.entry.id }
+        withAnimation(CardAnimation) { openEntry = openEntry == item.entry.id ? nil : item.entry.id }
         guard openEntry != nil else { return }
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(260))
+            try? await Task.sleep(for: .milliseconds(CardMillis))
+            guard openEntry == item.entry.id else { return }
             withAnimation { proxy.scrollTo(item.entry.id) }
         }
     }
@@ -385,6 +388,7 @@ private struct EditCard: View {
     let balls: () -> Void
     let copy: () -> Void
     let remove: () -> Void
+    @Environment(\.palette) private var palette
 
     var body: some View {
         let drill = item.cardDrill
@@ -394,13 +398,14 @@ private struct EditCard: View {
             .allowsHitTesting(false)
             .overlay {
                 Menu {
-                    Button(action: balls) { Label("Balls", systemImage: "tennisball") }
-                    Button(action: copy) { Label("Copy", systemImage: "doc.on.doc") }
+                    ActionMenuItem(label: "Balls", icon: .ballOutlined, action: balls)
+                    ActionMenuItem(label: "Copy", icon: .copy, action: copy)
                     Divider()
-                    Button(role: .destructive, action: remove) { Label("Remove", systemImage: "trash") }
+                    ActionMenuItem(label: "Remove", icon: .trash, destructive: true, action: remove)
                 } label: {
                     Color.clear.contentShape(Rectangle())
                 }
+                .tint(palette.onSurface)
                 .accessibilityLabel("Drill actions")
             }
     }
@@ -445,9 +450,10 @@ private struct BallLimitDialog: View {
     let save: (Int?) -> Void
     @State private var balls: Int?
     @State private var loaded = false
+    @Environment(\.palette) private var palette
 
     var body: some View {
-        AlertDialog(title: "Balls", text: {
+        AlertDialog(title: "Balls", container: palette.surface, text: {
             BallLimitStepper(limit: loaded ? balls : initial, change: { balls = $0; loaded = true }, large: true)
                 .frame(maxWidth: .infinity)
         }) {

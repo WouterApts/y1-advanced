@@ -187,6 +187,10 @@ final class AdvancedStore {
         seenMachines = Set(read([String].self, "seenMachines") ?? [])
         calibrations = loadCalibrations()
         loadSport(sport)
+        #if DEBUG
+        // Debug builds keep the sample sessions switch, as Android's debuggable builds do.
+        if prefs.bool("sampleSessions") == true { sampleHistory = sampleSessions(self.presets, BuiltInTrainings.forSport(sport)) }
+        #endif
     }
 
     var presets: [Preset] {
@@ -237,7 +241,7 @@ final class AdvancedStore {
         prefs.set("sport", next.rawValue)
         sport = next
         loadSport(next)
-        sampleHistory = nil
+        if sampleHistory != nil { sampleHistory = sampleSessions(presets, BuiltInTrainings.forSport(next)) }
     }
 
     private func loadCalibrations() -> [String: CalibrationProfile] {
@@ -387,6 +391,9 @@ final class AdvancedStore {
 
     func showSampleHistory(_ on: Bool) {
         sampleHistory = on ? sampleSessions(presets, BuiltInTrainings.forSport(sport)) : nil
+        #if DEBUG
+        prefs.set("sampleSessions", on)
+        #endif
     }
 
     func addRecord(_ record: SessionRecord) { putHistory([record] + history) }

@@ -111,24 +111,26 @@ struct TagChip: View {
 
     var body: some View {
         let ink = selected ? palette.onSecondaryContainer : palette.onSurface
-        HStack(spacing: 7) {
-            TagMark(selected: selected, size: TagMarkSize)
-            Text(tag).textStyle(Typo.tagChip).foregroundStyle(ink).lineLimit(1)
-            if let count {
-                Text("\(count)").textStyle(NumberStyle.tagCount)
-                    .foregroundStyle(selected ? palette.secondary : palette.onSurfaceVariant)
-                    .frame(minWidth: countWidth)
-                    .lineLimit(1)
+        Button(action: onClick) {
+            HStack(spacing: 7) {
+                TagMark(selected: selected, size: TagMarkSize)
+                Text(tag).textStyle(Typo.tagChip).foregroundStyle(ink).lineLimit(1)
+                if let count {
+                    Text("\(count)").textStyle(NumberStyle.tagCount)
+                        .foregroundStyle(selected ? palette.secondary : palette.onSurfaceVariant)
+                        .frame(minWidth: countWidth)
+                        .lineLimit(1)
+                }
             }
+            .padding(.leading, 9)
+            .padding(.trailing, count != nil ? 11 : 13)
+            .frame(height: TagChipHeight)
+            .background(Capsule().fill(selected ? palette.secondaryContainer : palette.surface))
+            .overlay(Capsule().strokeBorder(selected ? palette.secondary : palette.outlineVariant, lineWidth: selected ? 1.5 : 1))
+            .contentShape(Capsule())
         }
-        .padding(.leading, 9)
-        .padding(.trailing, count != nil ? 11 : 13)
-        .frame(height: TagChipHeight)
-        .background(Capsule().fill(selected ? palette.secondaryContainer : palette.surface))
-        .overlay(Capsule().strokeBorder(selected ? palette.secondary : palette.outlineVariant, lineWidth: selected ? 1.5 : 1))
-        .contentShape(Capsule())
-        .onTapGesture(perform: onClick)
-        .onLongPressGesture { onLongClick?() }
+        .buttonStyle(.plain)
+        .gesture(ScrollSafeLongPress(enabled: onLongClick != nil) { onLongClick?() })
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(named: "Edit tag") { onLongClick?() }
@@ -311,7 +313,7 @@ struct TagEditDialog: View {
         let clean = normalizeTag(name)
         let other = tags.first { $0.equalsIgnoringCase(clean) && !$0.equalsIgnoringCase(tag) }
         if confirming {
-            AlertDialog(title: "Delete “\(tag)”?") {
+            AlertDialog(title: "Delete “\(tag)”?", container: palette.surface) {
                 DialogDismissButton("Cancel") { confirming = false }
                 TextButton(uses == 1 ? "Delete from 1 drill" : "Delete from \(uses) drills", action: delete)
             }

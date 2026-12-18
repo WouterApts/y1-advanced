@@ -24,10 +24,12 @@ struct TrainingsScreen: View {
     @State private var copyingId: String?
     @State private var renamingId: String?
     @State private var coveringId: String?
+    @State private var deletingId: String?
     @State private var arriving: String?
     @State private var query = ""
     @State private var searchOpen = false
     @State private var barHeight: CGFloat = 0
+    @State private var keyboardHeight: CGFloat = 0
     @State private var scrolled = false
     @State private var gridWidth: CGFloat = 0
     @State private var loaded = false
@@ -43,7 +45,7 @@ struct TrainingsScreen: View {
         let titleWidth = max(1, (gridWidth - 32 - CardGap) / 2 - 24)
         ZStack {
             VStack(spacing: 0) {
-                PageTitle(title: "Training", back: back) {
+                PageTitle(title: "Training", back: { dismissKeyboard(); back() }) {
                     SearchField(text: $query, description: "Search trainings") { searchOpen = $0 }
                     HistoryButton(compact: searchOpen, open: history)
                 }
@@ -66,8 +68,9 @@ struct TrainingsScreen: View {
                                     }
                                 }
                             }
-                            .padding(EdgeInsets(top: 8, leading: 16, bottom: 16 + barHeight, trailing: 16))
+                            .padding(EdgeInsets(top: 8, leading: 16, bottom: 16 + max(barHeight, keyboardHeight), trailing: 16))
                         }
+                        .scrollDismissesKeyboard(.interactively)
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
                         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, now in
                             scrolled = now
@@ -91,6 +94,7 @@ struct TrainingsScreen: View {
                 }
                 .frame(maxHeight: .infinity)
             }
+            .modifier(KeyboardHeightObserver(height: $keyboardHeight))
             SlideUpOverlay(item: detailPreset) { preset, active in
                 PresetDetail(preset: preset, selected: preset.id == selected, close: closeDetail,
                              customize: { if active { customize(preset) } },
@@ -134,6 +138,18 @@ struct TrainingsScreen: View {
                 }
             }
         }
+        .materialDialog(item: $deletingId) { id in
+            if let training = store.trainings.first(where: { $0.id == id }) {
+                AlertDialog(title: "Delete this training?", text: { Text(training.name) }) {
+                    DialogDismissButton("Keep training") { deletingId = nil }
+                    TextButton("Delete") {
+                        deletingId = nil
+                        if store.outing?.trainingId == training.id { _ = store.endOuting(epochMillis()) }
+                        store.removeTraining(training)
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder private func cards(_ list: [Training], titleWidth: CGFloat) -> some View {
@@ -146,7 +162,8 @@ struct TrainingsScreen: View {
                          progress: store.placeIn(training, items), arriving: arriving == training.id,
                          copy: { copyingId = training.id },
                          rename: store.isBuiltInTraining(training.id) ? nil : { renamingId = training.id },
-                         cover: store.isBuiltInTraining(training.id) ? nil : { coveringId = training.id }) { open(training) }
+                         cover: store.isBuiltInTraining(training.id) ? nil : { coveringId = training.id },
+                         delete: store.isBuiltInTraining(training.id) ? nil : { deletingId = training.id }) { open(training) }
                 .id(training.id)
         }
     }
@@ -232,8 +249,9 @@ private struct TrainingCard: View {
     var copy: (() -> Void)? = nil
     var rename: (() -> Void)? = nil
     var cover: (() -> Void)? = nil
+    var delete: (() -> Void)? = nil
     let open: () -> Void
-    @State private var menu = false
+    @State private var press = CardPressState()
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -243,7 +261,7 @@ private struct TrainingCard: View {
         let nameHeight = Typo.drillNames[0].lineHeight * CGFloat(rowLines)
         let tagRow = max(TagRowHeight, Typo.labelSmall.lineHeight + 6)
         let shape = RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
-        Button(action: open) {
+        Button { press.performTap(open) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack(alignment: .topLeading) {
                     TrainingCoverImage(cover: training.cover, sport: sport)
@@ -271,21 +289,26 @@ private struct TrainingCard: View {
             .overlay(shape.strokeBorder(active ? palette.primary : palette.outlineVariant, lineWidth: active ? 1.5 : 1))
             .contentShape(shape)
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(CardPressTracker(press: press))
+        .geometryGroup()
+        .scaleEffect(press.pressed ? 0.97 : 1)
+        .animation(.timingCurve(0.4, 0, 0.2, 1, duration: press.pressed ? 0.065 : 0.1), value: press.pressed)
         .modifier(ArrivalEffect(arriving: arriving, shape: shape))
-        .simultaneousGesture(LongPressGesture().onEnded { _ in menu = true })
-        .accessibilityValue(progress.map { "In progress, drill \($0.current + 1) of \(items.count)" }
-                            ?? (selected ? "Selected for training" : ""))
-        .accessibilityAction(named: "More actions") { menu = true }
-        .materialDialog(isPresented: $menu) {
-            CardActionsDialog(name: training.name, section: "Training", dismiss: { menu = false }) {
-                CardActionItem(label: "Open", icon: .folderOpen) { menu = false; open() }
-                if rename != nil || cover != nil || copy != nil { ActionGroupDivider() }
-                if let rename { CardActionItem(label: "Rename", icon: .edit) { menu = false; rename() } }
-                if let cover { CardActionItem(label: "Cover", icon: .image) { menu = false; cover() } }
-                if let copy { CardActionItem(label: "Copy", icon: .copy) { menu = false; copy() } }
+        .contentShape(.contextMenuPreview, shape)
+        .contextMenu {
+            ActionMenuItem(label: "Open", icon: .folderOpen, action: open)
+            if rename != nil || cover != nil || copy != nil { Divider() }
+            if let rename { ActionMenuItem(label: "Rename", icon: .edit, action: rename) }
+            if let cover { ActionMenuItem(label: "Cover", icon: .image, action: cover) }
+            if let copy { ActionMenuItem(label: "Copy", icon: .copy, action: copy) }
+            if let delete {
+                Divider()
+                ActionMenuItem(label: "Delete", icon: .trash, destructive: true, action: delete)
             }
         }
+        .onDisappear { press.reset() }
+        .accessibilityValue(progress.map { "In progress, drill \($0.current + 1) of \(items.count)" }
+                            ?? (selected ? "Selected for training" : ""))
     }
 }
 

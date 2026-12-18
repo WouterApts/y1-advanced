@@ -70,19 +70,21 @@ struct EditorDestination: View {
             let saved = existing && !dynamic ? app.drill(drillId) : nil
             let close = { if isDraft { app.back() } else { app.closeEditor(current.id) } }
             let start: (Int) -> Void = { seed in app.start(app.request(latest(), seed: seed)) }
-            let test: (Step) -> Void = { app.dialog = .confirmTestShot($0) }
+            let testing = { app.connection.control.testingShot(app.connection.state.feedReport.state) }
+            let testingShot = testing()
+            let test: (Step) -> Void = { if !testing() && app.dialog == nil { app.dialog = .confirmTestShot($0) } }
             let discard = { if isDraft { draft(nil) } }
             let block: (Bool) -> Void = { app.blockSwipeBack = $0 }
             if dynamic {
                 RandomDrillEditor(drill: current, isDraft: isDraft, change: change, save: { save($0); finish() },
                                   suggestedName: suggested, nameTaken: { store.nameTaken($0, exceptId: current.id) },
                                   tagLibrary: store.tagLibrary, showGuideOnOpen: store.showDynamicGuideOnOpen,
-                                  onGuidePreferenceChange: store.showDynamicGuideOnEntry, onTestShot: test,
+                                  onGuidePreferenceChange: store.showDynamicGuideOnEntry, onTestShot: test, testingShot: testingShot,
                                   existing: existing, hasChanges: model.hasChanges, start: start, discard: discard, back: close, blockSwipeBack: block)
             } else {
                 SequenceEditor(drill: current, isDraft: isDraft, onChange: change, onSave: save, suggestedName: suggested,
                                nameTaken: { store.nameTaken($0, exceptId: current.id) }, tagLibrary: store.tagLibrary,
-                               onTestShot: test, existing: existing, hasChanges: model.hasChanges,
+                               onTestShot: test, testingShot: testingShot, existing: existing, hasChanges: model.hasChanges,
                                swipeHint: !store.stepSwipeHintSeen,
                                onSwipeHintShown: store.markStepSwipeHintSeen, start: start, discard: discard, back: close,
                                finish: finish, blockSwipeBack: block, latest: latest)

@@ -25,17 +25,50 @@ The app target compiles the `Y1Core` sources directly instead of linking the pac
 
 ## Building
 
-On the Mac:
+Any Mac with Xcode can build the app; nothing else needs installing. The project file is generated from
+`project.yml` by XcodeGen 2.49.1, which `tools/build_ipa.sh` downloads into `iOS/.tools/` (checked against a
+pinned SHA-256) when that version is not installed. The app was last built with Xcode 27.0 (Swift 6.4).
+
+To build an unsigned `.ipa` for an iPhone or iPad:
 
 ```sh
-brew install xcodegen
-cd iOS
-xcodegen generate
-open Y1Advanced.xcodeproj
+iOS/tools/build_ipa.sh            # Release, writes iOS/build/Y1Advanced.ipa
+iOS/tools/build_ipa.sh Debug      # Debug, with the debug-only screens and switches
 ```
 
-Set a development team in the target's Signing settings to run on a phone; a free Apple ID will do. The simulator has
-no Bluetooth. To connect to a Y1 without an iPhone, run the app on an Apple Silicon Mac with the
+From a Linux PC, `tools/remote_build.sh` copies `iOS/` to `~/y1-advanced/iOS` on a Mac over SSH, runs
+`build_ipa.sh` there and copies the `.ipa` back to `iOS/build/`:
+
+```sh
+iOS/tools/remote_build.sh <ssh-host>               # Release build
+iOS/tools/remote_build.sh <ssh-host> --install     # and install it on the iPhone or iPad plugged into this PC
+```
+
+To work in Xcode instead, run `xcodegen generate` in `iOS/` (or run `build_ipa.sh` once, which generates the
+project) and open `Y1Advanced.xcodeproj`. Set a development team in the target's Signing settings to run on a
+phone; a free Apple ID will do.
+
+### Installing from Linux
+
+[xtool](https://github.com/xtool-org/xtool) signs the `.ipa` with an Apple ID and installs it over USB. It needs
+`usbmuxd`, which most distributions include.
+
+1. Install xtool (the AppImage from its releases page, made executable on the `PATH`).
+2. Sign in once with `xtool auth login`. It asks for the Apple ID, its password and the two-factor code, so run it
+   in a terminal yourself.
+3. Plug in the iPhone or iPad, unlock it and tap Trust. `xtool devices` should list it.
+4. Run `iOS/tools/remote_build.sh <ssh-host> --install`, or `xtool install --usb iOS/build/Y1Advanced.ipa` for an
+   `.ipa` that is already built.
+5. On the device, turn on Settings › Privacy & Security › Developer Mode if iOS asks for it, and trust the
+   developer profile under Settings › General › VPN & Device Management.
+
+With a free Apple ID the signature lasts 7 days. After that the app no longer opens until it is installed again
+with step 4; its data stays on the device. A paid developer account signs for a year.
+
+The app is an iPhone app (`TARGETED_DEVICE_FAMILY` 1). On an iPad it runs in the iPhone layout, scaled up, so it
+looks the same as on a phone.
+
+The simulator has no Bluetooth. To connect to a Y1 without an iPhone, run the app on an Apple Silicon Mac with the
 **My Mac (Designed for iPhone)** destination, which uses the Mac's Bluetooth. `y1-simulator/y1_idle.py --adapter 0`
 advertises a virtual Y1 from a Linux PC's adapter for it to find.
 
@@ -80,10 +113,9 @@ The same rules as on Android apply (see `PROTOCOL.md` and `CONTRIBUTING.md`):
 
 ### 1. Make it run
 
-- The app builds with Xcode 26.6 (Swift 6.3) in Swift 6 mode with complete concurrency checking. Two warnings remain,
-  about passing a plain setter closure to `Binding(get:set:)` (`PositionSliderRow`, `SettingsSwitchRow`). Typing the
-  setter as `@MainActor` clears them but crashes Swift 6.3.3 while it generates code, so they stay until a later
-  compiler.
+- The app builds without warnings with Xcode 27.0 (Swift 6.4) in Swift 6 mode with complete concurrency checking.
+  Where a view passes a stored closure to `Binding(get:set:)`, wrap it in a closure literal (`set: { change($0) }`).
+  Passing it directly warns about a data race, and typing it `@MainActor` crashed Swift 6.3.3.
 - `CoreBluetoothTransport`'s delegate methods are `nonisolated` and use `MainActor.assumeIsolated`. That holds only
   because the central is created with `queue: .main`; `assumeIsolated` stops the app if it ever does not. The
   CoreBluetooth objects that must cross to the main actor go through `OnMainQueue`.
@@ -94,16 +126,20 @@ The same rules as on Android apply (see `PROTOCOL.md` and `CONTRIBUTING.md`):
 Run both apps side by side, with the same data (export a backup from Android under Settings › Export and import it on
 iOS), and compare each screen. `docs/images/` has Android screenshots. Things to look at closely:
 
-- **Type and icons.** Android uses Roboto and Material icons. iOS uses the system font at the same sizes, and SF
-  Symbols chosen in `UI/Components/Icons.swift`. Bluetooth, padel and the no-ball icon are drawn as paths. Review
-  each symbol choice.
+- **Type and icons.** Android uses Roboto and Material icons. iOS keeps the system font at the same sizes and SF
+  Symbols, chosen in `UI/Components/Icons.swift`, on purpose: the app should look native on iOS and match Android
+  in layout, sizes, colours and behaviour. Icons with no close SF Symbol (Bluetooth, the sport icons, the no-ball
+  icon and the Group icon) are drawn from the Android vector paths. Text runs slightly wider or narrower than
+  Roboto, so check screens where a line only just fits.
 - **Dynamic Type.** Android's `sp` sizes follow the phone's font size. The iOS text styles use fixed point sizes, so
   they do not scale yet. Decide whether to scale them (for example with `@ScaledMetric` or `Font.custom(_:size:relativeTo:)`),
   and check layouts at large sizes.
 - **Home.** The court picture (`HomeCourt.swift`): the grain scale (`GrainScale`), haze, wall and shadow, and the
   frosted pills, which use `.ultraThinMaterial` instead of Android's blurred backdrop layer.
-- **Dialogs.** `materialDialog` shows Material-style dialogs in a clear full-screen cover. Check the scrim, the
-  animation, and that the keyboard does not cover text fields.
+- **Dialogs.** `materialDialog` shows Material-style dialogs in a clear full-screen cover. `AlertDialog` uses
+  Material's default container (`surfaceContainerHigh`) unless the Android dialog sets `containerColor`, leaves
+  the 45 point side margin of Android's dialog window, and gives the button row Compose's 48 point touch height.
+  Check the scrim, the animation, and that the keyboard does not cover text fields.
 - **Snackbars**, sheets and their detents, and the bottom action panels for the machine.
 - **Transitions.** Android slides and fades between screens; iOS uses the native push. The session's turn to the
   next or previous drill uses a sideways move. Decide whether the native push is what you want.

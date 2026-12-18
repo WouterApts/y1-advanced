@@ -104,13 +104,17 @@ private struct CollectionTitle<Actions: View>: View {
                 if current != AllDrills {
                     Text("My Drills").textStyle(Typo.labelSmall).foregroundStyle(palette.onSurfaceVariant)
                 }
-                HStack(spacing: compact ? 3 : 5) {
+                HStack(spacing: 0) {
                     if current != AllDrills {
                         Icon(collectionIcon(current), size: compact ? 15 : 20).foregroundStyle(palette.secondary)
+                        Spacer().frame(width: compact ? 3 : 5)
                     }
                     Text(current == AllDrills ? "My Drills" : current)
                         .textStyle(compact ? Typo.labelMedium : Typo.headlineSmall)
-                        .foregroundStyle(palette.onSurface).lineLimit(1)
+                        .foregroundStyle(palette.onSurface)
+                        .lineLimit(1)
+                        .minimumScaleFactor(compact ? 0.75 : 1)
+                        .truncationMode(.tail)
                     Icon(.dropDown, size: 20).foregroundStyle(palette.secondary)
                 }
             }
@@ -203,7 +207,7 @@ struct CollectionEditor: View {
         let taken = store.collectionNameTaken(clean, except: original)
         let favourite = original == Favourites
         if deleting, let original {
-            AlertDialog(title: "Delete “\(original)”?", text: { Text("Your drills will stay in My Drills.") }) {
+            AlertDialog(title: "Delete “\(original)”?", container: palette.surface, text: { Text("Your drills will stay in My Drills.") }) {
                 DialogDismissButton("Keep collection") { deleting = false }
                 TextButton("Delete") {
                     store.removeCollection(original)

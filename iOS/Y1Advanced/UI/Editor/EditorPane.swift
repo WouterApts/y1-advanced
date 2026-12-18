@@ -9,6 +9,7 @@ let MaxSequenceSteps = RandomGraph.LoopLength
 
 /// The coordinate space the editors use to follow a finger dragged from a court target.
 let EditorSpace = "editor"
+private let PaneSpace = "drillEditorPane"
 
 /// The court and the expandable panel shared by the Sequence and Drill pattern editors. Dragging the panel's header,
 /// or tapping it, slides the panel over the court; the court keeps its place and is clipped.
@@ -25,6 +26,7 @@ struct DrillEditorPane<Actions: View, Court: View, Content: View>: View {
     @ViewBuilder let content: (CGFloat) -> Content
     @Environment(\.palette) private var palette
     @State private var dragged: CGFloat?
+    @State private var dragBase: CGFloat?
 
     var body: some View {
         GeometryReader { geo in
@@ -32,16 +34,16 @@ struct DrillEditorPane<Actions: View, Court: View, Content: View>: View {
             let wide = contentWidth > geo.size.height
             let extent = wide ? geo.size.width / 2 : min(geo.size.height / 2, min(contentWidth, 460) / aspect)
             let visible = min(max(dragged ?? (expanded ? 0 : extent), 0), extent)
-            let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-            layout {
-                // Clip the covered part of the court. Its drawing and targets stay in place.
-                if visible > 0 {
-                    court()
-                        .frame(width: wide ? extent : geo.size.width, height: wide ? geo.size.height : extent)
-                        .frame(width: wide ? visible : geo.size.width, height: wide ? geo.size.height : visible,
-                               alignment: .topLeading)
-                        .clipped()
-                }
+            ZStack(alignment: .topLeading) {
+                // Keep the court mounted at its full size and clip the covered part, so it never pops in/out or
+                // re-layouts its targets while the panel slides over it.
+                court()
+                    .frame(width: wide ? extent : geo.size.width, height: wide ? geo.size.height : extent)
+                    .frame(width: wide ? visible : geo.size.width, height: wide ? geo.size.height : visible,
+                           alignment: .topLeading)
+                    .clipped()
+                    .allowsHitTesting(visible > 0)
+                    .accessibilityHidden(visible <= 0)
                 VStack(spacing: 0) {
                     header(wide: wide, extent: extent, visible: visible)
                     content(wide ? 0 : extent - visible)
@@ -49,7 +51,9 @@ struct DrillEditorPane<Actions: View, Court: View, Content: View>: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
                 .background(palette.sequencePanel)
+                .padding(wide ? .leading : .top, visible)
             }
+            .coordinateSpace(name: PaneSpace)
         }
     }
 
@@ -71,19 +75,30 @@ struct DrillEditorPane<Actions: View, Court: View, Content: View>: View {
         .frame(minHeight: 48)
         .contentShape(Rectangle())
         .onTapGesture { toggle() }
-        .gesture(DragGesture(minimumDistance: 6)
+        // Measure translation in the stationary outer pane so moving the header never feeds back into the gesture.
+        .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .named(PaneSpace))
             .onChanged { value in
-                let base = expanded ? 0 : extent
-                dragged = base + (wide ? value.translation.width : value.translation.height)
+                let base = dragBase ?? (expanded ? 0 : extent)
+                if dragBase == nil { dragBase = base }
+                let delta = wide ? value.translation.width : value.translation.height
+                dragged = min(max(base + delta, 0), extent)
             }
             .onEnded { value in
-                let moved = wide ? value.translation.width : value.translation.height
-                let flung = wide ? value.predictedEndTranslation.width : value.predictedEndTranslation.height
-                // Past 40 % of the way, or flung towards the other end, settles there.
-                let open = expanded
-                    ? !(moved > extent * 0.4 || flung > extent * 0.6)
-                    : (-moved > extent * 0.4 || -flung > extent * 0.6)
-                withAnimation(.easeInOut(duration: 0.22)) {
+                let base = dragBase ?? (expanded ? 0 : extent)
+                let delta = wide ? value.translation.width : value.translation.height
+                let speed = wide ? value.velocity.width : value.velocity.height
+                let end = min(max(base + delta, 0), extent)
+                // Match Android's AnchoredDraggable: fling past 180 pt/s, or drag past 40% of the travel.
+                let open: Bool
+                if abs(speed) >= 180 {
+                    open = speed < 0
+                } else if expanded {
+                    open = end < extent * 0.4
+                } else {
+                    open = end < extent * 0.6
+                }
+                dragBase = nil
+                withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.22)) {
                     expanded = open
                     dragged = nil
                 }
@@ -96,7 +111,11 @@ struct DrillEditorPane<Actions: View, Court: View, Content: View>: View {
     }
 
     private func toggle() {
-        withAnimation(.easeInOut(duration: 0.22)) { expanded.toggle() }
+        dragBase = nil
+        withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.22)) {
+            dragged = nil
+            expanded.toggle()
+        }
     }
 }
 
@@ -314,10 +333,10 @@ struct StepStats: View {
 
     var body: some View {
         let style = NumberStyle.medium
-        let feedLabel = feedSeconds ? "\(ProgramLevels.seconds(step.feed))s" : "\(step.feed)"
+        let feedLabel = feedSeconds ? "\(ProgramLevels.seconds(step.feed))\(SecondsUnit)" : "\(step.feed)"
         let spin = step.spin < 0 ? "−\(-step.spin)" : "\(step.spin)"
         let count = Text("\(step.count)").textStyle(style)
-            + Text("×").font(.system(size: style.size * NumberStyle.suffixScale, weight: style.weight))
+            + Text("×").font(.system(size: style.size * NumberStyle.suffixScale, weight: NumberStyle.suffixWeight))
                 .foregroundColor(palette.onSurfaceVariant)
         let values: [(Text, String)] = [(count, "\(step.count)×"), (Text("\(step.speed)").textStyle(style), "\(step.speed)"),
                                         (Text("\(step.angle)°").textStyle(style), "\(step.angle)°"),

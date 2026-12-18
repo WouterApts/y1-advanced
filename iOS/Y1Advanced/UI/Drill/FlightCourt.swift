@@ -44,6 +44,83 @@ extension CourtCamera {
     func point(_ p: CourtPoint) -> CGPoint { let s = screen(p); return CGPoint(x: CGFloat(s.x), y: CGFloat(s.y)) }
 }
 
+/// Critically damped spring on `CourtBounds`, matching Android's
+/// `spring(dampingRatio = 1f, stiffness = 400f, visibilityThreshold = Rect(.002f))`.
+/// Snaps immediately when `yaw`, `tilt`, or `sport` changes so rotation has zero lag, and smoothly zooms when flights change.
+@MainActor
+private final class CameraBoundsSpring {
+    private static let omega: Double = 20 // sqrt(stiffness = 400, mass = 1), critically damped (dampingRatio = 1)
+    private static let threshold: Float = 0.002
+    private static let velocityThreshold: Float = 0.02
+
+    private struct Key: Equatable { let yaw: Float; let tilt: Float; let sport: Sport }
+    private var key: Key?
+    private(set) var current = CourtBounds(left: 0, top: 0, right: 0, bottom: 0)
+    private var velocity = CourtBounds(left: 0, top: 0, right: 0, bottom: 0)
+    private var target = CourtBounds(left: 0, top: 0, right: 0, bottom: 0)
+    private var lastTime: TimeInterval?
+
+    var isSettled: Bool {
+        abs(current.left - target.left) < Self.threshold && abs(velocity.left) < Self.velocityThreshold &&
+        abs(current.top - target.top) < Self.threshold && abs(velocity.top) < Self.velocityThreshold &&
+        abs(current.right - target.right) < Self.threshold && abs(velocity.right) < Self.velocityThreshold &&
+        abs(current.bottom - target.bottom) < Self.threshold && abs(velocity.bottom) < Self.velocityThreshold
+    }
+
+    func prepare(yaw: Float, tilt: Float, sport: Sport, target newTarget: CourtBounds) {
+        let nextKey = Key(yaw: yaw, tilt: tilt, sport: sport)
+        if key != nextKey {
+            key = nextKey
+            current = newTarget
+            target = newTarget
+            velocity = CourtBounds(left: 0, top: 0, right: 0, bottom: 0)
+            lastTime = nil
+            return
+        }
+        if target != newTarget {
+            target = newTarget
+            if isSettled { lastTime = nil }
+        }
+    }
+
+    func advance(to date: Date) -> CourtBounds {
+        if isSettled {
+            current = target
+            velocity = CourtBounds(left: 0, top: 0, right: 0, bottom: 0)
+            lastTime = nil
+            return current
+        }
+        let now = date.timeIntervalSinceReferenceDate
+        let dt: Double
+        if let prev = lastTime {
+            dt = min(max(now - prev, 0), 0.05)
+        } else {
+            dt = 1.0 / 60.0
+        }
+        lastTime = now
+        if dt <= 0 { return current }
+        let w = Self.omega
+        let e = exp(-w * dt)
+        func step(_ x: inout Float, _ v: inout Float, _ t: Float) {
+            let d = Double(x - t)
+            let v0 = Double(v)
+            let c = v0 + w * d
+            x = t + Float((d + c * dt) * e)
+            v = Float((v0 - w * c * dt) * e)
+        }
+        step(&current.left, &velocity.left, target.left)
+        step(&current.top, &velocity.top, target.top)
+        step(&current.right, &velocity.right, target.right)
+        step(&current.bottom, &velocity.bottom, target.bottom)
+        if isSettled {
+            current = target
+            velocity = CourtBounds(left: 0, top: 0, right: 0, bottom: 0)
+            lastTime = nil
+        }
+        return current
+    }
+}
+
 extension CourtPoint {
     func with(y: Float) -> CourtPoint { CourtPoint(x: x, y: y, z: z) }
 }
@@ -104,8 +181,9 @@ struct CourtPainter {
 
     private func pickleballFloor(_ colours: CourtPalette) {
         let half = PickleballCourt.half, width = PickleballCourt.halfWidth, kitchen = PickleballCourt.kitchen
-        rim(width + 0.7, half + 0.7, colours)
-        context.fill(slab(width + 0.7, half + 0.7), with: .color(colours.deep))
+        let outer = width + CourtCamera.pickleballSideRunOff, outerHalf = half + CourtCamera.pickleballBackRunOff
+        rim(outer, outerHalf, colours)
+        context.fill(slab(outer, outerHalf), with: .color(colours.deep))
         context.fill(slab(width, half), with: .color(colours.surface))
         context.fill(slab(width, kitchen), with: .color(colours.service))
         context.stroke(slab(width, half), with: .color(colours.line), lineWidth: 1)
@@ -166,6 +244,10 @@ struct CourtPainter {
     }
 
     func machineBag(_ bag: BagPosition, _ customBag: CustomBagPosition? = nil) {
+        let sport = customBag?.sport ?? bag.sport
+        // Scale bag down on the smaller pickleball court, matching Android.
+        let scale: Float = sport == .Pickleball ? 0.66 : 1
+        let back = ShotGeometry.bagBack
         let pose = ShotGeometry.bagPose(bag, customBag)
         let turn = pose.yaw
         func corner(_ x: Float, _ y: Float, _ d: Float) -> CourtPoint {
@@ -173,9 +255,10 @@ struct CourtPainter {
                        z: pose.z + Float(Double(d) * cos(turn) - Double(x) * sin(turn)))
         }
         func ring(_ y: Float, _ front: Float) -> [CourtPoint] {
-            [corner(-0.36, y, -ShotGeometry.bagBack), corner(0.36, y, -ShotGeometry.bagBack), corner(0.36, y, front), corner(-0.36, y, front)]
+            [corner(-0.36 * scale, y, -back), corner(0.36 * scale, y, -back),
+             corner(0.36 * scale, y, front), corner(-0.36 * scale, y, front)]
         }
-        let low = ring(0, 0.52), high = ring(1.05, 0.12)
+        let low = ring(0, -back + (0.52 + back) * scale), high = ring(1.05 * scale, -back + (0.12 + back) * scale)
         let shades: [Double] = [0.28, 0.18, 0, 0.10]
         var faces: [([CourtPoint], Double)] = (0..<4).map { i in
             let j = (i + 1) % 4
@@ -272,27 +355,39 @@ struct MissStatus: View {
     }
 }
 
-/// Rotation by dragging: across turns the court, down tilts it between almost flat and overhead.
+/// Rotation by dragging: across turns the court, down tilts it between almost flat and overhead. When `horizontalOnly`
+/// is true (as inside a scrollable drill list), a UIKit horizontal-only pan lets vertical drags scroll the list cleanly.
 private struct CourtRotation: ViewModifier {
     @Binding var yaw: Float
     @Binding var tilt: Float
     var horizontalOnly = false
     @State private var last: CGSize = .zero
+    @State private var lastX: CGFloat = 0
     @State private var width: CGFloat = 1
     @State private var height: CGFloat = 1
 
     func body(content: Content) -> some View {
-        content
+        let tracked = content
             .onGeometryChange(for: CGSize.self) { $0.size } action: { width = max(1, $0.width); height = max(1, $0.height) }
-            .gesture(DragGesture(minimumDistance: 4)
+        if horizontalOnly {
+            tracked.gesture(HorizontalPanGesture(onChanged: { tx in
+                let dx = tx - lastX
+                lastX = tx
+                yaw = (yaw + Float(dx / width) * 4).truncatingRemainder(dividingBy: 2 * .pi)
+            }, onEnded: {
+                lastX = 0
+            }))
+        } else {
+            tracked.gesture(DragGesture(minimumDistance: 4)
                 .onChanged { drag in
                     let dx = drag.translation.width - last.width
                     let dy = drag.translation.height - last.height
                     last = drag.translation
                     yaw = (yaw + Float(dx / width) * 4).truncatingRemainder(dividingBy: 2 * .pi)
-                    if !horizontalOnly { tilt = (tilt + Float(dy / height) * 1.7).clamped(0.22, 1.54) }
+                    tilt = (tilt + Float(dy / height) * 1.7).clamped(0.22, 1.54)
                 }
                 .onEnded { _ in last = .zero })
+        }
     }
 }
 
@@ -327,6 +422,9 @@ struct FlightCourt: View {
     @State private var tilt = DefaultTilt
     @State private var dragBag: Bool? = nil
     @State private var last: CGSize = .zero
+    @State private var canvasSize: CGSize = .zero
+    @State private var cameraSpring = CameraBoundsSpring()
+    @State private var zooming = false
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -337,25 +435,38 @@ struct FlightCourt: View {
         let miss = missStatus(flight)
         let status = miss ?? label
         let previewHeight = (screenHeight() * 0.255).clamped(112, 265)
-        Canvas { context, size in
-            let camera = CourtCamera(size, yaw: yaw, tilt: tilt, flights: [flight], sport: sport)
-            let painter = CourtPainter(context: context, camera: camera)
-            painter.floor(sport, court)
-            painter.shadow(flight)
-            let end = flight.points.last!
-            if !flight.stopped { painter.drawLandingDisc(painter.landingDisc(end), trace) }
-            let (near, far) = splitAtNet(flight.points)
-            let bagNear = ShotGeometry.bagPose(bag, customBag).z <= 0
-            func half(_ points: [CourtPoint], _ hasBag: Bool) {
-                painter.arc(points, trace)
-                if hasBag { painter.machineBag(bag, customBag) }
+        let targetBounds = CourtCamera.fittedBounds(yaw: yaw, tilt: tilt, flights: [flight], sport: sport, headroom: 0)
+        cameraSpring.prepare(yaw: yaw, tilt: tilt, sport: sport, target: targetBounds)
+        return TimelineView(.animation(paused: !zooming)) { timeline in
+            let animatedBounds = zooming ? cameraSpring.advance(to: timeline.date) : cameraSpring.current
+            Canvas { context, size in
+                let camera = CourtCamera(width: Float(size.width), height: Float(size.height),
+                                         yaw: yaw, tilt: tilt, bounds: animatedBounds)
+                let painter = CourtPainter(context: context, camera: camera)
+                painter.floor(sport, court)
+                painter.shadow(flight)
+                let end = flight.points.last!
+                if !flight.stopped { painter.drawLandingDisc(painter.landingDisc(end), trace) }
+                let (near, far) = splitAtNet(flight.points)
+                let bagNear = ShotGeometry.bagPose(bag, customBag).z <= 0
+                func half(_ points: [CourtPoint], _ hasBag: Bool) {
+                    painter.arc(points, trace)
+                    if hasBag { painter.machineBag(bag, customBag) }
+                }
+                if cos(yaw) >= 0 {
+                    half(far, !bagNear); painter.net(sport, court); half(near, bagNear)
+                } else {
+                    half(near, bagNear); painter.net(sport, court); half(far, !bagNear)
+                }
+                if flight.stopped { painter.dot(end, trace, radius: 3) }
+                if zooming && cameraSpring.isSettled {
+                    Task { @MainActor in zooming = false }
+                }
             }
-            if cos(yaw) >= 0 {
-                half(far, !bagNear); painter.net(sport, court); half(near, bagNear)
-            } else {
-                half(near, bagNear); painter.net(sport, court); half(far, !bagNear)
-            }
-            if flight.stopped { painter.dot(end, trace, radius: 3) }
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { canvasSize = $0 }
+        .onChange(of: targetBounds) { _, _ in
+            if !cameraSpring.isSettled { zooming = true }
         }
         .frame(height: previewHeight)
         .frame(maxWidth: .infinity)
@@ -364,17 +475,18 @@ struct FlightCourt: View {
             if let miss { MissStatus(text: miss).padding([.top, .trailing], 12) }
         }
         .contentShape(Rectangle())
-        .gesture(dragGesture(flight: flight, sport: sport, height: previewHeight))
+        .gesture(dragGesture())
         .courtAccessibility("Rotatable \(sport.label.lowercased()) court, \(status ?? "Estimated flight"), aim \(levelText(aim, " degrees"))",
                             yaw: $yaw, tilt: $tilt)
     }
 
-    private func dragGesture(flight: ShotFlight, sport: Sport, height: CGFloat) -> some Gesture {
+    private func dragGesture() -> some Gesture {
         DragGesture(minimumDistance: 4)
             .onChanged { drag in
-                let width = max(1, UIScreenWidth.value)
-                let size = CGSize(width: width, height: height)
-                let camera = CourtCamera(size, yaw: yaw, tilt: tilt, flights: [flight], sport: sport)
+                let width = max(1, canvasSize.width)
+                let height = max(1, canvasSize.height)
+                let camera = CourtCamera(width: Float(width), height: Float(height),
+                                         yaw: yaw, tilt: tilt, bounds: cameraSpring.current)
                 if dragBag == nil {
                     let pose = ShotGeometry.bagPose(bag, customBag)
                     let marker = camera.point(CourtPoint(x: pose.x, y: 0.45, z: pose.z))
@@ -467,11 +579,17 @@ struct PresetFlightCourt<Header: View>: View {
     var cornerRadius: CGFloat = 0
     /// A drill with a note gets a note button in the corner.
     var noteDrill: Drill? = nil
+    /// A height set by the caller, which wins over the one from the screen height, as an outer `height` modifier does
+    /// on Android.
+    var height: CGFloat? = nil
+    /// Takes all the height the caller gives, as Android's `Modifier.weight(1f)` does.
+    var fillsHeight = false
     @ViewBuilder var header: (PreviewShot) -> Header
     @State private var yaw = DefaultYaw
     @State private var tilt = DefaultTilt
     @State private var index = 0
     @State private var cycleStart = Date()
+    @State private var cameraSpring = CameraBoundsSpring()
     @Environment(\.palette) private var palette
     @Environment(\.cardSettings) private var cardSettings
 
@@ -490,13 +608,17 @@ struct PresetFlightCourt<Header: View>: View {
             let status = missStatus(active.flight)
             let ghosts = shots.distinct(by: \.flight)
             let allFlights = ghosts.map(\.flight)
+            let targetBounds = CourtCamera.fittedBounds(yaw: yaw, tilt: tilt, flights: allFlights, sport: sport,
+                                                        headroom: horizontalOnly ? InlineHeadroom : 0)
+            let _ = cameraSpring.prepare(yaw: yaw, tilt: tilt, sport: sport, target: targetBounds)
             VStack(spacing: 0) {
                 header(active)
                 TimelineView(.animation) { timeline in
+                    let animatedBounds = cameraSpring.advance(to: timeline.date)
                     let t = max(0, timeline.date.timeIntervalSince(cycleStart))
                     Canvas { context, size in
-                        let camera = CourtCamera(size, yaw: yaw, tilt: tilt, flights: allFlights, sport: sport,
-                                                 headroom: horizontalOnly ? InlineHeadroom : 0)
+                        let camera = CourtCamera(width: Float(size.width), height: Float(size.height),
+                                                 yaw: yaw, tilt: tilt, bounds: animatedBounds)
                         let painter = CourtPainter(context: context, camera: camera)
                         let end = active.flight.points.last!
                         let others = ghosts.filter { $0.flight != active.flight }
@@ -555,8 +677,8 @@ struct PresetFlightCourt<Header: View>: View {
                 .courtAccessibility(["Animated 3D court preview", active.label, status].compactMap { $0 }.joined(separator: ", "),
                                     yaw: $yaw, tilt: $tilt)
             }
-            .frame(height: previewHeight)
-            .frame(maxWidth: .infinity)
+            .frame(height: fillsHeight ? nil : (height ?? previewHeight))
+            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil)
             .task(id: PreviewTaskKey(shots: shots, speed: cardSettings.previewSpeed)) {
                 index = 0
                 let speed = cardSettings.previewSpeed.multiplier
@@ -579,8 +701,8 @@ struct PresetFlightCourt<Header: View>: View {
 extension PresetFlightCourt where Header == EmptyView {
     init(shots: [PreviewShot], bag: BagPosition, customBag: CustomBagPosition? = nil, compactHeight: Bool = false,
          horizontalOnly: Bool = false, next: ((Int) -> Int)? = nil, onShot: ((PreviewShot) -> Void)? = nil,
-         cornerRadius: CGFloat = 0) {
+         cornerRadius: CGFloat = 0, height: CGFloat? = nil) {
         self.init(shots: shots, bag: bag, customBag: customBag, compactHeight: compactHeight, horizontalOnly: horizontalOnly,
-                  next: next, onShot: onShot, cornerRadius: cornerRadius, header: { _ in EmptyView() })
+                  next: next, onShot: onShot, cornerRadius: cornerRadius, height: height, header: { _ in EmptyView() })
     }
 }

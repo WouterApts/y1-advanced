@@ -80,10 +80,13 @@ struct ColouredButton<Label: View>: View {
     var padding = EdgeInsets(top: 10, leading: 24, bottom: 10, trailing: 24)
     var minHeight: CGFloat = 40
     var circle = false
+    /// Stretches the button itself, as Android's `Modifier.weight(1f)` or `fillMaxWidth()`. A frame added outside only
+    /// widens the space around the drawn button.
+    var fillWidth = false
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        Button(action: action) { HStack(spacing: 0) { label() } }
+        Button(action: action) { HStack(spacing: 0) { label() }.frame(maxWidth: fillWidth ? .infinity : nil) }
             .buttonStyle(RaisedButtonStyle(fill: fill, content: content, radius: radius, padding: padding,
                                            minHeight: minHeight, circle: circle))
     }
@@ -140,12 +143,18 @@ struct SecondaryButton: View {
     var edge: (width: CGFloat, color: Color)? = nil
     var icon: AppIcon? = nil
     var fillWidth = true
+    /// Shows a spinner in place of the icon while the action runs.
+    var busy = false
     @Environment(\.palette) private var palette
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if let icon { Icon(icon, size: 18) }
+                if busy {
+                    ProgressView().controlSize(.small).tint(palette.primary).frame(width: 18, height: 18)
+                } else if let icon {
+                    Icon(icon, size: 18)
+                }
                 Text(label).textStyle(Typo.labelLarge)
             }
             .frame(maxWidth: fillWidth ? .infinity : nil)
@@ -165,11 +174,13 @@ struct GreyButton<Label: View>: View {
     var edge: (width: CGFloat, color: Color)? = nil
     var padding = EdgeInsets(top: 10, leading: 24, bottom: 10, trailing: 24)
     var minHeight: CGFloat = 40
+    /// Spans the width offered, as Compose's fillMaxWidth. A frame outside the button would not stretch its surface.
+    var fillWidth = false
     @ViewBuilder let label: () -> Label
     @Environment(\.palette) private var palette
 
     var body: some View {
-        Button(action: action) { HStack(spacing: 0) { label() } }
+        Button(action: action) { HStack(spacing: 0) { label() }.frame(maxWidth: fillWidth ? .infinity : nil) }
             .buttonStyle(RaisedButtonStyle(fill: fill ?? palette.surfaceContainerHighest, content: palette.onSurface,
                                            radius: radius, grey: true, edge: edge, padding: padding, minHeight: minHeight))
     }

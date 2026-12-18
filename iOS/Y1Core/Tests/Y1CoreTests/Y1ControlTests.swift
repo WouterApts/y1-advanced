@@ -2,6 +2,7 @@ import XCTest
 @testable import Y1Core
 
 func hex(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02x", $0) }.joined() }
+func spaced(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02x", $0) }.joined(separator: " ") }
 func bytes(_ hex: String) -> [UInt8] {
     let clean = hex.replacingOccurrences(of: " ", with: "")
     return stride(from: 0, to: clean.count, by: 2).map {
@@ -204,6 +205,7 @@ final class Y1ControlTests: XCTestCase {
         XCTAssertFalse(capable.permits(.TestShot, .Active, false))
         XCTAssertFalse(ready.permits(.TestShot, .Idle, false))
         let queued = capable.begin(.TestShot, .Idle, false).with { $0.program = built }
+        XCTAssertTrue(queued.testingShot(.Idle))
         XCTAssertEqual(queued, queued.onReport(.Idle, .Unknown))
         XCTAssertEqual(capable, queued.beforeWrite())
         XCTAssertTrue(queued.beforeWrite().permits(.TestShot, .Idle, false))
@@ -213,7 +215,32 @@ final class Y1ControlTests: XCTestCase {
         XCTAssertEqual(built.payload(), Y1Command.TestShot.payload(queued.program))
         let testing = queued.with { $0.sent = true }
         XCTAssertFalse(testing.configured)
-        let settled = testing.onWriteResponse()
+        let start = testing.onWriteResponse(1000)
+        XCTAssertTrue(start.testingShot(.Idle))
+        XCTAssertEqual(.TestPlay, start.pending)
+        XCTAssertFalse(start.configured)
+        XCTAssertEqual(built, start.program)
+        XCTAssertFalse(start.sent)
+        XCTAssertEqual(500, start.writeDelayMs(1000))
+        XCTAssertEqual(0, start.writeDelayMs(1500))
+        XCTAssertEqual(start, start.onWriteResponse(1200))
+        XCTAssertEqual("fff1", Y1Command.TestPlay.channel)
+        XCTAssertEqual([0x18, 1], Y1Command.TestPlay.payload(start.program))
+        let before = start.beforeWrite()
+        XCTAssertTrue(before.permits(.TestPlay, .Idle, false))
+        XCTAssertFalse(before.permits(.TestPlay, .Active, false))
+        XCTAssertFalse(before.permits(.TestPlay, .Paused, false))
+        XCTAssertFalse(before.permits(.TestPlay, .Idle, true))
+        XCTAssertFalse(before.with { $0.leaving = true }.permits(.TestPlay, .Idle, false))
+        let playing = start.with { $0.sent = true }
+        let waiting = playing.onWriteResponse()
+        XCTAssertTrue(waiting.testingShot(.Idle))
+        XCTAssertEqual(.TestPlay, waiting.pending)
+        let settled = waiting.onReport(.Active, .Idle)
+        XCTAssertTrue(settled.testingShot(.Active))
+        XCTAssertFalse(settled.testingShot(.Idle))
+        XCTAssertFalse(settled.testingShot(.Unknown))
+        XCTAssertEqual(settled, playing.onReport(.Active, .Idle).onWriteResponse())
         XCTAssertNil(settled.program)
         XCTAssertNil(settled.pending)
     }
@@ -306,6 +333,139 @@ final class Y1ControlTests: XCTestCase {
         XCTAssertFalse(exit.onWriteResponse().onReport(.Idle, .Paused).configured)
         let superseded = exit.onReport(.Idle, .Paused).onReport(.Active, .Idle)
         XCTAssertEqual(.Exit, superseded.onWriteResponse().pending)
+    }
+
+    func testFeedTenSendsTimingZeroAndFeedNineStillSendsOne() throws {
+        let fast = try compile(Drill("Fast", steps: [Step(3, feed: 10), Step(4, feed: 9)]))
+        XCTAssertEqual([0, 1], fast.entries.map(\.timing))
+        let text = spaced(fast.payload())
+        XCTAssertTrue(text.contains("38 01 40 00 48 00"), text)
+        XCTAssertTrue(text.contains("38 01 40 01 48 00"), text)
+        XCTAssertEqual([0, 1], fast.withFeeds([10, 9]).entries.map(\.timing))
+        XCTAssertEqual(10, ProgramLevels.supported(Step(3, feed: 10)).feed)
+        XCTAssertEqual(10, ProgramLevels.supported(Step(3, feed: 11)).feed)
+    }
+
+    func testCountWorkaroundWritesCountPlusOneForTwoOrMoreAndNextBallTracksFullCounts() throws {
+        let drill = Drill("Court 2-1-2-3", steps: [
+            Step(3, count: 2, speed: 1, angle: 5, feed: 7),
+            Step(3, count: 1, speed: 1, angle: 15, feed: 7),
+            Step(3, count: 2, speed: 1, angle: 30, feed: 7),
+            Step(13, count: 3, speed: 1, angle: 45, feed: 5),
+        ])
+        let program = try compile(drill)
+        XCTAssertEqual([2, 1, 2, 3], program.entries.map(\.count))
+        let text = spaced(program.payload())
+        let countBytes = text.matches(of: /38 [0-9a-f]{2}(?= 40)/).map { String($0.output) }
+        XCTAssertEqual(["38 03", "38 01", "38 03", "38 04"], countBytes)
+
+        func next(_ report: String) -> NextBall? { program.nextBall(FeedReport().update(bytes(report), 0)) }
+        XCTAssertEqual(NextBall(visit: 0, fed: 0), next("18 01 28 04"))
+        XCTAssertEqual(NextBall(visit: 0, fed: 1), next("18 01 28 04 30 01 38 01"))
+        XCTAssertEqual(NextBall(visit: 1, fed: 0), next("18 01 28 04 30 02 38 02"))
+        XCTAssertEqual(NextBall(visit: 2, fed: 0), next("18 01 20 01 28 04 30 03 38 01"))
+        XCTAssertEqual(NextBall(visit: 2, fed: 1), next("18 01 20 02 28 04 30 04 38 01"))
+        XCTAssertEqual(NextBall(visit: 3, fed: 0), next("18 01 20 02 28 04 30 05 38 02"))
+        XCTAssertEqual(NextBall(visit: 3, fed: 1), next("18 01 20 03 28 04 30 06 38 01"))
+        XCTAssertEqual(NextBall(visit: 3, fed: 2), next("18 01 20 03 28 04 30 07 38 02"))
+        XCTAssertEqual(NextBall(visit: 0, fed: 0), next("18 01 20 03 28 04 30 08 38 03"))
+    }
+
+    func testOlderSavedDrillWithCountTwentyCoercesToNineteenAndStaysWithinWireLimit() throws {
+        let legacy = Drill("Legacy 20", steps: [Step(3, count: 20)])
+        let program = try machineProgram(legacy, nil, seed: 0).get()
+        XCTAssertEqual(19, program.entries.first?.count)
+        let text = spaced(program.payload())
+        XCTAssertTrue(text.contains("38 14 40"), "Expected wire count 38 14 in \(text)")
+        XCTAssertEqual(19, selectionOf(legacy, nil)?.targets.first?.count)
+    }
+
+    func testPauseHoldsUntilOneSecondAfterLatestBallReportWithoutDelayingPlayOrExit() {
+        func report(_ value: String, _ previous: FeedReport, _ now: Int) -> FeedReport { previous.update(bytes(value), now) }
+
+        var control = ready
+        var previous = FeedReport(state: .Idle)
+        let active = report("18 01 28 03", previous, 1_000)
+        control = control.onReport(active, previous, 1_000)
+        previous = active
+        let earlyPause = control.begin(.Pause, .Active, false)
+        XCTAssertEqual(.Pause, earlyPause.pending)
+        XCTAssertEqual(0, earlyPause.writeDelayMs(1_050))
+
+        let ball1 = report("18 01 28 03 30 01 38 01", previous, 5_000)
+        control = control.onReport(ball1, previous, 5_000)
+        previous = ball1
+        let pausedTap = control.begin(.Pause, .Active, false)
+        XCTAssertEqual(.Pause, pausedTap.pending)
+        XCTAssertFalse(pausedTap.sent)
+        XCTAssertEqual(720, pausedTap.writeDelayMs(5_280))
+        XCTAssertEqual(0, pausedTap.writeDelayMs(6_000))
+        XCTAssertEqual(0, pausedTap.writeDelayMs(6_400))
+
+        let duplicate = report("18 01 28 03 30 01 38 01", previous, 5_700)
+        let afterDuplicate = pausedTap.onReport(duplicate, previous, 5_700)
+        XCTAssertEqual(300, afterDuplicate.writeDelayMs(5_700))
+
+        let pausedReport = report("18 02 28 03 30 01 38 01", previous, 5_400)
+        let settledPause = pausedTap.with { $0.sent = true }.onWriteResponse().onReport(pausedReport, previous, 5_400)
+        XCTAssertEqual(0, settledPause.begin(.Play, .Paused, false).writeDelayMs(5_450))
+        XCTAssertEqual(0, settledPause.begin(.Exit, .Paused, false).writeDelayMs(5_450))
+    }
+
+    func testUnexpectedActiveAfterConfirmedPauseRetriesPauseOnceAndRespectsPlayExitAndNoBall() {
+        func report(_ value: String, _ previous: FeedReport, _ now: Int) -> FeedReport { previous.update(bytes(value), now) }
+
+        var control = ready
+        var previous = FeedReport(state: .Idle)
+        let started = report("18 01 28 03", previous, 1_000)
+        control = control.onReport(started, previous, 1_000)
+        previous = started
+        let ball1 = report("18 01 28 03 30 01 38 01", previous, 5_000)
+        control = control.onReport(ball1, previous, 5_000)
+        previous = ball1
+
+        control = control.begin(.Pause, .Active, false).with { $0.sent = true }.onWriteResponse()
+        let paused1 = report("18 02 28 03 30 01 38 01", previous, 5_300)
+        control = control.onReport(paused1, previous, 5_300)
+        previous = paused1
+        XCTAssertNil(control.pending)
+        XCTAssertTrue(control.canRetryPause)
+
+        let ball2 = report("18 01 20 01 28 03 30 02 38 01", previous, 9_500)
+        control = control.onReport(ball2, previous, 9_500)
+        previous = ball2
+        XCTAssertEqual(.Pause, control.pending)
+        XCTAssertTrue(control.retryingPause)
+        XCTAssertFalse(control.canRetryPause)
+        XCTAssertEqual(PauseGuardMs, control.writeDelayMs(9_500))
+        XCTAssertEqual(0, control.writeDelayMs(10_500))
+
+        control = control.with { $0.sent = true }.onWriteResponse()
+        let paused2 = report("18 02 20 01 28 03 30 02 38 01", previous, 10_550)
+        control = control.onReport(paused2, previous, 10_550)
+        previous = paused2
+        XCTAssertNil(control.pending)
+        XCTAssertFalse(control.canRetryPause)
+        XCTAssertFalse(control.retryingPause)
+
+        let ball3 = report("18 01 20 02 28 03 30 03 38 01", previous, 14_500)
+        control = control.onReport(ball3, previous, 14_500)
+        previous = ball3
+        XCTAssertNil(control.pending)
+
+        var fresh = control.begin(.Pause, .Active, false).with { $0.sent = true }.onWriteResponse()
+        let paused3 = report("18 02 20 02 28 03 30 03 38 01", previous, 15_600)
+        fresh = fresh.onReport(paused3, previous, 15_600)
+        XCTAssertTrue(fresh.canRetryPause)
+        let playing = fresh.begin(.Play, .Paused, false)
+        XCTAssertFalse(playing.canRetryPause)
+
+        let exiting = fresh.begin(.Exit, .Paused, false)
+        XCTAssertFalse(exiting.canRetryPause)
+        let emptyHopper = fresh.onReport(.Idle, .Paused)
+        XCTAssertFalse(emptyHopper.configured)
+        XCTAssertFalse(emptyHopper.canRetryPause)
+        XCTAssertTrue(emptyHopper.permits(.Acknowledge, .Idle, true))
     }
 
     func testKotlinRandomMatchesKotlinsOutput() {

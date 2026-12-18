@@ -31,6 +31,8 @@ struct LinkState: Hashable, Sendable, Copyable {
     var pending: String? = nil
     var connected: String? = nil
     var batteryPercent: Int? = nil
+    /// The Y1 offers no battery reading on this connection.
+    var batteryMissing = false
     var message: String? = nil
     var feedReport = FeedReport()
     var noBall = false
@@ -111,6 +113,7 @@ final class Y1Connection: Y1TransportEvents {
     @ObservationIgnored private var readTimeout: Task<Void, Never>? = nil
     @ObservationIgnored private var pollTimer: Task<Void, Never>? = nil
     @ObservationIgnored private var playTapTimer: Task<Void, Never>? = nil
+    @ObservationIgnored private var writeDelay: Task<Void, Never>? = nil
 
     /// The time two taps count as one: Android's default double-tap timeout.
     static let doubleTapMs = 300
@@ -257,7 +260,10 @@ final class Y1Connection: Y1TransportEvents {
             let raw = value.first.map(Int.init)
             let valid = ok && raw != nil && (0...100).contains(raw!) &&
                 (value.count == 1 || (value.count == 4 && value.dropFirst().allSatisfy { $0 == 0 }))
-            if valid {
+            // Y1 reports 0 until the battery is measured.
+            if valid && raw == 0 {
+                state.batteryPercent = nil
+            } else if valid {
                 state.batteryPercent = raw
                 state.message = nil
             } else {
@@ -305,13 +311,14 @@ final class Y1Connection: Y1TransportEvents {
             state.noBall = false
             ownedAlert = false
         }
-        control = control.onWriteResponse()
+        control = control.onWriteResponse(monotonicMillis())
         advanceControl()
     }
 
     private func report(_ value: [UInt8]) {
         let previous = state.feedReport
-        let report = previous.update(value, monotonicMillis())
+        let now = monotonicMillis()
+        let report = previous.update(value, now)
         let feed = report.state
         state.feedReport = report
         if feed == .Unknown && (control.configured || control.pending != nil) {
@@ -323,7 +330,12 @@ final class Y1Connection: Y1TransportEvents {
             fail(Self.failure(.Apply), "left idle while applying: \(feed)")
             return
         }
-        control = control.onReport(report, previous)
+        let before = control
+        control = control.onReport(report, previous, now)
+        if !before.retryingPause && control.retryingPause {
+            deferNextPlayTap()
+            log("retry Pause after unexpected Active")
+        }
         advanceControl()
     }
 
@@ -331,6 +343,7 @@ final class Y1Connection: Y1TransportEvents {
         guard let raised = noBallAlert(value) else { return }
         if !raised { ownedAlert = false } else if control.configured { ownedAlert = true }
         state.noBall = raised
+        if raised && control.pending == .TestPlay && !control.sent { advanceControl() }
     }
 
     // MARK: Commands
@@ -423,6 +436,9 @@ final class Y1Connection: Y1TransportEvents {
     func finishLeaving() {
         control.leaving = false
         control.y1Count = nil
+        control.lastBallAt = nil
+        control.canRetryPause = false
+        control.retryingPause = false
     }
 
     private func request(_ command: Y1Command) {
@@ -440,6 +456,7 @@ final class Y1Connection: Y1TransportEvents {
         guard device != nil, !batteryReading, state.connected != nil else { return }
         if control.pending == nil {
             clearReadTimeout()
+            clearWriteDelay()
             if !control.leaving || !control.configured { return }
             let next: Y1Command
             switch state.feedReport.state {
@@ -455,14 +472,21 @@ final class Y1Connection: Y1TransportEvents {
         // Check a tap that waited behind a battery read against the latest notification.
         let beforeCommand = control.beforeWrite()
         if !beforeCommand.permits(command, state.feedReport.state, state.noBall) {
-            if command == .TestShot { testShotError = "Test shot cancelled. Check the Y1 and try again." }
+            clearWriteDelay()
+            if command.isTest { testShotError = "Test shot cancelled. Check the Y1 and try again." }
             control = beforeCommand
             advanceControl()
             return
         }
-        if command == .Apply || command == .TestShot {
-            guard let program = control.program, modelLimit(program) == nil,
-                  program.testShot == (command == .TestShot) else {
+        let delay = control.writeDelayMs(monotonicMillis())
+        if delay > 0 {
+            scheduleWriteDelay(delay)
+            return
+        }
+        clearWriteDelay()
+        if command == .Apply || command.isTest {
+            guard let program = control.program, modelLimit(program) == nil, program.testShot == command.isTest,
+                  !command.isTest || (program.entries.count == 1 && program.entries.first?.count == 1) else {
                 fail(Self.failure(command), "Program does not match the connected machine.")
                 return
             }
@@ -491,6 +515,7 @@ final class Y1Connection: Y1TransportEvents {
         if control.pending != nil || batteryReading { schedulePoll(); return }
         if !transport.hasCharacteristic(Y1Uuid.battery, Y1Uuid.batteryLevel) {
             state.batteryPercent = nil
+            state.batteryMissing = true
             state.message = "Battery reading unavailable."
             return
         }
@@ -518,6 +543,21 @@ final class Y1Connection: Y1TransportEvents {
         readTimeout = nil
     }
 
+    private func scheduleWriteDelay(_ ms: Int) {
+        clearWriteDelay()
+        let current = session
+        writeDelay = after(ms) { [weak self] in
+            guard let self, self.session == current, self.device != nil else { return }
+            self.writeDelay = nil
+            self.advanceControl()
+        }
+    }
+
+    private func clearWriteDelay() {
+        writeDelay?.cancel()
+        writeDelay = nil
+    }
+
     private func fail(_ message: String, _ detail: String? = nil) {
         if let detail { log(detail) }
         disconnect()
@@ -527,11 +567,12 @@ final class Y1Connection: Y1TransportEvents {
     func disconnect() {
         stopSearch()
         clearReadTimeout()
+        clearWriteDelay()
         connectTimer?.cancel()
         pollTimer?.cancel()
         batteryReading = false
         ownedAlert = false
-        if control.pending == .TestShot { testShotError = "Test shot unconfirmed. Check the Y1 before trying again." }
+        if control.pending?.isTest == true { testShotError = "Test shot unconfirmed. Check the Y1 before trying again." }
         control = ControlState()
         let wasConnected = device != nil
         device = nil
@@ -543,6 +584,7 @@ final class Y1Connection: Y1TransportEvents {
         state.message = nil
         state.feedReport = state.feedReport.update(.Unknown, monotonicMillis())
         state.batteryPercent = nil
+        state.batteryMissing = false
         state.noBall = false
         state.firmware = nil
         state.mtu = 23
@@ -571,7 +613,7 @@ final class Y1Connection: Y1TransportEvents {
     static func failure(_ command: Y1Command) -> String {
         switch command {
         case .Apply: "Couldn't load the drill. Check the Y1 before reconnecting."
-        case .TestShot: "Couldn't send the test shot. Check the Y1 before reconnecting."
+        case .TestShot, .TestPlay: "Couldn't send the test shot. Check the Y1 before reconnecting."
         case .Play: "The Y1 didn't start. Check it before reconnecting."
         case .Pause: "The Y1 didn't pause. Check it before reconnecting."
         case .Exit: "The Y1 didn't stop. Check it before reconnecting."

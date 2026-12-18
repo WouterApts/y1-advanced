@@ -12,10 +12,12 @@ struct DrillNameDialog: View {
         _name = State(initialValue: current)
     }
 
+    @Environment(\.palette) private var palette
+
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let duplicate = !trimmed.isEmpty && taken(trimmed)
-        AlertDialog(title: "Rename drill", text: {
+        AlertDialog(title: "Rename drill", container: palette.surface, text: {
             OutlinedTextField(label: "Drill name", text: $name, isError: duplicate,
                               supporting: duplicate ? "You already have a drill with this name." : nil,
                               autofocus: true, selectAllOnFocus: true)
@@ -51,7 +53,7 @@ struct SaveDrillDialog: View {
         let tags = selectedTags ?? cleanTags(drill.tags)
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         let duplicate = !trimmed.isEmpty && taken(text)
-        AlertDialog(title: title, text: {
+        AlertDialog(title: title, container: palette.surface, text: {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     OutlinedTextField(label: "Drill name", text: Binding(get: { text }, set: { name = $0 }), isError: duplicate,
@@ -130,10 +132,12 @@ struct TrainingNameDialog: View {
         _name = State(initialValue: suggested)
     }
 
+    @Environment(\.palette) private var palette
+
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let duplicate = !trimmed.isEmpty && taken(name)
-        AlertDialog(title: title, text: {
+        AlertDialog(title: title, container: palette.surface, text: {
             OutlinedTextField(label: "Training name", text: $name, isError: duplicate,
                               supporting: duplicate ? "You already have a training with this name." : nil,
                               autofocus: true, selectAllOnFocus: true)

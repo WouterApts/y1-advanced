@@ -94,13 +94,14 @@ enum NumberStyle {
     static let total = TextStyle(size: 22, lineHeight: 28, weight: .bold, tabular: true)
     static let pill = small.with { $0.weight = .heavy }
     static let pillLarge = medium.with { $0.weight = .heavy }
-    static let large = TextStyle(size: 30, lineHeight: 34, weight: .black, tabular: true)
-    static let largeLong = large.with { $0.size = 24; $0.lineHeight = 28 }
+    static let large = TextStyle(size: 28, lineHeight: 32, weight: .bold, tabular: true)
+    static let largeLong = large.with { $0.size = 23; $0.lineHeight = 27 }
     static let hero = TextStyle(size: 34, lineHeight: 38, weight: .bold, tracking: -0.8, tabular: true)
     static let giant = TextStyle(size: 60, lineHeight: 66, weight: .black, tracking: -1.2, tabular: true)
-    /// Relative sizes of the span styles, applied to the surrounding style's size.
+    /// Relative sizes and weights of the span styles, applied to the surrounding style's size.
     static let batteryPercentScale: CGFloat = 0.58
     static let suffixScale: CGFloat = 0.72
+    static let suffixWeight: Font.Weight = .semibold
     static let pointScale: CGFloat = 0.7
     static let minusScaleX: CGFloat = 0.7
 }

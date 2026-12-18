@@ -51,5 +51,6 @@ struct SearchField: View {
             if !now && text.isEmpty { withAnimation(.easeOut(duration: 0.22)) { open = false } }
         }
         .onChange(of: open) { _, now in onOpenChange(now) }
+        .onDisappear { if focused { focused = false; dismissKeyboard() } }
     }
 }

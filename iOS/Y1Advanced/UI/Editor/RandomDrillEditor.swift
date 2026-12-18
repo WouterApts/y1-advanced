@@ -44,6 +44,7 @@ struct RandomDrillEditor: View {
     let showGuideOnOpen: Bool
     let onGuidePreferenceChange: (Bool) -> Void
     var onTestShot: (Step) -> Void = { _ in }
+    var testingShot = false
     /// A saved drill: Details and Save replace Save drill.
     var existing = false
     var hasChanges = false
@@ -74,11 +75,12 @@ struct RandomDrillEditor: View {
     init(drill: Drill, isDraft: Bool, change: @escaping (Drill) -> Void, save: @escaping (Drill) -> Void, suggestedName: String,
          nameTaken: @escaping (String) -> Bool, tagLibrary: TagLibrary = FixedTagLibrary([]), showGuideOnOpen: Bool,
          onGuidePreferenceChange: @escaping (Bool) -> Void, onTestShot: @escaping (Step) -> Void = { _ in },
-         existing: Bool? = nil, hasChanges: Bool = false, start: @escaping (Int) -> Void, discard: @escaping () -> Void, back: @escaping () -> Void,
+         testingShot: Bool = false, existing: Bool? = nil, hasChanges: Bool = false, start: @escaping (Int) -> Void, discard: @escaping () -> Void, back: @escaping () -> Void,
          blockSwipeBack: @escaping (Bool) -> Void = { _ in }) {
         self.drill = drill; self.isDraft = isDraft; self.change = change; self.save = save; self.suggestedName = suggestedName
         self.nameTaken = nameTaken; self.tagLibrary = tagLibrary; self.showGuideOnOpen = showGuideOnOpen
         self.onGuidePreferenceChange = onGuidePreferenceChange; self.onTestShot = onTestShot
+        self.testingShot = testingShot
         self.existing = existing ?? !isDraft; self.hasChanges = hasChanges
         self.start = start; self.discard = discard; self.back = back; self.blockSwipeBack = blockSwipeBack
         _dialog = State(initialValue: showGuideOnOpen ? .info : nil)
@@ -153,7 +155,7 @@ struct RandomDrillEditor: View {
                                      if active { finishShot(drill, drill.with { $0.graph = graph.removeMember(edit.state, memberId: edit.step.id) }) }
                                  },
                                  copyShot: { source, member in if active { copyShot(source, member) } },
-                                 onTestShot: onTestShot, active: active, showConnections: openOnConnections,
+                                 onTestShot: onTestShot, testingShot: testingShot, active: active, showConnections: openOnConnections,
                                  close: { finalGraph in
                                      if active { finishShot(finalGraph == graph ? drill : drill.with { $0.graph = finalGraph }) }
                                  })
@@ -469,10 +471,12 @@ private struct DynamicHelpDialog: View {
 
     var body: some View {
         // Android sets a small copy of the Group pill in the line; here its icon and name stand in for it.
-        let groupInstruction = Text("Tap ") + Text(Image(systemName: AppIcon.workspaces.symbol ?? "circle.grid.2x1.fill"))
-            .foregroundColor(palette.secondary) + Text(" Group").bold()
+        let groupIcon = Image(size: CGSize(width: 16, height: 16), label: nil) { [secondary = palette.secondary] context in
+            context.fill(WorkspacesIcon.path(in: CGSize(width: 16, height: 16)), with: .color(secondary))
+        }
+        let groupInstruction = Text("Tap ") + Text(groupIcon).baselineOffset(-2) + Text(" Group").bold()
             + Text(" to choose which shots go together. The drill picks a shot at random from the group.")
-        AlertDialog(title: "Dynamic Drills", text: {
+        AlertDialog(title: "Dynamic Drills", container: palette.surface, text: {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Connect targets and choose how often each shot follows another.")
@@ -484,6 +488,8 @@ private struct DynamicHelpDialog: View {
                              detail: Text("Drag a node to move it. Drag the background to pan. Double-tap the board to center the starting shot."))
                     HelpItem(icon: .timeline, title: "Connect shots", detail: Text("Long-press a node and drag to another node to connect them."))
                     HelpItem(icon: .tune, title: "Edit & chances", detail: Text("Tap a node to edit its settings. Tap a percentage to change its chances."))
+                    HelpItem(icon: .timer, title: "Extra time", detail: Text("Under Connections, tap a connection to give its shot more time " +
+                        "when it follows this one, such as time to recover after a lob."))
                     HelpItem(icon: .workspaces, title: "Group shots", detail: groupInstruction)
                 }
             }

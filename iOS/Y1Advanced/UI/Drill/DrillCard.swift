@@ -29,6 +29,96 @@ struct CardPressStyle: ButtonStyle {
     }
 }
 
+/// Tracks a card's press-down bop (65 ms down, 100 ms up, matching Android's `rememberPressScale`). Touch-down inside a
+/// ScrollView waits 90 ms (matching Compose's `TapIndicationDelay`) so starting a scroll never shrinks the card, while a
+/// confirmed tap always plays the crisp bop.
+@MainActor
+@Observable
+final class CardPressState {
+    private(set) var pressed = false
+    @ObservationIgnored private var pressedAt: ContinuousClock.Instant?
+    @ObservationIgnored private var pressDelayTask: Task<Void, Never>?
+    @ObservationIgnored private var releaseTask: Task<Void, Never>?
+
+    func setPressed(_ down: Bool) {
+        if down {
+            releaseTask?.cancel()
+            releaseTask = nil
+            guard !pressed, pressDelayTask == nil else { return }
+            pressDelayTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(90))
+                guard !Task.isCancelled else { return }
+                pressDelayTask = nil
+                pressedAt = .now
+                pressed = true
+            }
+        } else {
+            pressDelayTask?.cancel()
+            pressDelayTask = nil
+            guard pressed else { return }
+            let start = pressedAt ?? .now
+            releaseTask?.cancel()
+            releaseTask = Task { @MainActor in
+                try? await Task.sleep(until: start.advanced(by: .milliseconds(65)), clock: .continuous)
+                guard !Task.isCancelled else { return }
+                pressed = false
+                pressedAt = nil
+            }
+        }
+    }
+
+    /// Runs a confirmed tap action and guarantees the press-bop plays cleanly.
+    func performTap(_ action: () -> Void) {
+        pressDelayTask?.cancel()
+        pressDelayTask = nil
+        if !pressed {
+            pressedAt = .now
+            pressed = true
+            setPressed(false)
+        }
+        action()
+    }
+
+    func reset() {
+        pressDelayTask?.cancel()
+        pressDelayTask = nil
+        releaseTask?.cancel()
+        releaseTask = nil
+        pressed = false
+        pressedAt = nil
+    }
+}
+
+/// Forwards a Button's pressed state to `CardPressState` without drawing a default highlight.
+struct CardPressTracker: ButtonStyle {
+    let press: CardPressState
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.onChange(of: configuration.isPressed) { _, down in press.setPressed(down) }
+    }
+}
+
+/// Keep the contents at their natural height as the visible portion grows down from the header.
+private struct CardReveal: Layout {
+    var fraction: CGFloat
+    var animatableData: CGFloat {
+        get { fraction }
+        set { fraction = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 0
+        guard let details = subviews.first else { return CGSize(width: width, height: 0) }
+        let size = details.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? size.width, height: size.height * fraction)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+}
+
 /// One card for a drill, used on My Drills and in trainings. Only the first value of `arriving` counts. `selectedEdge`
 /// draws a selected card's edge in the primary colour; VoiceOver hears `selectedLabel` either way.
 struct DrillCard<Actions: View>: View {
@@ -50,6 +140,8 @@ struct DrillCard<Actions: View>: View {
     @State private var arrival: Double = 0
     @State private var lift: CGFloat = 0
     @State private var arrived = false
+    @State private var retainDetails = false
+    @State private var press = CardPressState()
     @Environment(\.palette) private var palette
     @Environment(\.cardSettings) private var settings
 
@@ -72,42 +164,49 @@ struct DrillCard<Actions: View>: View {
         let mark: DynamicMark? = dynamic ? DynamicMark.current : nil
         let shape = RoundedRectangle(cornerRadius: DrillCardRadius)
         VStack(alignment: .leading, spacing: 0) {
-            Button(action: toggle) {
+            Button {
+                press.performTap(toggle)
+            } label: {
                 DrillCardHeader(name: name, placement: drill.placement, customBag: drill.customBag,
                                 spots: spots, sport: sport, stats: stats, tags: drill.tags, mark: mark, mode: mode, balls: balls,
                                 expanded: expanded, tagNote: expanded && !showTargets ? drill.note : "")
                     .contentShape(Rectangle())
             }
-            .buttonStyle(CardPressStyle())
-            .simultaneousGesture(LongPressGesture().onEnded { _ in onLongClick?() }, including: onLongClick == nil ? .subviews : .all)
+            .buttonStyle(CardPressTracker(press: press))
             .accessibilityHint(toggleLabel ?? (expanded ? "Hide actions" : "Show actions"))
             .accessibilityValue(selected ? selectedLabel : "")
             .accessibilityAction(named: longClickLabel ?? "") { onLongClick?() }
-            if expanded {
-                VStack(alignment: .leading, spacing: 0) {
-                    // Nothing else marks where the opened part begins.
-                    Divider().overlay(palette.outlineVariant).padding(.top, SectionGap).padding(.horizontal, RuleInset)
-                    if showTargets || previewShown {
-                        VStack(spacing: SectionGap) {
-                            if showTargets {
-                                WithDrillNote(name: name, note: drill.note, separator: true) {
-                                    TargetTrail(targets: targets, dynamic: dynamic, active: active, popIn: true)
+            CardReveal(fraction: expanded ? 1 : 0) {
+                if expanded || retainDetails {
+                    VStack(alignment: .leading, spacing: 0) {
+                        // Nothing else marks where the opened part begins.
+                        Divider().overlay(palette.outlineVariant).padding(.top, SectionGap).padding(.horizontal, RuleInset)
+                        if showTargets || previewShown {
+                            VStack(spacing: SectionGap) {
+                                if showTargets {
+                                    WithDrillNote(name: name, note: drill.note, separator: true) {
+                                        TargetTrail(targets: targets, dynamic: dynamic, active: active, popIn: true)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: previewShown ? .leading : .center)
                                 }
-                                .frame(maxWidth: .infinity, alignment: previewShown ? .leading : .center)
+                                if previewShown {
+                                    InlineDrillPreview(drill: drill, preset: preset) { playing = $0.visit }
+                                }
                             }
-                            if previewShown {
-                                InlineDrillPreview(drill: drill, preset: preset) { playing = $0.visit }
-                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, SectionGap)
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, SectionGap)
+                        HStack(spacing: 6) { actions(previewShown) }
+                            .frame(height: CardActionHeight)
+                            .padding(.top, SectionGap)
                     }
-                    HStack(spacing: 6) { actions(previewShown) }
-                        .frame(height: CardActionHeight)
-                        .padding(.top, SectionGap)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.identity)
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)).animation(CardAnimation))
             }
+            .clipped()
+            .allowsHitTesting(expanded)
+            .accessibilityHidden(!expanded)
         }
         .padding(.horizontal, 12).padding(.vertical, 13)
         .background(DynamicMarkBackground(mark: mark, green: palette.shotCourt(sport).surface, wash: palette.secondaryContainer,
@@ -118,9 +217,21 @@ struct DrillCard<Actions: View>: View {
         .overlay(shape.strokeBorder(mark == .Tint && !marked ? palette.secondary.opacity(0.45) : borderColor, lineWidth: borderWidth))
         .overlay(shape.strokeBorder(palette.secondary.opacity(arrival), lineWidth: 2))
         .shadow(color: .black.opacity(expanded ? 0.16 : 0), radius: expanded ? 4 : 0, y: expanded ? 2 : 0)
-        .offset(y: lift)
         .animation(CardAnimation, value: expanded)
-        .onChange(of: expanded) { _, open in if !open { playing = nil } }
+        .geometryGroup()
+        .scaleEffect(press.pressed ? CardPressScale : 1)
+        .animation(.timingCurve(0.4, 0, 0.2, 1, duration: press.pressed ? 0.065 : 0.1), value: press.pressed)
+        .offset(y: lift)
+        .task(id: expanded) {
+            if expanded {
+                retainDetails = true
+            } else if retainDetails {
+                do { try await Task.sleep(for: .milliseconds(CardMillis + 50)) } catch { return }
+                retainDetails = false
+                playing = nil
+            }
+        }
+        .onDisappear { press.reset() }
         .onAppear {
             guard arriving, !arrived else { return }
             arrived = true
@@ -159,36 +270,33 @@ struct LibraryDrillCard: View {
     let addToTraining: () -> Void
     let collections: () -> Void
     var arriving = false
-    @State private var actionsOpen = false
     @Environment(\.palette) private var palette
 
     var body: some View {
         let name = drill.name.ifBlank("Untitled drill")
-        let section = drill.graph != nil ? "Dynamic drill" : drill.shot != nil ? "Quick Shot" : "Sequence drill"
+        let shape = RoundedRectangle(cornerRadius: DrillCardRadius)
         DrillCard(drill: drill, selected: selected, expanded: expanded, toggle: toggle, inlinePreview: inlinePreview,
-                  selectedLabel: "Selected for training", selectedEdge: false, arriving: arriving,
-                  onLongClick: { actionsOpen = true }, longClickLabel: "More actions") { previewShown in
+                  selectedLabel: "Selected for training", selectedEdge: false, arriving: arriving) { previewShown in
             DrillMenu(name: name, collections: collections, addToTraining: addToTraining, duplicate: duplicate, delete: delete)
             if !previewShown { DrillPreviewButton(drill: drill, start: start) }
             SecondaryButton(label: "Edit", action: edit, minHeight: CardActionHeight,
                             padding: EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12), icon: .edit)
             ColouredButton(action: { start(Int.random(in: .min ... .max)) }, fill: palette.primary, content: palette.onPrimary,
-                           padding: EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12), minHeight: CardActionHeight) {
+                           padding: EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12), minHeight: CardActionHeight,
+                           fillWidth: true) {
                 Icon(.play)
                 Spacer().frame(width: 4)
                 Text("Start").textStyle(Typo.labelLarge)
             }
-            .frame(maxWidth: .infinity)
             .disabled(!drill.runnable)
         }
-        .materialDialog(isPresented: $actionsOpen) {
-            CardActionsDialog(name: name, section: section, dismiss: { actionsOpen = false }) {
-                CardActionItem(label: "Add to collection", icon: .createFolder) { actionsOpen = false; collections() }
-                CardActionItem(label: "Add to training", icon: .playlistAdd) { actionsOpen = false; addToTraining() }
-                CardActionItem(label: "Copy", icon: .copy) { actionsOpen = false; duplicate() }
-                ActionGroupDivider()
-                CardActionItem(label: "Delete", icon: .trash, destructive: true) { actionsOpen = false; delete() }
-            }
+        .contentShape(.contextMenuPreview, shape)
+        .contextMenu {
+            ActionMenuItem(label: "Add to collection", icon: .createFolder, action: collections)
+            ActionMenuItem(label: "Add to training", icon: .playlistAdd, action: addToTraining)
+            ActionMenuItem(label: "Copy", icon: .copy, action: duplicate)
+            Divider()
+            ActionMenuItem(label: "Delete", icon: .trash, destructive: true, action: delete)
         }
     }
 }
@@ -221,7 +329,7 @@ struct DrillCardHeader: View {
         let sideHeight = CardCourtWidth / LandingCourt.aspect(sport)
         let style = cardNameStyle(name, width: textWidth, room: sideHeight - closedRestHeight - eyebrowHeight)
         HStack(alignment: .top, spacing: CardHeaderGap) {
-            if courtLeft { court(courtLeft) }
+            if courtLeft { court(courtLeft, height: sideHeight) }
             VStack(alignment: .leading, spacing: 0) {
                 Group {
                     if let eyebrow { eyebrow }
@@ -235,18 +343,20 @@ struct DrillCardHeader: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
-            if !courtLeft { court(courtLeft) }
+            if !courtLeft { court(courtLeft, height: sideHeight) }
         }
     }
 
-    private func court(_ courtLeft: Bool) -> some View {
+    private func court(_ courtLeft: Bool, height: CGFloat) -> some View {
+        // Explicit width and height + geometryGroup keep the 2D court Canvas locked to the card's press scale.
         LandingCourt(spots: spots, sport: sport)
-            .frame(width: CardCourtWidth)
+            .frame(width: CardCourtWidth, height: height)
             .overlay(alignment: courtLeft ? .bottomLeading : .bottomTrailing) {
                 if mark == .CourtBadge {
                     DynamicBadge().offset(x: courtLeft ? -BadgeOverhang : BadgeOverhang, y: BadgeOverhang)
                 }
             }
+            .geometryGroup()
     }
 
     private func rest(open: Bool) -> some View {
@@ -540,15 +650,19 @@ struct InlineDrillPreview: View {
     @State private var endless: EndlessPreview?
     @State private var shots: [PreviewShot] = []
     @State private var loadedFor: Drill?
+    @Environment(\.palette) private var palette
 
     var body: some View {
-        Group {
+        // Keep the court backdrop immediately so the card reveals cleanly without a blank frame while shots load.
+        ZStack {
+            RoundedRectangle(cornerRadius: Radius.small).fill(palette.surfaceContainerLow)
             if !shots.isEmpty {
                 PresetFlightCourt(shots: shots, bag: drill.placement, customBag: drill.customBag, compactHeight: true,
-                                  horizontalOnly: true, next: endless?.next, onShot: onShot, cornerRadius: Radius.small)
-                    .frame(height: height)
+                                  horizontalOnly: true, next: endless?.next, onShot: onShot, cornerRadius: Radius.small,
+                                  height: height)
             }
         }
+        .frame(height: height)
         .onAppear(perform: load)
         .onChange(of: drill) { _, _ in load() }
     }

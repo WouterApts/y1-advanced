@@ -5,6 +5,7 @@ struct ActionMenu<Items: View>: View {
     var label = "More"
     var tint: Color? = nil
     @ViewBuilder let items: () -> Items
+    @Environment(\.palette) private var palette
 
     var body: some View {
         Menu {
@@ -14,6 +15,8 @@ struct ActionMenu<Items: View>: View {
                 .frame(width: 48, height: 48)
                 .contentShape(Rectangle())
         }
+        // Keep non-destructive menu icons neutral instead of inheriting the red app AccentColor; destructive items stay red.
+        .tint(palette.onSurface)
         .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.foreground))
         .accessibilityLabel(label)
     }
@@ -24,15 +27,17 @@ struct ActionMenuItem: View {
     let icon: AppIcon
     var destructive = false
     let action: () -> Void
+    @Environment(\.palette) private var palette
 
     var body: some View {
         Button(role: destructive ? .destructive : nil, action: action) {
             Label {
                 Text(label)
             } icon: {
-                if let symbol = icon.symbol { Image(systemName: symbol) }
+                if let image = icon.menuImage { image }
             }
         }
+        .tint(destructive ? nil : palette.onSurface)
     }
 }
 

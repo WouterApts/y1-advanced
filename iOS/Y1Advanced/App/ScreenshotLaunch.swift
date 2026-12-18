@@ -9,7 +9,8 @@ enum ScreenshotLaunch {
     static let screens = ["welcome", "home", "drills", "trainings", "history", "settings", "appearance", "editor", "dynamic-editor",
                           "quick-shot", "session", "calibration", "connect", "support", "about", "tags",
                           "tennis-depth", "padel-basics", "padel-advanced", "pickleball-home", "pickleball-settings",
-                          "pickleball-basics", "pickleball-advanced", "pickleball-preview", "pickleball-editor", "pickleball-calibration"]
+                          "pickleball-basics", "pickleball-advanced", "pickleball-preview", "pickleball-editor", "pickleball-calibration",
+                          "pickleball-calibrate-prompt", "machine-mismatch"]
 
     /// The screen named on the command line. Launch arguments such as `-screenshotScreen drills` land in UserDefaults.
     static var requested: String? { UserDefaults.standard.string(forKey: "screenshotScreen") }
@@ -19,7 +20,6 @@ enum ScreenshotLaunch {
         if name != "welcome" {
             store.chooseSport(name.hasPrefix("padel-") ? .Padel : (name.hasPrefix("pickleball-") ? .Pickleball : .Tennis))
             store.advanceWelcome(.Done)
-            store.changeFeedSeconds(true)
         }
         switch name {
         case "welcome", "home", "pickleball-home": break
@@ -47,6 +47,9 @@ enum ScreenshotLaunch {
         case "support": app.dialog = .support
         case "about": app.navigateFromHome(.about)
         case "tags": app.navigateFromHome(.tags)
+        // The machine panels, without a machine.
+        case "pickleball-calibrate-prompt": app.dialog = .calibrate(machine: "NESP-5101")
+        case "machine-mismatch": app.dialog = .machineMismatch(machine: "NESP-5101", model: .Y1PB)
         default: print("ScreenshotLaunch: unknown screen \(name)")
         }
         print("ScreenshotLaunch: opened \(name)")

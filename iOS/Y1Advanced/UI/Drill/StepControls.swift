@@ -12,6 +12,7 @@ struct EditStep: View {
     var customBag: CustomBagPosition? = nil
     var onBag: ((BagPosition, CustomBagPosition?) -> Void)? = nil
     var onTestShot: (Step) -> Void = { _ in }
+    var testingShot = false
     var title: String? = nil
     var removeLabel = "Remove shot"
     var copy: (() -> Void)? = nil
@@ -34,7 +35,7 @@ struct EditStep: View {
         } actions: {
             if let goTo, shots > 1 { ShotStrip(shots: shots, index: index) { i in leave { goTo(i) } } }
             ShotActionRow(removeLabel: removeLabel, remove: remove, copyLabel: "Copy shot", copy: copy,
-                          test: { onTestShot(shown) }, done: { leave(close) })
+                          testingShot: testingShot, test: { onTestShot(shown) }, done: { leave(close) })
         }
     }
 }
@@ -111,9 +112,11 @@ struct ShotActionRow: View {
     let remove: () -> Void
     let copyLabel: String
     let copy: (() -> Void)?
+    var testingShot = false
     let test: () -> Void
     let done: () -> Void
     @Environment(\.palette) private var palette
+    @Environment(\.activeSport) private var sport
 
     var body: some View {
         // Keep "Test shot" on one line. Narrow phones drop its icon.
@@ -121,15 +124,15 @@ struct ShotActionRow: View {
         HStack(spacing: 8) {
             IconButton(.trash, removeLabel, tint: palette.onSurfaceVariant, action: remove)
             if let copy { IconButton(.copy, copyLabel, tint: palette.onSurfaceVariant, action: copy) }
-            SecondaryButton(label: "Test shot", action: test, minHeight: 56,
-                            padding: EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12), icon: roomy ? .tennis : nil)
+            SecondaryButton(label: testingShot ? "Testing…" : "Test shot", action: test, enabled: !testingShot, minHeight: 56,
+                            padding: EdgeInsets(top: 0, leading: testingShot ? 6 : 12, bottom: 0, trailing: testingShot ? 6 : 12),
+                            icon: roomy ? sport.icon : nil, busy: testingShot)
             ColouredButton(action: done, fill: palette.primary, content: palette.onPrimary,
-                           padding: EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6), minHeight: 56) {
+                           padding: EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6), minHeight: 56, fillWidth: true) {
                 Icon(.check)
                 Spacer().frame(width: 6)
                 Text("Done").textStyle(Typo.labelLarge)
             }
-            .frame(maxWidth: .infinity)
         }
         .padding(14)
     }
@@ -188,7 +191,7 @@ struct ShotParameters: View {
             CountButton(increase: false, enabled: shown.count > levels.count.lowerBound, size: 40) {
                 change(step.with { $0.count = shown.count - 1 })
             }
-            Text("\(shown.count)").textStyle(NumberStyle.large).frame(width: 56)
+            Text("\(shown.count)").textStyle(sliderNumber).frame(width: 56)
             CountButton(increase: true, enabled: shown.count < levels.count.upperBound, size: 40) {
                 change(step.with { $0.count = shown.count + 1 })
             }
@@ -298,6 +301,7 @@ private func levelLabel(_ value: Float, _ unit: String, _ style: TextStyle) -> T
     }
 }
 
+private let sliderNumber = TextStyle(size: 25, lineHeight: 29, weight: .bold, tabular: true)
 private let LabelWidth: CGFloat = 84
 
 /// A scale of levels that scrolls under a highlighted slot; the level in the slot is the value.
@@ -317,7 +321,7 @@ extension Detail {
         guard enabled, name == "Feed" else { return self }
         let amounts = value.split(separator: "–").map { Int($0) }
         guard !amounts.isEmpty, amounts.allSatisfy({ $0 != nil }) else { return self }
-        return Detail(name, span(amounts.compactMap { $0 }.map(ProgramLevels.seconds)) + "s")
+        return Detail(name, span(amounts.compactMap { $0 }.map(ProgramLevels.seconds)) + SecondsUnit)
     }
 }
 
@@ -329,8 +333,12 @@ struct LevelSlider: View {
     var enabled = true
     var onSliding: (Bool) -> Void = { _ in }
     let change: (Float) -> Void
-    @State private var centred: Int?
+    /// The fractional index at the centre of the window, read from the scroll offset, as Android's `position()`.
+    @State private var position: CGFloat?
+    /// A finger moves the scale or it coasts after a fling. The scale's own moves do not count, as on Android.
     @State private var scrolling = false
+    /// Whether the scale has been put on the value since it appeared.
+    @State private var placed = false
     @Environment(\.palette) private var palette
     @Environment(\.feedSeconds) private var feedSeconds
 
@@ -352,6 +360,12 @@ struct LevelSlider: View {
         values.firstIndex(of: value) ?? values.indices.min { abs(values[$0] - value) < abs(values[$1] - value) } ?? 0
     }
 
+    /// The level in the middle of the window.
+    private var centred: Int {
+        guard let position, !values.isEmpty else { return index }
+        return Int(position.rounded()).clamped(0, values.count - 1)
+    }
+
     private var showsSeconds: Bool { feedSeconds && label == "Feed" }
 
     private func shown(_ raw: Float) -> Float { showsSeconds ? Float(ProgramLevels.seconds(Int(raw))) : raw }
@@ -361,42 +375,69 @@ struct LevelSlider: View {
             Text(label).textStyle(Typo.titleMedium).lineLimit(2).frame(width: LabelWidth - 6, alignment: .leading).padding(.trailing, 6)
             GeometryReader { geo in
                 let slot = (geo.size.width / 5).clamped(48, 64)
-                // A copy for visualEffect, whose closure may not capture the proxy.
-                let middle = geo.size.width / 2
+                let at = position ?? CGFloat(index)
                 ZStack {
                     RoundedRectangle(cornerRadius: Radius.medium).fill(palette.onSurface.opacity(0.065)).frame(height: 40)
                     RoundedRectangle(cornerRadius: Radius.small).fill(palette.primaryContainer).frame(width: slot, height: 48)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 0) {
-                            ForEach(values.indices, id: \.self) { i in
-                                levelLabel(shown(values[i]), showsSeconds ? "s" : unit, NumberStyle.large).textStyle(NumberStyle.large)
-                                    .foregroundStyle(i == (centred ?? index) ? palette.onPrimaryContainer : palette.onSurfaceVariant)
-                                    .lineLimit(1).fixedSize()
-                                    .frame(width: slot, height: 56)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture { pick(i) }
-                                    .visualEffect { effect, proxy in
-                                        let mid = proxy.frame(in: .scrollView).midX
-                                        let distance = min(1, abs(mid - middle) / slot)
-                                        let far = abs(mid - middle) / slot
-                                        return effect.scaleEffect(1 - 0.4 * distance).opacity(max(0.25, 1 - 0.22 * far))
-                                    }
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            // Not lazy, so every level has its exact place before the first scroll. The longest list
+                            // has 19 levels.
+                            HStack(spacing: 0) {
+                                ForEach(values.indices, id: \.self) { i in
+                                    levelLabel(shown(values[i]), showsSeconds ? "s" : unit, sliderNumber).textStyle(sliderNumber)
+                                        .foregroundStyle(i == centred ? palette.onPrimaryContainer : palette.onSurfaceVariant)
+                                        .lineLimit(1).fixedSize()
+                                        .frame(width: slot, height: 56)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { pick(i, proxy) }
+                                        // As Android: full size in the middle, 0.6 from one slot away, fading with distance.
+                                        .scaleEffect(1 - 0.4 * min(1, abs(CGFloat(i) - at)))
+                                        .opacity(max(0.25, 1 - 0.22 * abs(CGFloat(i) - at)))
+                                        .id(i)
+                                }
+                            }
+                            .scrollTargetLayout()
+                        }
+                        .scrollDisabled(!enabled)
+                        .contentMargins(.horizontal, (geo.size.width - slot) / 2, for: .scrollContent)
+                        .scrollTargetBehavior(.viewAligned)
+                        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                            (geometry.contentOffset.x + geometry.contentInsets.leading) / slot
+                        } action: { _, new in
+                            // The first report means the scale has its size: start on the value without flashing
+                            // the first item at full scale.
+                            if !placed {
+                                placed = true
+                                Task { @MainActor in
+                                    proxy.scrollTo(index, anchor: .center)
+                                    position = CGFloat(index)
+                                }
+                            } else {
+                                position = new
                             }
                         }
-                        .scrollTargetLayout()
+                        .onScrollPhaseChange { _, phase in
+                            let moving = phase == .interacting || phase == .tracking || phase == .decelerating
+                            guard moving != scrolling else { return }
+                            scrolling = moving
+                            onSliding(moving)
+                            // Go back to the value if the caller kept the old one.
+                            if !moving && centred != index { move(proxy, to: index) }
+                        }
+                        // A finger picks each level it passes, as Android's slider does.
+                        .onChange(of: centred) { _, new in
+                            guard scrolling, enabled, values[new] != value else { return }
+                            tickHaptic()
+                            change(values[new])
+                        }
+                        // Follow outside changes.
+                        .onChange(of: value) { _, _ in if !scrolling && centred != index { move(proxy, to: index) } }
+                        .onChange(of: geo.size.width) { _, _ in proxy.scrollTo(index, anchor: .center) }
+                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2),
+                                                     .init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
+                                             startPoint: .leading, endPoint: .trailing))
                     }
-                    .scrollDisabled(!enabled)
-                    .contentMargins(.horizontal, (geo.size.width - slot) / 2, for: .scrollContent)
-                    .scrollTargetBehavior(.viewAligned)
-                    .scrollPosition(id: $centred, anchor: .center)
-                    .onScrollPhaseChange { _, phase in
-                        let moving = phase == .interacting || phase == .tracking || phase == .decelerating
-                        if moving != scrolling { scrolling = moving; onSliding(moving) }
-                        if !moving, let centred, centred != index { pickWithoutScroll(centred) }
-                    }
-                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2),
-                                                 .init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
-                                         startPoint: .leading, endPoint: .trailing))
                 }
             }
             .frame(height: 56)
@@ -404,14 +445,7 @@ struct LevelSlider: View {
         .padding(.vertical, 4)
         .opacity(enabled ? 1 : 0.42)
         .allowsHitTesting(enabled)
-        .onAppear { centred = index }
-        .onChange(of: value) { _, _ in if !scrolling && centred != index { withAnimation { centred = index } } }
-        .onChange(of: centred) { old, new in
-            guard enabled, let new, old != nil, new != index, values.indices.contains(new) else { return }
-            tickHaptic()
-            change(values[new])
-        }
-        .onDisappear { onSliding(false) }
+        .onDisappear { onSliding(false); placed = false }
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityValue(levelText(shown(value), showsSeconds ? "s" : unit))
@@ -422,12 +456,13 @@ struct LevelSlider: View {
         }
     }
 
-    private func pick(_ i: Int) {
-        if values[i] != value { tickHaptic(); change(values[i]) }
-        withAnimation { centred = i }
+    private func move(_ proxy: ScrollViewProxy, to i: Int) {
+        withAnimation { proxy.scrollTo(i, anchor: .center) }
     }
 
-    private func pickWithoutScroll(_ i: Int) {
-        if values[i] != value { change(values[i]) }
+    private func pick(_ i: Int, _ proxy: ScrollViewProxy) {
+        guard enabled else { return }
+        if values[i] != value { tickHaptic(); change(values[i]) }
+        move(proxy, to: i)
     }
 }

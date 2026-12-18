@@ -51,10 +51,10 @@ private struct DrillPreviewSheet: View {
             } else if shots.isEmpty {
                 Text("No shots to preview").padding(.horizontal, 20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
-                PresetFlightCourt(shots: shots, bag: drill.placement, customBag: drill.customBag, next: endless?.next, noteDrill: drill) { active in
+                PresetFlightCourt(shots: shots, bag: drill.placement, customBag: drill.customBag, next: endless?.next, noteDrill: drill,
+                                  fillsHeight: true) { active in
                     if let visit = active.visit { PreviewTargets(targets: targets, active: visit, dynamic: dynamic) }
                 }
-                .frame(maxHeight: .infinity)
             }
             HStack(spacing: 10) {
                 SecondaryButton(label: "Back", action: close, icon: .arrowBack)

@@ -12,9 +12,116 @@ func screenHeight() -> CGFloat {
 @MainActor
 func tickHaptic() { UISelectionFeedbackGenerator().selectionChanged() }
 
+/// Dismisses the software keyboard if any text field is currently focused.
+@MainActor
+func dismissKeyboard() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+}
+
+/// Tracks the visible software keyboard height in points so a `ScrollView` inside an `ignoresSafeArea(.keyboard)`
+/// screen can still scroll its last item above the keyboard while floating bottom actions stay pinned behind it.
+struct KeyboardHeightObserver: ViewModifier {
+    @Binding var height: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+                guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+                let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+                let screenH = scene?.screen.bounds.height ?? end.maxY
+                height = max(0, screenH - end.minY)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                height = 0
+            }
+    }
+}
+
 /// A firmer tap, as Android's LONG_PRESS / CONFIRM haptics.
 @MainActor
 func confirmHaptic() { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+
+/// Native UIKit long-press recogniser that coexists cleanly with `UIScrollView` (unlike SwiftUI's `.onLongPressGesture`,
+/// which competes with vertical scrolling). Cancels automatically on >10 pt movement or while an enclosing scroll view
+/// is dragging/decelerating.
+struct ScrollSafeLongPress: UIGestureRecognizerRepresentable {
+    var enabled = true
+    let action: () -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = 0.45
+        recognizer.allowableMovement = 10
+        recognizer.cancelsTouchesInView = true
+        recognizer.isEnabled = enabled
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        recognizer.isEnabled = enabled
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        guard recognizer.state == .began else { return }
+        confirmHaptic()
+        action()
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            var current = gestureRecognizer.view?.superview
+            while let view = current {
+                if let scroll = view as? UIScrollView, scroll.isDragging || scroll.isDecelerating { return false }
+                current = view.superview
+            }
+            return true
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            other is UIPanGestureRecognizer
+        }
+    }
+}
+
+/// Native UIKit horizontal-only pan recogniser so horizontal 3D court rotation inside a vertical `ScrollView` never
+/// steals vertical scroll drags.
+struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
+    let onChanged: (CGFloat) -> Void
+    let onEnded: () -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        switch recognizer.state {
+        case .began, .changed:
+            let translation = recognizer.translation(in: recognizer.view)
+            onChanged(translation.x)
+        case .ended, .cancelled, .failed:
+            onEnded()
+        default:
+            break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
+            let v = pan.velocity(in: pan.view)
+            return abs(v.x) > abs(v.y)
+        }
+    }
+}
 
 /// Kotlin's `"$float"` for whole and fractional values: "2", "2.5", "−3".
 func levelText(_ value: Float, _ unit: String) -> String {

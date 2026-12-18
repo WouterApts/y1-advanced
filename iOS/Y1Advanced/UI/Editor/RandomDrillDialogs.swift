@@ -15,6 +15,7 @@ struct RandomShotDialog: View {
     let remove: () -> Void
     let copyShot: (DrillState, Step) -> Void
     var onTestShot: (Step) -> Void = { _ in }
+    var testingShot = false
     var active = true
     var showConnections = false
     let close: (RandomGraph) -> Void
@@ -123,7 +124,8 @@ struct RandomShotDialog: View {
             } else {
                 ShotActionRow(removeLabel: "Remove shot", remove: remove, copyLabel: "Copy shot",
                               copy: { finish(supported: supported, chances: currentChances, copy: true) },
-                              test: { onTestShot(supported) }, done: { finish(supported: supported, chances: currentChances) })
+                              testingShot: testingShot, test: { onTestShot(supported) },
+                              done: { finish(supported: supported, chances: currentChances) })
             }
         }
         .frame(maxWidth: 580)
@@ -208,9 +210,8 @@ private struct StartShotButton: View {
                 .accessibilityValue("Active")
         } else {
             GreyButton(action: select, radius: Radius.small, padding: EdgeInsets(), minHeight: 40) {
-                Icon(.flagOutlined, size: 20).foregroundStyle(palette.onSurface)
+                Icon(.flagOutlined, size: 20).foregroundStyle(palette.onSurface).frame(width: 40, height: 40)
             }
-            .frame(width: 40, height: 40)
             .accessibilityLabel("Set as starting shot")
             .accessibilityValue("Not starting shot")
         }
@@ -253,7 +254,7 @@ private struct ConnectionChances: View {
                         .buttonStyle(.plain)
                         .accessibilityValue(seconds > 0 ? "Plus \(seconds) seconds" : "No extra time")
                         if !repeating {
-                            IconButton(.linkOff, "Disconnect \(name)") { unlink(destination.id) }
+                            IconButton(.linkOff, "Disconnect \(name)", tint: palette.primary) { unlink(destination.id) }
                         }
                     }
                     .frame(minHeight: 48)
@@ -262,31 +263,68 @@ private struct ConnectionChances: View {
                            in: 0...100, step: Double(ChanceIncrement))
                         .tint(palette.secondary)
                         .accessibilityLabel("Chance for \(name)")
-                    if visible {
-                        let feeds = destination.members.map { $0.feed.clamped(to: ProgramLevels.feed) }
-                        let most = min(ProgramLevels.extraSeconds.upperBound, (feeds.max() ?? 1) - 1)
-                        if !feeds.isEmpty {
-                            let timing = feeds.map { ProgramLevels.timing($0, extra: seconds) + 2 }
-                            Stepper(value: Binding(get: { min(seconds, most) }, set: { setExtra(destination.id, $0) }), in: 0...most) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(seconds > 0 ? "Extra time +\(seconds)s" : "Extra time 0s")
-                                        .textStyle(Typo.bodyLarge)
-                                    Caption("\(span(timing))s between balls")
-                                }
-                            }
-                            .padding(.leading, 30)
-                            .padding(.bottom, 6)
-                        }
+                    if visible && !destination.members.isEmpty {
+                        ExtraTime(destination: destination, name: name, seconds: seconds) { setExtra(destination.id, $0) }
+                            .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.12).delay(0.04)),
+                                                    removal: .opacity.animation(.easeOut(duration: 0.08))))
                     }
                     Divider().overlay(palette.outlineVariant)
                 }
             }
-            HStack(spacing: 10) {
-                Icon(.info, size: 18).foregroundStyle(palette.onSurfaceVariant)
-                Caption("Long-press a node on the board and drag to another node to connect.")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.top, 14)
+            ConnectionTip(icon: .info, text: "Long-press a node on the board and drag to another node to connect.")
+            ConnectionTip(icon: .timerOutlined, text: "Tap a connection to add time before its shot, such as time to recover after a lob.",
+                          top: 10)
         }
+    }
+}
+
+private struct ConnectionTip: View {
+    let icon: AppIcon
+    let text: String
+    var top: CGFloat = 14
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Icon(icon, size: 18).foregroundStyle(palette.onSurfaceVariant)
+            Caption(text).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.top, top)
+    }
+}
+
+/// Seconds added before `destination`'s shot when it follows this one, with the time between balls that gives.
+private struct ExtraTime: View {
+    let destination: DrillState
+    let name: String
+    let seconds: Int
+    let change: (Int) -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let feeds = destination.members.map { $0.feed.clamped(to: ProgramLevels.feed) }
+        let most = min(ProgramLevels.extraSeconds.upperBound, ProgramLevels.longestTiming - (10 - (feeds.max() ?? 1))).atLeast(0)
+        let between = feeds.map { ProgramLevels.timing($0, extra: seconds) + 2 }
+        let value = seconds == 0 ? "0\(SecondsUnit)" : "+\(seconds)\(SecondsUnit)"
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Extra time").textStyle(Typo.bodyLarge).foregroundStyle(palette.onSurface)
+                Caption("\(span(between))\(SecondsUnit) between balls")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 30).padding(.trailing, 10)
+            .accessibilityElement(children: .combine)
+            IconButton(.remove, "Less extra time before \(name)", tint: seconds > 0 ? palette.onSurface : palette.onSurface.opacity(0.38)) {
+                change(seconds - 1)
+            }
+            .disabled(seconds <= 0)
+            Text(value).textStyle(NumberStyle.medium).foregroundStyle(palette.onSurface)
+                .frame(minWidth: 44).multilineTextAlignment(.center)
+            IconButton(.add, "More extra time before \(name)", tint: seconds < most ? palette.onSurface : palette.onSurface.opacity(0.38)) {
+                change(seconds + 1)
+            }
+            .disabled(seconds >= most)
+        }
+        .padding(.bottom, 4)
     }
 }

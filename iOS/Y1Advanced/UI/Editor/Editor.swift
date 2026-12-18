@@ -13,6 +13,7 @@ struct SequenceEditor: View {
     let nameTaken: (String) -> Bool
     var tagLibrary: TagLibrary = FixedTagLibrary([])
     var onTestShot: (Step) -> Void = { _ in }
+    var testingShot = false
     /// A saved drill: Details and Save replace Save drill.
     var existing: Bool? = nil
     var hasChanges = false
@@ -100,6 +101,7 @@ struct SequenceEditor: View {
                          bag: drill.placement, customBag: drill.customBag,
                          onBag: { b, c in if active { onChange(drill.withBag(b, c)) } },
                          onTestShot: onTestShot,
+                         testingShot: testingShot,
                          copy: { if active { editing = nil; copyStep(step) } },
                          shots: drill.steps.count,
                          goTo: position == nil ? nil : { i in
@@ -127,7 +129,7 @@ struct SequenceEditor: View {
             }
         }
         .materialDialog(isPresented: $full) {
-            AlertDialog(title: "\(MaxSequenceSteps) targets at most", text: {
+            AlertDialog(title: "\(MaxSequenceSteps) targets at most", container: palette.surface, text: {
                 Text("The Y1 holds up to \(MaxSequenceSteps) targets in one sequence.")
             }) {
                 TextButton("OK") { full = false }
@@ -191,7 +193,9 @@ struct SequenceEditor: View {
                                 .listRowSeparator(.hidden)
                                 .listRowBackground(Color.clear)
                                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                    Button { copyStep(step) } label: { Label("Copy shot", systemImage: "doc.on.doc") }
+                                    Button { copyStep(step) } label: {
+                                        Label { Text("Copy shot") } icon: { AppIcon.copy.menuImage }
+                                    }
                                         .tint(palette.secondary)
                                 }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {

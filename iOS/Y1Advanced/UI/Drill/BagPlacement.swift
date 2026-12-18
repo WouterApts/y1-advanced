@@ -116,6 +116,8 @@ private func backLabel(_ sport: Sport) -> String { sport == .Padel ? "Glass" : "
 
 private struct SideLabel { let fraction: CGFloat; let text: String }
 
+private func sideLabelWidth(_ label: String) -> CGFloat { label.count > 3 ? 56 : 40 }
+
 private func sideLabels(_ sport: Sport) -> [SideLabel] {
     [SideLabel(fraction: 0, text: backLabel(sport)), SideLabel(fraction: tFraction(sport), text: sport == .Pickleball ? "Kitchen" : "T"), SideLabel(fraction: 1, text: "Net")]
 }
@@ -216,10 +218,11 @@ struct BagCourt: View {
                         ZStack(alignment: .topLeading) {
                             ForEach(sideLabels(sport), id: \.text) { mark in
                                 let fraction = mark.fraction, label = mark.text
+                                let lw = sideLabelWidth(label)
                                 let at = mirrored ? width - view.x(fraction) : view.x(fraction)
                                 Text(label).textStyle(compact ? Typo.labelSmall : Typo.labelMedium).foregroundStyle(ink)
-                                    .lineLimit(1).frame(width: 40)
-                                    .offset(x: max(0, at - 20))
+                                    .lineLimit(1).frame(width: lw)
+                                    .offset(x: max(0, at - lw / 2))
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -324,7 +327,6 @@ struct SideViewBagPicker: View {
     let selected: BagPosition?
     var available: Set<BagPosition>? = nil
     let onSelect: (BagPosition) -> Void
-    @State private var pop: CGFloat = 1
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -368,22 +370,20 @@ struct SideViewBagPicker: View {
                         }
                         let netX = view.x(1)
                         line(CGPoint(x: netX, y: ground), CGPoint(x: netX, y: ground * 0.24), ink, 3)
-                        if let selected, entries.contains(selected) {
-                            let height = min(ground * 0.66, 34)
-                            let halfWidth = height * 0.32
-                            let x = view.x(sideFraction(selected)) - pen / 2 + halfWidth
-                            var scaled = context
-                            scaled.translateBy(x: x, y: ground)
-                            scaled.scaleBy(x: pop, y: pop)
-                            scaled.translateBy(x: -x, y: -ground)
-                            scaled.fill(bagShape(x, ground, halfWidth, height), with: .color(AdvancedRed))
+                    }
+                    .overlay {
+                        GeometryReader { area in
+                            BagBopMarker(selected: selected, entries: entries,
+                                         markX: selected.map { view.x(sideFraction($0)) }, areaHeight: area.size.height)
                         }
+                        .allowsHitTesting(false)
                     }
                     ZStack(alignment: .topLeading) {
                         ForEach(sideLabels(sport), id: \.text) { mark in
                             let fraction = mark.fraction, label = mark.text
-                            Text(label).textStyle(Typo.labelMedium).foregroundStyle(ink).lineLimit(1).frame(width: 40)
-                                .offset(x: max(0, view.x(fraction) - 20))
+                            let lw = sideLabelWidth(label)
+                            Text(label).textStyle(Typo.labelMedium).foregroundStyle(ink).lineLimit(1).frame(width: lw)
+                                .offset(x: max(0, view.x(fraction) - lw / 2))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -411,11 +411,42 @@ struct SideViewBagPicker: View {
         .background(palette.bagZoneLight)
         .clipShape(RoundedRectangle(cornerRadius: Radius.small))
         .overlay(RoundedRectangle(cornerRadius: Radius.small).strokeBorder(palette.outlineVariant.opacity(0.7), lineWidth: 1))
-        .onChange(of: selected) { old, new in
-            guard new != nil, new != old else { return }
-            pop = 0.76
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.46)) { pop = 1 }
-        }
+    }
+}
+
+/// The red bag drawn over the side-view picker that springs in from 0.76 to 1.0 whenever a position is picked,
+/// matching Android's `spring(dampingRatio = .46f, stiffness = Spring.StiffnessMedium)`.
+private struct BagBopMarker: View {
+    let selected: BagPosition?
+    let entries: [BagPosition]
+    let markX: CGFloat?
+    let areaHeight: CGFloat
+    @State private var trigger = 0
+
+    var body: some View {
+        let ground = max(0, areaHeight - 1.5)
+        let height = min(ground * 0.66, 34)
+        let halfWidth = height * 0.32
+        // Keep keyframeAnimator mounted even when `selected` is nil so transitioning from All/Custom into a position bops in.
+        Color.clear
+            .keyframeAnimator(initialValue: CGFloat(1), trigger: trigger) { _, scale in
+                ZStack(alignment: .topLeading) {
+                    if let selected, let markX, entries.contains(selected) {
+                        bagShape(halfWidth, height, halfWidth, height)
+                            .fill(AdvancedRed)
+                            .frame(width: 2 * halfWidth, height: height)
+                            .scaleEffect(scale, anchor: .bottom)
+                            .offset(x: markX - 0.75, y: ground - height)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } keyframes: { _ in
+                MoveKeyframe(0.76)
+                SpringKeyframe(1, duration: 0.42, spring: .init(mass: 1, stiffness: 1500, damping: 35.6))
+            }
+            .onChange(of: selected) { old, new in
+                if let new, new != old, entries.contains(new) { trigger += 1 }
+            }
     }
 }
 
@@ -579,12 +610,12 @@ struct BagPositionButton: View {
                     BagIcon().accessibilityLabel(customBag.map { "Bag position: \($0.name)" } ?? "Bag position")
                     Spacer().frame(width: 8)
                     Text(current).lineLimit(1).frame(minWidth: labelWidth)
-                    Icon(.dropDown, size: 12).frame(width: 24)
+                    Icon(.dropDown, size: 22)
                 }
             } else {
                 GreyButton(action: { picking = true }, minHeight: 52) {
                     Text(current)
-                    Icon(.dropDown, size: 12).frame(width: 24)
+                    Icon(.dropDown, size: 22)
                 }
             }
         }
@@ -750,7 +781,7 @@ struct FilterChip<Leading: View>: View {
             .overlay(RoundedRectangle(cornerRadius: Radius.extraSmall)
                 .strokeBorder(selected ? palette.secondary : palette.outlineVariant, lineWidth: selected ? 1.5 : 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CardPressStyle(scale: 0.96))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -857,7 +888,7 @@ private struct PositionSliderRow: View {
                 Text(value).textStyle(NumberStyle.small).foregroundStyle(palette.onSurfaceVariant)
             }
             .padding(.horizontal, 24)
-            Slider(value: Binding(get: { current }, set: onChange), in: range)
+            Slider(value: Binding(get: { current }, set: { onChange($0) }), in: range)
                 .tint(palette.primary)
                 .padding(.horizontal, 36)
         }

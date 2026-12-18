@@ -228,7 +228,7 @@ struct SettingsDivider: View {
     var body: some View { Divider().overlay(palette.outlineVariant).padding(.leading, start) }
 }
 
-/// A setting that switches on and off. The switch takes the app's secondary colour, as Material's switch.
+/// A setting that switches on and off. The switch takes the app's primary colour, as Material's switch does on Android.
 struct SettingsSwitchRow: View {
     let title: String
     let isOn: Bool
@@ -237,13 +237,13 @@ struct SettingsSwitchRow: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        Toggle(isOn: Binding(get: { isOn }, set: change)) {
+        Toggle(isOn: Binding(get: { isOn }, set: { change($0) })) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).textStyle(Typo.titleMedium).foregroundStyle(palette.onSurface)
                 if let detail { Caption(detail) }
             }
         }
-        .tint(palette.secondary)
+        .tint(palette.primary)
         .padding(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 16))
         .frame(minHeight: 64)
     }

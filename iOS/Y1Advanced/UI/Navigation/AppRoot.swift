@@ -11,10 +11,10 @@ struct AppRoot: View {
     var body: some View {
         NavigationStack(path: $app.path) {
             HomeDestination(app: app)
-                .screen(wash: false)
+                .screen(wash: false, ignoresKeyboard: true)
                 .navigationDestination(for: Route.self) { route in
                     destination(route)
-                        .screen(wash: !route.plainBackground)
+                        .screen(wash: !route.plainBackground, ignoresKeyboard: route.ignoresKeyboard)
                         // The screen on top while it slides away takes no taps, as Android blocks a leaving screen.
                         .allowsHitTesting(app.path.contains(route))
                 }
@@ -88,17 +88,21 @@ struct AppRoot: View {
 private extension View {
     /// Every screen draws its own background, as the NavHost's screens draw over the app's wash. The system bar is
     /// hidden: each screen has its own `PageTitle`.
-    func screen(wash: Bool) -> some View { modifier(ScreenChrome(wash: wash)) }
+    func screen(wash: Bool, ignoresKeyboard: Bool = false) -> some View {
+        modifier(ScreenChrome(wash: wash, ignoresKeyboard: ignoresKeyboard))
+    }
 }
 
 private struct ScreenChrome: ViewModifier {
     let wash: Bool
+    var ignoresKeyboard = false
     @Environment(\.palette) private var palette
 
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .warmNeutralWash(palette, enabled: wash)
+            .ignoresSafeArea(ignoresKeyboard ? .keyboard : [], edges: .bottom)
             .toolbar(.hidden, for: .navigationBar)
     }
 }

@@ -84,7 +84,8 @@ private struct SelectionLayout: Layout {
     }
 }
 
-/// Where the bag stands, on a light grey ground as the side views have.
+/// Where the bag stands. A custom or off-centre position shows the small court with the bag and its aim. A centred one is
+/// in the style chosen in Settings: the side view on its own, or the written line on a light grey ground.
 private struct FramedBagLine: View {
     let selection: Selection
     @Environment(\.palette) private var palette
@@ -94,6 +95,8 @@ private struct FramedBagLine: View {
         if selection.customBag != nil || selection.placement.x != 0 {
             BagCourt(position: selection.placement, customBag: selection.customBag)
                 .frame(maxWidth: BagFrameMaxWidth, alignment: .leading).frame(height: SideViewHeight)
+        } else if settings.bagStyle == .Graphic {
+            BagPositionLine(position: selection.placement, customBag: nil, style: settings.bagStyle)
         } else {
             BagPositionLine(position: selection.placement, customBag: selection.customBag, style: settings.bagStyle)
                 .padding(8)
@@ -337,10 +340,6 @@ private struct SelectedLine: View {
                 if training.size > 0 {
                     Text(training.name).textStyle(Typo.labelMedium.with { $0.weight = .semibold })
                         .foregroundStyle(palette.onSurface).lineLimit(1).padding(.leading, 4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Drill \((training.current ?? 0) + 1) of \(training.size)")
-                        .textStyle(Typo.labelMedium).foregroundStyle(palette.onSurfaceVariant)
-                        .lineLimit(1).fixedSize().padding(.leading, 8)
                 }
             }
         }

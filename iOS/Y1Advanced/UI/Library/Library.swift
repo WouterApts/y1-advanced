@@ -101,6 +101,7 @@ struct DrillsScreen: View {
     @State private var editingTag: String?
     @State private var query = ""
     @State private var barHeight: CGFloat = 0
+    @State private var keyboardHeight: CGFloat = 0
     @State private var scrolled = false
     @State private var messages = SnackbarHost()
     @State private var loaded = false
@@ -125,7 +126,7 @@ struct DrillsScreen: View {
         }
         let visible = filterAndSortDrills(candidates, store.drillSort, selectedTypes, activeTags, activeBagKeys)
         let hasActiveFilter = selectedType != nil || activeBag != nil || !activeTags.isEmpty
-        CollectionLibrary(store: store, selected: collection, back: back, divider: scrolled && !hasActiveFilter,
+        CollectionLibrary(store: store, selected: collection, back: { dismissKeyboard(); back() }, divider: scrolled && !hasActiveFilter,
                           choose: { name in
                               collection = name
                               openId = nil
@@ -195,8 +196,9 @@ struct DrillsScreen: View {
                                     .id(drill.id)
                             }
                         }
-                        .padding(EdgeInsets(top: 12, leading: 16, bottom: 16 + barHeight, trailing: 16))
+                        .padding(EdgeInsets(top: 12, leading: 16, bottom: 16 + max(barHeight, keyboardHeight), trailing: 16))
                     }
+                    .scrollDismissesKeyboard(.interactively)
                     .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, now in
                         scrolled = now
                     }
@@ -223,6 +225,7 @@ struct DrillsScreen: View {
                 SnackbarView(host: messages).padding(.bottom, barHeight)
             }
             .frame(maxHeight: .infinity)
+            .modifier(KeyboardHeightObserver(height: $keyboardHeight))
         }
         .onChange(of: store.sport) { _, _ in collection = AllDrills }
         .sheet(item: $collecting) { id in
@@ -315,11 +318,12 @@ struct DrillsScreen: View {
     }
 
     private func toggle(_ drill: Drill, _ proxy: ScrollViewProxy) {
-        withAnimation(.easeInOut(duration: 0.25)) { openId = openId == drill.id ? nil : drill.id }
+        withAnimation(CardAnimation) { openId = openId == drill.id ? nil : drill.id }
         guard openId != nil else { return }
         // Bring the opening card into view once it has grown.
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(260))
+            try? await Task.sleep(for: .milliseconds(CardMillis))
+            guard openId == drill.id else { return }
             withAnimation { proxy.scrollTo(drill.id) }
         }
     }
@@ -530,13 +534,13 @@ private struct DrillSortFilterSheet: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
                         BagIcon(width: 12, height: 15)
                         Text(activeCustom?.label ?? "Custom").textStyle(Typo.labelLarge.with { $0.size = 14; $0.weight = .medium })
-                        Icon(.dropDown, size: 10)
+                        Icon(.dropDown, size: 18)
                     }
                     .foregroundStyle(activeCustom != nil ? palette.onPrimaryContainer : palette.onSurfaceVariant)
-                    .padding(.leading, 8).padding(.trailing, 12)
+                    .padding(.leading, 8).padding(.trailing, 8)
                     .frame(height: 32)
                     .background(RoundedRectangle(cornerRadius: Radius.extraSmall)
                         .fill(activeCustom != nil ? palette.primaryContainer : palette.surface))

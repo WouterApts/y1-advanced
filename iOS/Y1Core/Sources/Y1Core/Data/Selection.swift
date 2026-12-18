@@ -73,7 +73,7 @@ func selectionOf(_ drill: Drill?, _ preset: Preset?, feeds: [Int]? = nil) -> Sel
     }
     if let drill {
         return Selection(kind: "Saved drill", name: drill.name.ifBlank("Untitled drill"), placement: drill.placement,
-                         customBag: drill.customBag, targets: drill.steps.map { TargetPreview(target: $0.target, count: $0.count) },
+                         customBag: drill.customBag, targets: drill.steps.map { TargetPreview(target: $0.target, count: $0.count.clamped(to: ProgramLevels.count)) },
                          tags: drill.tags, stats: shotStats(adjusted(drill.shots)), isSavedDrill: true, drill: drill)
     }
     if let preset {
@@ -82,6 +82,9 @@ func selectionOf(_ drill: Drill?, _ preset: Preset?, feeds: [Int]? = nil) -> Sel
     }
     return nil
 }
+
+/// Hair space and word joiner keep the unit tight against the number without wrapping.
+let SecondsUnit = "\u{200A}\u{2060}s"
 
 /// Each setting as a range over `shots`. Single shots also show their aim.
 func shotStats(_ shots: [BasicShot]) -> [Detail] {

@@ -72,6 +72,7 @@ struct SlideUpOverlay<Item, Content: View>: View {
     let item: Item?
     @ViewBuilder let content: (Item, Bool) -> Content
     @State private var shown: Item?
+    @State private var visible = false
 
     var body: some View {
         ZStack {
@@ -79,19 +80,21 @@ struct SlideUpOverlay<Item, Content: View>: View {
                 content(current, item != nil)
                     .contentShape(Rectangle())
                     .onTapGesture {}
-                    .transition(.asymmetric(
-                        insertion: .modifier(active: SlideFraction(fraction: 1 / 6, opacity: 0),
-                                             identity: SlideFraction(fraction: 0, opacity: 1))
-                            .animation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.22)),
-                        removal: .modifier(active: SlideFraction(fraction: 1 / 6, opacity: 0),
-                                           identity: SlideFraction(fraction: 0, opacity: 1))
-                            .animation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.18))))
+                    .allowsHitTesting(item != nil)
+                    .modifier(SlideFraction(fraction: visible ? 0 : 1 / 6, opacity: visible ? 1 : 0))
             }
         }
-        .animation(.default, value: item != nil)
         .onChange(of: item != nil, initial: true) { _, present in
-            if present { shown = item } else {
-                Task { try? await Task.sleep(for: .milliseconds(200)); if item == nil { shown = nil } }
+            if present {
+                shown = item
+                visible = false
+                withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.22)) { visible = true }
+            } else if shown != nil {
+                withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.18)) { visible = false }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(200))
+                    if item == nil { shown = nil }
+                }
             }
         }
     }

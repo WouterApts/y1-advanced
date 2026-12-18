@@ -29,7 +29,7 @@ struct SupportButton: View {
     var body: some View {
         Button {
             beforeOpening()
-            if let url = URL(string: "https://ko-fi.com/wouterapts") { openURL(url) }
+            if let url = URL(string: "https://ko-fi.com/wouterapts/?hidefeed=true&widget=true&embed=true") { openURL(url) }
         } label: {
             HStack(spacing: 6) {
                 Canvas { context, size in
@@ -53,6 +53,7 @@ struct SupportButton: View {
 struct SupportSheet: View {
     let dismiss: () -> Void
     @Environment(\.palette) private var palette
+    @State private var height: CGFloat = 300
 
     var body: some View {
         ScrollView {
@@ -64,14 +65,19 @@ struct SupportSheet: View {
                 SupportButton(title: "Buy me a coffee", fillWidth: true, beforeOpening: dismiss)
                 Button(action: dismiss) {
                     Text("No thanks").textStyle(Typo.labelLarge).foregroundStyle(palette.onSurfaceVariant)
-                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
             .foregroundStyle(palette.onSurface)
-            .padding(24)
+            .padding(.horizontal, 24)
+            // Android's sheet keeps 48 dp above the content for its drag handle.
+            .padding(.top, 48)
+            .padding(.bottom, 16)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
-        .presentationDetents([.height(310), .large])
+        // Android's sheet opens fully expanded at the height of its content.
+        .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
     }

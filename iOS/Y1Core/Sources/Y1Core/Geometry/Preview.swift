@@ -193,32 +193,57 @@ struct ScreenPoint: Hashable, Sendable {
     var distance: Float { hypotf(x, y) }
 }
 
+/// Projected 2D bounds of the court and flights in camera plane coordinates.
+struct CourtBounds: Hashable, Sendable {
+    var left: Float
+    var top: Float
+    var right: Float
+    var bottom: Float
+
+    var width: Float { right - left }
+    var height: Float { bottom - top }
+    var midX: Float { (left + right) / 2 }
+    var midY: Float { (top + bottom) / 2 }
+}
+
 /// The camera of the 3D court. `headroom` is the height in metres that the view fits, for padel's walls.
 struct CourtCamera: Sendable {
     private let sinY: Float, cosY: Float, sinT: Float, cosT: Float
     private let scale: Float
     private let origin: ScreenPoint
 
+    static let pickleballSideRunOff: Float = 0.9
+    static let pickleballBackRunOff: Float = 1.3
+
     static func corners(_ sport: Sport) -> [CourtPoint] {
         let (x, z): (Float, Float) = switch sport {
         case .Tennis: (6.8, 13.25)
         case .Padel: (PadelCourt.halfWidth + 0.8, PadelCourt.half + 0.8)
-        case .Pickleball: (PickleballCourt.halfWidth + 0.7, PickleballCourt.half + 0.7)
+        case .Pickleball: (PickleballCourt.halfWidth + pickleballSideRunOff, PickleballCourt.half + pickleballBackRunOff)
         }
         return [-1, 1].flatMap { sx in [-1, 1].map { sz in CourtPoint(x: sx * x, y: 0, z: sz * z) } }
     }
 
     init(width: Float, height: Float, yaw: Float, tilt: Float, flights: [ShotFlight], sport: Sport = .Tennis, headroom: Float = 0) {
-        sinY = sin(yaw); cosY = cos(yaw); sinT = sin(tilt); cosT = cos(tilt)
+        let bounds = Self.fittedBounds(yaw: yaw, tilt: tilt, flights: flights, sport: sport, headroom: headroom)
+        self.init(width: width, height: height, yaw: yaw, tilt: tilt, bounds: bounds)
+    }
+
+    static func fittedBounds(yaw: Float, tilt: Float, flights: [ShotFlight], sport: Sport, headroom: Float) -> CourtBounds {
+        let projection = CourtCamera(sinY: sin(yaw), cosY: cos(yaw), sinT: sin(tilt), cosT: cos(tilt))
         let walls: [CourtPoint] = sport == .Padel && headroom > 0
             ? [-1, 1].flatMap { sx in [-1, 1].map { sz in CourtPoint(x: sx * PadelCourt.halfWidth, y: headroom, z: sz * PadelCourt.half) } }
             : []
-        let partial = CourtCamera(sinY: sinY, cosY: cosY, sinT: sinT, cosT: cosT)
-        let bounds = (Self.corners(sport) + walls + flights.flatMap(\.points)).map(partial.plane)
-        let left = bounds.map(\.x).min()!, right = bounds.map(\.x).max()!
-        let top = bounds.map(\.y).min()!, bottom = bounds.map(\.y).max()!
-        scale = min(width / (right - left + 1.5), height / (bottom - top + 1.6))
-        origin = ScreenPoint(x: width / 2 - (left + right) * scale / 2, y: height / 2 - (top + bottom) * scale / 2)
+        let points = (corners(sport) + walls + flights.flatMap(\.points)).map(projection.plane)
+        let left = points.map(\.x).min()!, right = points.map(\.x).max()!
+        let top = points.map(\.y).min()!, bottom = points.map(\.y).max()!
+        return CourtBounds(left: left, top: top, right: right, bottom: bottom)
+    }
+
+    init(width: Float, height: Float, yaw: Float, tilt: Float, bounds: CourtBounds) {
+        sinY = sin(yaw); cosY = cos(yaw); sinT = sin(tilt); cosT = cos(tilt)
+        scale = min(width / (bounds.width + 1.5), height / (bounds.height + 1.6))
+        origin = ScreenPoint(x: width / 2 - bounds.midX * scale, y: height / 2 - bounds.midY * scale)
     }
 
     init(width: Float, height: Float, yaw: Float, tilt: Float, flight: ShotFlight, sport: Sport = .Tennis) {

@@ -190,7 +190,8 @@ private struct GuideRow: View {
             Text("\(number)").textStyle(NumberStyle.small).foregroundStyle(palette.onPrimaryContainer)
                 .frame(width: 26, height: 26)
                 .background(Circle().fill(palette.primaryContainer))
-            Text(text).textStyle(Typo.bodyLarge).foregroundStyle(palette.onSurface)
+            // Inherits the dialog's onSurfaceVariant text colour, as on Android.
+            Text(text).textStyle(Typo.bodyLarge)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
