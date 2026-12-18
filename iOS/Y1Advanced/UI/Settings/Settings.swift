@@ -48,12 +48,13 @@ struct SettingsScreen: View {
     }
 
     var body: some View {
-        let calibration = store.calibrationFor(connected, store.sport)
+        let sport = store.sport
+        let calibration = store.calibrationFor(connected, sport)
         let calibrationStatus: String = if let calibration, calibration.machineId != "default" {
             "Calibrated · \(calibration.machineId)"
         } else if calibration != nil {
             "Calibrated"
-        } else if store.predictionCalibration(connected, store.sport) != nil {
+        } else if store.predictionCalibration(connected, sport) != nil {
             "Using the tennis calibration"
         } else if !ShotGeometry.measured(sport) {
             connected.map { "\($0) · Estimated — calibrate on court" } ?? "Estimated · calibrate on court"
@@ -63,7 +64,6 @@ struct SettingsScreen: View {
             "Default estimates"
         }
         let hasExportable = !store.trainings.isEmpty || !store.drills.isEmpty
-        let sport = store.sport
         ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
                 PageTitle(title: "Settings", back: back) {
