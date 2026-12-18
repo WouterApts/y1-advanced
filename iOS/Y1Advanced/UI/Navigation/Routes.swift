@@ -62,12 +62,11 @@ enum Route: Hashable, Codable {
         }
     }
 
-    /// Allow-list for iOS 26+'s content-area right-swipe back: only screens with no horizontal gestures.
+    /// Screens where iOS 26+'s mid-screen right-swipe back is enabled outside interactive drag controls
+    /// (`.blocksContentSwipeBack()`). Everything except live playback (`Session`), where leaving requires an
+    /// intentional left-edge swipe or the top-left Back button.
     var allowsContentSwipe: Bool {
-        switch self {
-        case .trainings, .settings, .appearance, .tags, .about, .licence: true
-        default: false
-        }
+        !blocksNativePop
     }
 }
 

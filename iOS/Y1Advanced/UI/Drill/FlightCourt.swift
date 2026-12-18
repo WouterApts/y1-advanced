@@ -369,6 +369,7 @@ private struct CourtRotation: ViewModifier {
     func body(content: Content) -> some View {
         let tracked = content
             .onGeometryChange(for: CGSize.self) { $0.size } action: { width = max(1, $0.width); height = max(1, $0.height) }
+            .blocksContentSwipeBack()
         if horizontalOnly {
             tracked.gesture(HorizontalPanGesture(onChanged: { tx in
                 let dx = tx - lastX
@@ -475,6 +476,7 @@ struct FlightCourt: View {
             if let miss { MissStatus(text: miss).padding([.top, .trailing], 12) }
         }
         .contentShape(Rectangle())
+        .blocksContentSwipeBack()
         .gesture(dragGesture())
         .courtAccessibility("Rotatable \(sport.label.lowercased()) court, \(status ?? "Estimated flight"), aim \(levelText(aim, " degrees"))",
                             yaw: $yaw, tilt: $tilt)

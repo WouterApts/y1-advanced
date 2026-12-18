@@ -205,6 +205,7 @@ struct PlaylistScreen: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .padding(.top, 8)
+        .blocksContentSwipeBack()
     }
 
     private func movesTo(_ items: [TrainingItem], _ index: Int) -> TrainingItem? {

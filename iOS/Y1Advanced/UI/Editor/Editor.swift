@@ -221,6 +221,7 @@ struct SequenceEditor: View {
                     .listRowSpacing(gap)
                     .scrollContentBackground(.hidden)
                     .environment(\.defaultMinListRowHeight, 1)
+                    .blocksContentSwipeBack(editing == nil && !drill.steps.isEmpty)
                     .onChange(of: appendedId) { _, id in
                         guard let id else { return }
                         // A new step comes in from below; the list scrolls just enough to show it.

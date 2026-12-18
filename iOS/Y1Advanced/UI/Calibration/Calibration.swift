@@ -404,6 +404,7 @@ private struct CalibrationCourt: View {
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .contentShape(Rectangle())
+        .blocksContentSwipeBack()
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { value in
                 let view = CourtView(size, frame)

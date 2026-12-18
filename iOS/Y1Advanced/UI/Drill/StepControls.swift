@@ -453,6 +453,7 @@ struct LevelSlider: View {
                 }
             }
             .frame(height: 56)
+            .blocksContentSwipeBack(enabled)
         }
         .padding(.vertical, 4)
         .opacity(enabled ? 1 : 0.42)

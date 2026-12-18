@@ -152,14 +152,15 @@ These follow iOS conventions where Android uses its own. Each needs a check on a
   to drag it; swipe right to copy and left to remove. The drag handle is only drawn, it is not the grip. The list is
   kept out of edit mode, because swipe actions are off in edit mode. Android also snaps the step list to whole rows;
   that is not ported.
-- **Swipe back.** The left-edge swipe always runs the same action as the top-left back button (managed per route by
+- **Swipe back.** Swiping back always runs the same action as the top-left back button (managed per route by
   `BackHandlers` in `UI/Navigation/BackNavigation.swift`): native interactive pop on plain screens, or a scoped
-  left-edge swipe interceptor that closes overlays (`EditStep`, `RandomShotDialog`), exits modes (multi-select,
-  playlist edit, Group tool, expanded editor sheet), prompts before discarding drafts/unsaved changes, or calls
-  `leaveThen(.Back)` on a live session. On iOS 26+, UIKit's content-area pop swipe is enabled only on an explicit
-  allow-list of plain list/settings routes (`Route.allowsContentSwipe`) so it never fights 3D courts, sliders, the
-  graph board, or charts. Android's Back in the calibration steps goes to the previous shot; on iOS the chevron does
-  that and Back leaves.
+  swipe interceptor that closes overlays (`EditStep`, `RandomShotDialog`), exits modes (multi-select, playlist edit,
+  Group tool, expanded editor sheet), prompts before discarding drafts/unsaved changes, or calls `leaveThen(.Back)`
+  on a live session. On iOS 26+, mid-screen right-swipe back (`interactiveContentPopGestureRecognizer`) works across
+  the app (every screen except live `Session`, which requires a left-edge swipe) and automatically defers to horizontal
+  controls tagged with `.blocksContentSwipeBack()` (3D courts, sliders, the dynamic graph board, the history chart,
+  calibration court, swipe-action lists, and horizontally scrollable strips). Android's Back in the calibration steps
+  goes to the previous shot; on iOS the chevron does that and Back leaves.
 - **History chart.** Scrubbing uses a simultaneous drag so the page still scrolls; check that scrubbing and
   scrolling do not fight.
 - **Dynamic drill board** (`RandomGraphBoard.swift`): drag a node to move it, press and hold then drag to link two

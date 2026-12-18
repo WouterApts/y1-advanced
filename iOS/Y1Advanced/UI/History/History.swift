@@ -607,6 +607,7 @@ private struct BallsChart<Details: View>: View {
                 // Simultaneous, so a vertical drag from the chart still scrolls the page; @GestureState resets cleanly on cancel.
                 .simultaneousGesture(DragGesture(minimumDistance: 0)
                     .updating($scrub) { value, state, _ in state = value.location.x })
+                .blocksContentSwipeBack()
                 .onChange(of: scrub != nil) { _, active in
                     if active && reveal < 1 { finishReveal(total) }
                 }

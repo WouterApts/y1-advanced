@@ -293,6 +293,7 @@ private struct TargetButton: View {
         ZStack {
             if let drag, available {
                 disc
+                    .blocksContentSwipeBack()
                     .onTapGesture(perform: add)
                     .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .named(EditorSpace))
                         .onChanged { drag.moved(target, $0.location) }

@@ -262,6 +262,7 @@ private struct ConnectionChances: View {
                                           set: { set(destination.id, Int(($0 / Double(ChanceIncrement)).rounded()) * ChanceIncrement) }),
                            in: 0...100, step: Double(ChanceIncrement))
                         .tint(palette.secondary)
+                        .blocksContentSwipeBack()
                         .accessibilityLabel("Chance for \(name)")
                     if visible && !destination.members.isEmpty {
                         ExtraTime(destination: destination, name: name, seconds: seconds) { setExtra(destination.id, $0) }

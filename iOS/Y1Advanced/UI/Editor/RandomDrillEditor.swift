@@ -135,6 +135,7 @@ struct RandomDrillEditor: View {
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(EditorSpace)) } action: { bounds in
                             boardChanged(bounds)
                         }
+                        .blocksContentSwipeBack(memberId == nil)
                 }
                 .frame(maxHeight: .infinity)
                 bottomAction(graph)

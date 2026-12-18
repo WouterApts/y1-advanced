@@ -3,13 +3,16 @@ import UIKit
 
 /// Route-scoped registry of back handlers — the iOS counterpart of Android's `BackHandler`.
 ///
-/// One rule governs every screen: the left-edge swipe performs the same action as the top-left Back button.
-/// When the top route has no enabled handler and permits native pop, UIKit's interactive pop runs normally.
+/// One rule governs every screen: swiping back performs the same action as the top-left Back button.
+/// When the top route has no enabled handler and permits native pop, UIKit's interactive pop runs normally (including
+/// iOS 26+'s mid-screen content swipe outside `.blocksContentSwipeBack()` interactive controls).
 /// When the top route has an enabled handler (open overlay, expanded panel, mode exit, unsaved changes, or active
-/// session), native pop is refused and the scoped left-edge swipe invokes the handler past a cancelable threshold.
+/// session), native pop is refused and the scoped swipe-back interceptor invokes the handler past a cancelable
+/// threshold.
 @MainActor
 final class BackHandlers {
     private var handlers: [Route: () -> Void] = [:]
+    private let contentSwipeBlockers = NSHashTable<UIView>.weakObjects()
     private(set) var topRoute: Route?
     private lazy var coordinator = NavigationBackCoordinator(handlers: self)
 
@@ -29,6 +32,14 @@ final class BackHandlers {
         coordinator.refresh()
     }
 
+    func registerContentSwipeBlocker(_ view: UIView) {
+        contentSwipeBlockers.add(view)
+    }
+
+    func unregisterContentSwipeBlocker(_ view: UIView) {
+        contentSwipeBlockers.remove(view)
+    }
+
     var currentHandler: (() -> Void)? {
         topRoute.flatMap { handlers[$0] }
     }
@@ -41,6 +52,48 @@ final class BackHandlers {
     var allowsContentPop: Bool {
         guard let topRoute else { return false }
         return topRoute.allowsContentSwipe && !topRoute.blocksNativePop && handlers[topRoute] == nil
+    }
+
+    /// Whether an armed back handler may also be triggered by a mid-screen right swipe outside blocked controls
+    /// (everything except live playback, which requires an intentional left-edge swipe).
+    var allowsInterceptedContentSwipe: Bool {
+        topRoute?.allowsContentSwipe ?? false
+    }
+
+    func isContentSwipeBlocked(at touch: UITouch, in topView: UIView?) -> Bool {
+        // Defer to any horizontally scrollable strip (e.g. overflowing filter bar or chip strip).
+        var cursor = touch.view
+        while let current = cursor {
+            if let sv = current as? UIScrollView, sv.isScrollEnabled, sv.contentSize.width > sv.bounds.width + 2 {
+                return true
+            }
+            if current === topView { break }
+            cursor = current.superview
+        }
+        // Defer to explicit horizontal-drag controls (3D courts, sliders, graph board, chart, calibration, swipe lists).
+        let windowPoint = touch.location(in: nil)
+        for blocker in contentSwipeBlockers.allObjects {
+            guard blocker.window != nil, !blocker.isHidden, blocker.alpha > 0.01 else { continue }
+            if let topView, !blocker.isDescendant(of: topView) { continue }
+            let local = blocker.convert(windowPoint, from: nil)
+            guard blocker.bounds.contains(local) else { continue }
+            // Ignore controls scrolled off-screen or clipped behind a container (e.g. header/scroll bounds).
+            var clipped = false
+            var ancestor = blocker.superview
+            while let current = ancestor {
+                if current.clipsToBounds {
+                    let pt = current.convert(windowPoint, from: nil)
+                    if !current.bounds.contains(pt) {
+                        clipped = true
+                        break
+                    }
+                }
+                if current === topView { break }
+                ancestor = current.superview
+            }
+            if !clipped { return true }
+        }
+        return false
     }
 
     func triggerCurrent() {
@@ -102,31 +155,109 @@ private struct BackHandlerModifier: ViewModifier {
     }
 }
 
+/// Transparent layout-tracking view marking a region where mid-screen swipe-back must defer to the control's own
+/// horizontal drag gesture (3D courts, sliders, graph board, history chart, calibration court, swipe-action lists).
+private struct ContentSwipeBlocker: UIViewRepresentable {
+    let handlers: BackHandlers?
+    let active: Bool
+
+    func makeUIView(context: Context) -> BlockerView {
+        let view = BlockerView()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        view.update(handlers: handlers, active: active)
+        return view
+    }
+
+    func updateUIView(_ uiView: BlockerView, context: Context) {
+        uiView.update(handlers: handlers, active: active)
+    }
+
+    static func dismantleUIView(_ uiView: BlockerView, coordinator: ()) {
+        uiView.update(handlers: nil, active: false)
+    }
+
+    final class BlockerView: UIView {
+        private weak var handlers: BackHandlers?
+        private var active = false
+
+        func update(handlers: BackHandlers?, active: Bool) {
+            if self.handlers !== handlers {
+                self.handlers?.unregisterContentSwipeBlocker(self)
+                self.handlers = handlers
+            }
+            self.active = active
+            sync()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            sync()
+        }
+
+        private func sync() {
+            if active, window != nil {
+                handlers?.registerContentSwipeBlocker(self)
+            } else {
+                handlers?.unregisterContentSwipeBlocker(self)
+            }
+        }
+    }
+}
+
+private struct ContentSwipeBlockerModifier: ViewModifier {
+    let active: Bool
+    @Environment(\.backHandlers) private var backHandlers
+
+    func body(content: Content) -> some View {
+        content.background(ContentSwipeBlocker(handlers: backHandlers, active: active).allowsHitTesting(false))
+    }
+}
+
 extension View {
-    /// Intercepts the screen's left-edge swipe back and VoiceOver two-finger escape while `enabled` is true.
+    /// Intercepts the screen's swipe-back gesture and VoiceOver two-finger escape while `enabled` is true.
     /// Does not clear on disappear, so covering this route with another pushed route (e.g. a session) keeps the
     /// handler intact until the route actually leaves the stack.
     func backHandler(enabled: Bool = true, perform action: @escaping () -> Void) -> some View {
         modifier(BackHandlerModifier(enabled: enabled, action: action))
     }
-}
 
-/// A left-edge pan recogniser that fails immediately on `touchesBegan` for touches outside the left edge zone
-/// (`edgeWidth`), so it adds zero latency to sliders, 3D courts, or scrolling anywhere else on screen.
-private final class LeftEdgePanGestureRecognizer: UIPanGestureRecognizer {
-    var edgeWidth: CGFloat = 28
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        super.touchesBegan(touches, with: event)
-        guard let view, let touch = touches.first, touch.location(in: view).x <= edgeWidth else {
-            state = .failed
-            return
-        }
+    /// Protects this view's frame from mid-screen swipe-back gestures while `active` is true (left-edge bezel swipes
+    /// remain unaffected).
+    func blocksContentSwipeBack(_ active: Bool = true) -> some View {
+        modifier(ContentSwipeBlockerModifier(active: active))
     }
 }
 
-/// Separate delegate for `LeftEdgePanGestureRecognizer` so `NavigationBackCoordinator` only implements
-/// `gestureRecognizerShouldBegin` for UIKit's `interactivePopGestureRecognizer` and
+/// A pan recogniser active only while the top route has a `.backHandler`. Accepts touches starting in the left-edge
+/// zone (`edgeWidth`) anywhere, plus mid-screen touches outside blocked controls when the route permits content swipe;
+/// fails immediately in `touchesBegan` everywhere else so sliders, 3D courts, and the graph board incur zero latency.
+private final class SwipeBackPanGestureRecognizer: UIPanGestureRecognizer {
+    var edgeWidth: CGFloat = 28
+    var allowsContentSwipe: (() -> Bool)?
+    var isBlockedAt: ((UITouch) -> Bool)?
+    private(set) var startedAtEdge = false
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        guard let view, let touch = touches.first else {
+            state = .failed
+            return
+        }
+        if touch.location(in: view).x <= edgeWidth {
+            startedAtEdge = true
+            return
+        }
+        startedAtEdge = false
+        if allowsContentSwipe?() == true, isBlockedAt?(touch) != true {
+            return
+        }
+        state = .failed
+    }
+}
+
+/// Separate delegate for `SwipeBackPanGestureRecognizer` so `NavigationBackCoordinator` only implements
+/// `gestureRecognizerShouldBegin` and `shouldReceive touch:` for UIKit's `interactivePopGestureRecognizer` and
 /// `interactiveContentPopGestureRecognizer`, preserving UIKit's native scroll-view failure coordination.
 @MainActor
 private final class EdgeInterceptorDelegate: NSObject, UIGestureRecognizerDelegate {
@@ -140,17 +271,18 @@ private final class EdgeInterceptorDelegate: NSObject, UIGestureRecognizerDelega
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let nav = navigationController, nav.viewControllers.count > 1, nav.transitionCoordinator == nil,
               handlers.currentHandler != nil else { return false }
-        if let pan = gestureRecognizer as? UIPanGestureRecognizer {
+        if let pan = gestureRecognizer as? SwipeBackPanGestureRecognizer {
             let v = pan.velocity(in: pan.view)
-            return v.x > 0 && v.x >= abs(v.y) * 1.2
+            let ratio: CGFloat = pan.startedAtEdge ? 1.2 : 1.5
+            return v.x > 0 && v.x >= abs(v.y) * ratio
         }
         return true
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        // When an intercepted left-edge back swipe is armed, let it beat scroll/pan gestures at the screen edge.
-        // Touches starting past `edgeWidth` already failed in `touchesBegan`, so non-edge pans are unaffected.
+        // When an intercepted back swipe is armed, let rightward back swipes beat vertical scroll pans.
+        // Touches on blocked controls (or outside the edge on Session) already failed in `touchesBegan`.
         handlers.currentHandler != nil && other is UIPanGestureRecognizer
     }
 }
@@ -164,7 +296,7 @@ private final class NavigationBackCoordinator: NSObject, UIGestureRecognizerDele
     private weak var navigationController: UINavigationController?
     private weak var edgePop: UIGestureRecognizer?
     private weak var contentPop: UIGestureRecognizer?
-    private var edgeInterceptor: LeftEdgePanGestureRecognizer?
+    private var swipeInterceptor: SwipeBackPanGestureRecognizer?
 
     init(handlers: BackHandlers) {
         self.handlers = handlers
@@ -173,17 +305,24 @@ private final class NavigationBackCoordinator: NSObject, UIGestureRecognizerDele
 
     func install(on nav: UINavigationController) {
         if navigationController !== nav {
-            if let oldNav = navigationController, let oldEdge = edgeInterceptor {
-                oldNav.view.removeGestureRecognizer(oldEdge)
+            if let oldNav = navigationController, let oldInterceptor = swipeInterceptor {
+                oldNav.view.removeGestureRecognizer(oldInterceptor)
             }
             navigationController = nav
             interceptorDelegate.navigationController = nav
-            let interceptor = LeftEdgePanGestureRecognizer(target: self, action: #selector(handleInterceptedEdge(_:)))
+            let interceptor = SwipeBackPanGestureRecognizer(target: self, action: #selector(handleInterceptedSwipe(_:)))
             interceptor.maximumNumberOfTouches = 1
             interceptor.cancelsTouchesInView = true
             interceptor.delegate = interceptorDelegate
+            interceptor.allowsContentSwipe = { [weak self] in
+                self?.handlers.allowsInterceptedContentSwipe ?? false
+            }
+            interceptor.isBlockedAt = { [weak self] touch in
+                guard let self else { return false }
+                return self.handlers.isContentSwipeBlocked(at: touch, in: self.navigationController?.topViewController?.view)
+            }
             nav.view.addGestureRecognizer(interceptor)
-            edgeInterceptor = interceptor
+            swipeInterceptor = interceptor
         }
         refresh()
     }
@@ -201,12 +340,12 @@ private final class NavigationBackCoordinator: NSObject, UIGestureRecognizerDele
             contentPop = content
         }
         let armed = handlers.currentHandler != nil
-        if let edgeInterceptor, edgeInterceptor.isEnabled != armed {
-            edgeInterceptor.isEnabled = armed
+        if let swipeInterceptor, swipeInterceptor.isEnabled != armed {
+            swipeInterceptor.isEnabled = armed
         }
     }
 
-    @objc private func handleInterceptedEdge(_ pan: LeftEdgePanGestureRecognizer) {
+    @objc private func handleInterceptedSwipe(_ pan: SwipeBackPanGestureRecognizer) {
         guard pan.state == .ended else { return }
         let dx = pan.translation(in: pan.view).x
         let vx = pan.velocity(in: pan.view).x
@@ -214,6 +353,14 @@ private final class NavigationBackCoordinator: NSObject, UIGestureRecognizerDele
         guard dx >= 60 || (dx > 16 && vx >= 500) else { return }
         tickHaptic()
         handlers.triggerCurrent()
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if gestureRecognizer === contentPop {
+            guard handlers.allowsContentPop else { return false }
+            return !handlers.isContentSwipeBlocked(at: touch, in: navigationController?.topViewController?.view)
+        }
+        return true
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
