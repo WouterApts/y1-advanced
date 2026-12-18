@@ -137,6 +137,7 @@ struct RandomShotDialog: View {
         .onChange(of: source.id) {
             connections = nil
             chances = nil
+            extras = nil
             activeSliders = [:]
         }
     }

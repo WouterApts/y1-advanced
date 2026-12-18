@@ -71,13 +71,32 @@ final class SessionDetails {
     }
 }
 
+struct EditorSnapshot: Codable, Equatable {
+    let original: Drill
+    let working: Drill
+}
+
+/// Live sessions require a fresh connection and a safety confirmation after relaunch.
+struct NavigationSnapshot: Codable, Equatable {
+    let sport: Sport
+    let path: [Route]
+    let editors: [String: EditorSnapshot]
+}
+
 /// Moves between screens, and runs the steps before a session: connecting, the danger warning and the upload.
 @MainActor
 @Observable
 final class AppNavigation {
     let store: AdvancedStore
     let connection: Y1Connection
-    var path: [Route] = [] { didSet { dropClosedSessions() } }
+    var path: [Route] = [] {
+        didSet {
+            dropClosedSessions()
+            let open = Set(path.compactMap(\.editorId))
+            editorModels = editorModels.filter { open.contains($0.key) }
+            restoredEditors = restoredEditors.filter { open.contains($0.key) }
+        }
+    }
     var dialog: AppDialog?
     var historyNotice: HistoryNotice?
     /// Counts calibration shots sent, so the calibration screen can mark its current shot as launched.
@@ -87,6 +106,8 @@ final class AppNavigation {
     /// True while the current screen has changes that a swipe back would lose; the screen then asks first.
     var blockSwipeBack = false
     @ObservationIgnored private var sessions: [String: SessionDetails] = [:]
+    private var editorModels: [String: EditorModel] = [:]
+    private var restoredEditors: [String: EditorSnapshot] = [:]
     /// Playing a session without the Y1. Debug builds only: a release build always plays on the machine.
     #if DEBUG
     static let offlinePlayback = true
@@ -97,6 +118,40 @@ final class AppNavigation {
     init(store: AdvancedStore, connection: Y1Connection) {
         self.store = store
         self.connection = connection
+    }
+
+    var snapshot: NavigationSnapshot {
+        let routes = Array(path.prefix { route in
+            if case .session = route { return false }
+            return true
+        })
+        let keys = Set(routes.compactMap(\.editorId))
+        var editors = restoredEditors.filter { keys.contains($0.key) }
+        for (id, model) in editorModels where keys.contains(id) && id != CUSTOM_ID {
+            editors[id] = EditorSnapshot(original: model.original, working: model.drill)
+        }
+        return NavigationSnapshot(sport: store.sport, path: routes, editors: editors)
+    }
+
+    func restore(_ snapshot: NavigationSnapshot) {
+        guard path.isEmpty, snapshot.sport == store.sport, store.welcome == .Done else { return }
+        restoredEditors = snapshot.editors
+        path = snapshot.path
+    }
+
+    func makeEditor(id: String, original: @autoclosure () -> Drill) -> EditorModel {
+        if let model = editorModels[id] { return model }
+        if let restored = restoredEditors[id] {
+            return EditorModel(original: restored.original, working: restored.working)
+        }
+        return EditorModel(original: original())
+    }
+
+    func rememberEditor(_ id: String, model: EditorModel) {
+        if path.contains(where: { $0.editorId == id }) {
+            editorModels[id] = model
+            restoredEditors[id] = nil
+        }
     }
 
     // MARK: Moving

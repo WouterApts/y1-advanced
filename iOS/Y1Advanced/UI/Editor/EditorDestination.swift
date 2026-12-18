@@ -1,18 +1,15 @@
 import SwiftUI
 
-/// An editor's working copy of a drill. It lives as long as the editor's place in the navigation stack.
-///
-/// Android also keeps the working copy across process death through SavedStateHandle. iOS state restoration is not
-/// ported yet; see the README.
+/// An editor's working copy of a drill, kept with the screen that is editing it.
 @MainActor
 @Observable
 final class EditorModel {
     private(set) var original: Drill
     private(set) var drill: Drill
 
-    init(original: Drill) {
+    init(original: Drill, working: Drill? = nil) {
         self.original = original
-        drill = original
+        drill = working ?? original
     }
 
     var hasChanges: Bool { drill != original }
@@ -44,10 +41,16 @@ struct EditorDestination: View {
             ?? app.drill(drillId)
             ?? Drill(dynamic ? "New dynamic drill" : "New drill", id: drillId, bagPosition: store.sport.newDrillBag,
                      graph: dynamic ? RandomGraph() : nil)
-        _model = State(initialValue: EditorModel(original: original))
+        _model = State(initialValue: app.makeEditor(id: drillId, original: original))
     }
 
     var body: some View {
+        editor.onAppear {
+            if let id = route.editorId { app.rememberEditor(id, model: model) }
+        }
+    }
+
+    @ViewBuilder private var editor: some View {
         if case let .editor(drillId, isDraft, dynamic, _, presetId) = route {
             let store = app.store
             // A draft saves each edit to the store, so the store holds the current copy.
@@ -110,14 +113,20 @@ struct CustomDestination: View {
         let original: Drill
         if let preset, let shot = preset.shots.first {
             original = Drill(store.suggestName(Drill(preset.name, id: "")), id: drillId, bagPosition: preset.placement, shot: shot,
-                             tags: preset.drill?.tags ?? [])
+                             tags: preset.drill?.tags ?? BuiltInTags.of(preset.id))
         } else {
             original = app.drill(drillId) ?? Drill("Quick Shot", id: drillId, shot: BasicShot())
         }
-        _model = State(initialValue: EditorModel(original: original))
+        _model = State(initialValue: app.makeEditor(id: drillId, original: original))
     }
 
     var body: some View {
+        editor.onAppear {
+            if let id = route.editorId { app.rememberEditor(id, model: model) }
+        }
+    }
+
+    @ViewBuilder private var editor: some View {
         if case let .custom(drillId, presetId, _) = route {
             let store = app.store
             let scratch = drillId == CUSTOM_ID

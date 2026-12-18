@@ -20,6 +20,13 @@ enum Route: Hashable, Codable {
     case session(SessionRoute)
     case summary(recordId: String, fresh: Bool)
 
+    var editorId: String? {
+        switch self {
+        case let .editor(id, _, _, _, _), let .custom(id, _, _): id
+        default: nil
+        }
+    }
+
     /// Screens that open without a slide, because they replace what was on screen in place.
     var instant: Bool {
         switch self {

@@ -142,6 +142,7 @@ struct AdvancedTheme: ViewModifier {
         let palette = Palette.of(dark: dark, sport: sport, kitchenStyle: kitchenStyle)
         content
             .environment(\.palette, palette)
+            .environment(\.activeSport, sport)
             .tint(palette.primary)
             .foregroundStyle(palette.onSurface)
     }

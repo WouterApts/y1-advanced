@@ -19,16 +19,17 @@ struct PresetDetail: View {
                 if selected { SelectedBadge() }
             }
             Divider().overlay(palette.outlineVariant)
-            PresetFlightCourt(shots: shots, bag: preset.placement)
+            PresetFlightCourt(shots: shots, bag: preset.placement, customBag: advanced?.customBag)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("Bag position").textStyle(Typo.titleMedium)
                             Spacer()
-                            Text(preset.placement.description).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
+                            Text(advanced?.customBag?.name ?? preset.placement.description).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
                         }
-                        BagCourt(position: preset.placement).frame(height: SideViewHeight + 22)
+                        BagCourt(position: preset.placement, customBag: advanced?.customBag)
+                            .frame(height: advanced?.customBag != nil ? SideViewHeight : SideViewHeight + 22)
                     }
                     if let advanced {
                         Divider().overlay(palette.outlineVariant)

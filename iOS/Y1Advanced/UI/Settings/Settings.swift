@@ -55,6 +55,8 @@ struct SettingsScreen: View {
             "Calibrated"
         } else if store.predictionCalibration(connected, store.sport) != nil {
             "Using the tennis calibration"
+        } else if !ShotGeometry.measured(sport) {
+            connected.map { "\($0) · Estimated — calibrate on court" } ?? "Estimated · calibrate on court"
         } else if let connected {
             "\(connected) · Default"
         } else {

@@ -67,23 +67,32 @@ private struct SportChoice: View {
         let accent = palette.sportAccent(sport)
         let shape = RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
         Button(action: choose) {
-            HStack(spacing: 12) {
-                ZStack(alignment: .bottomTrailing) {
-                    Circle().fill(accent.opacity(0.13)).frame(width: 44, height: 44)
-                    Icon(sport.icon, size: 25).foregroundStyle(accent).frame(width: 44, height: 44)
-                    if current {
-                        Icon(.checkCircle, size: 16).foregroundStyle(accent).accessibilityHidden(true)
-                    }
-                }
-                Text(sport.label).italic().textStyle(Typo.titleLarge).foregroundStyle(accent)
-                Spacer(minLength: 0)
-                TileArtwork(ground: .court, sport: sport).frame(width: 126)
+            ZStack(alignment: .trailing) {
+                TileArtwork(ground: .court, sport: sport).frame(width: 142)
                     .mask(LinearGradient(colors: [.clear, .white, .white], startPoint: .leading, endPoint: .trailing))
+                    .accessibilityHidden(true)
+                HStack(spacing: 14) {
+                    ZStack(alignment: .bottomTrailing) {
+                        Circle().fill(accent.opacity(0.13)).frame(width: 44, height: 44)
+                        Icon(sport.icon, size: 25).foregroundStyle(accent).frame(width: 44, height: 44)
+                        if current {
+                            Icon(.checkCircle, size: 16).foregroundStyle(accent).accessibilityHidden(true)
+                        }
+                    }
+                    Text(sport.label).textStyle(Typo.sportBadge.scaled(1.2)).foregroundStyle(accent)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 14)
+                .frame(minHeight: 80)
             }
-            .padding(.leading, 14)
-            .frame(minHeight: 68)
-            .background(shape.fill(accent.opacity(current ? 0.14 : 0.08)))
+            .background(shape.fill(lerp(palette.surface, accent, current ? 0.1 : 0.035)))
             .overlay(shape.strokeBorder(current ? accent : accent.opacity(0.45), lineWidth: current ? 2.5 : 1.5))
+            .clipShape(shape)
+            .background(alignment: .bottom) {
+                shape.fill(accent.opacity(current ? 1 : 0.55)).offset(y: 4)
+            }
+            .padding(.bottom, 4)
             .contentShape(shape)
         }
         .buttonStyle(.plain)

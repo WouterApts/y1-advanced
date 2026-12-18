@@ -104,7 +104,7 @@ final class TrainingSessionModel {
     func syncSequence(_ steps: [Step], now: Int) {
         if steps.isEmpty || steps.count != original.count || nodes != nil { return }
         let before = visits(state)
-        let after = steps.map { SessionVisit($0.feed.clamped(to: ProgramLevels.feed), $0.count.atLeast(1)) }
+        let after = steps.map { SessionVisit($0.feed.clamped(to: ProgramLevels.feed), $0.count.clamped(to: ProgramLevels.count)) }
         if before == after { return }
         let settled = state.clock.at(now, before)
         let i = settled.visit

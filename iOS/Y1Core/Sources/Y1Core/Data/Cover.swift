@@ -30,7 +30,8 @@ enum CoverArt: String, CaseIterable, Sendable {
     var zoom: Double {
         switch self {
         case .ForehandMan, .ForehandWoman: 1.3
-        case .BackhandMan, .PadelLungeMan, .PickleballForehandWoman: 1
+        case .BackhandMan, .PadelLungeMan: 1
+        case .PickleballForehandWoman: 1.19
         // Leave room above the raised racket and below both shoes.
         case .BackhandWoman: 1.2
         }

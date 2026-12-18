@@ -311,7 +311,16 @@ private struct PaletteKey: EnvironmentKey {
     static let defaultValue = Palette.light
 }
 
+private struct ActiveSportKey: EnvironmentKey {
+    static let defaultValue = Sport.Tennis
+}
+
 extension EnvironmentValues {
+    var activeSport: Sport {
+        get { self[ActiveSportKey.self] }
+        set { self[ActiveSportKey.self] = newValue }
+    }
+
     var palette: Palette {
         get { self[PaletteKey.self] }
         set { self[PaletteKey.self] = newValue }

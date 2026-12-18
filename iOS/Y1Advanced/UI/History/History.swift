@@ -565,6 +565,7 @@ private struct BallsChart<Details: View>: View {
     let points: [BallsPoint]
     let today: Day
     @ViewBuilder let details: () -> Details
+    @Environment(\.activeSport) private var sport
     @Environment(\.palette) private var palette
     @State private var width: CGFloat = 0
     @State private var reveal: CGFloat = 0
@@ -728,7 +729,7 @@ private struct ChartPlot: View, Animatable {
             let ring = BallSize / 2 + 2
             context.fill(Path(ellipseIn: CGRect(x: head.x - ring, y: head.y - ring, width: ring * 2, height: ring * 2)),
                          with: .color(palette.surface))
-            context.draw(Image("ball_mark"), in: CGRect(x: head.x - BallSize / 2, y: head.y - BallSize / 2,
+            context.draw(Image(sport == .Pickleball ? "ball_mark_pickleball" : "ball_mark"), in: CGRect(x: head.x - BallSize / 2, y: head.y - BallSize / 2,
                                                        width: BallSize, height: BallSize))
         }
     }
@@ -783,12 +784,13 @@ struct RecordCover: View {
 struct BallCount: View {
     let balls: Int
     var style: TextStyle = NumberStyle.small
+    @Environment(\.activeSport) private var sport
     @Environment(\.palette) private var palette
 
     var body: some View {
         HStack(spacing: 5) {
             Text(balls.formatted()).textStyle(style).foregroundStyle(palette.onSurface).lineLimit(1)
-            Image("ball_mark").resizable().frame(width: 16, height: 16)
+            Image(sport == .Pickleball ? "ball_mark_pickleball" : "ball_mark").resizable().frame(width: 16, height: 16)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(balls) balls")

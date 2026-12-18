@@ -32,9 +32,9 @@ extension BasicShot {
 func builtInPreset(_ drill: Drill, category: String) -> Preset {
     let stats = shotStats(drill.graph?.playableTargets.map { BasicShot(speed: $0.speed, angle: $0.angle, spin: $0.spin, feed: $0.feed) }
         ?? drill.shots)
-    let visits = drill.shot.map { [SessionVisit($0.feed)] } ?? drill.steps.map { SessionVisit($0.feed, $0.count) }
+    let visits = drill.shot.map { [SessionVisit($0.feed)] } ?? drill.steps.map { SessionVisit($0.feed, $0.count.clamped(to: ProgramLevels.count)) }
     return Preset(id: drill.id, name: drill.name, category: category,
-                  details: [Detail("Position", drill.placement.label)] + stats,
+                  details: [Detail("Position", drill.customBag?.name ?? drill.placement.label)] + stats,
                   visits: visits, placement: drill.placement, shots: drill.shot.map { [$0] } ?? [], drill: drill)
 }
 

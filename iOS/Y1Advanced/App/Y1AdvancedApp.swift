@@ -30,6 +30,8 @@ final class AppModel {
 
 private struct AppContent: View {
     let model: AppModel
+    @SceneStorage("navigationSnapshot") private var savedNavigation: String?
+    @State private var restored = false
 
     private var swipeBlocked: Bool {
         if case .session = model.navigation.path.last { return true }
@@ -52,10 +54,23 @@ private struct AppContent: View {
             .preferredColorScheme(.light)
             // A session leaves through its own Back, which waits for the Y1 to go idle, so it takes no swipe back.
             .onChange(of: swipeBlocked, initial: true) { _, blocked in SwipeBack.blocked = blocked }
-            #if DEBUG
-            .task {
-                if let screen = ScreenshotLaunch.requested { ScreenshotLaunch.open(screen, model.navigation) }
+            .onChange(of: model.navigation.snapshot) { _, snapshot in
+                guard restored, let data = try? JSONEncoder().encode(snapshot) else { return }
+                savedNavigation = String(decoding: data, as: UTF8.self)
             }
-            #endif
+            .task {
+                guard !restored else { return }
+                #if DEBUG
+                if let screen = ScreenshotLaunch.requested {
+                    ScreenshotLaunch.open(screen, model.navigation)
+                    return
+                }
+                #endif
+                if let savedNavigation,
+                   let snapshot = try? JSONDecoder().decode(NavigationSnapshot.self, from: Data(savedNavigation.utf8)) {
+                    model.navigation.restore(snapshot)
+                }
+                restored = true
+            }
     }
 }

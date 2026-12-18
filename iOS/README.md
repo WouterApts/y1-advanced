@@ -3,16 +3,16 @@
 A SwiftUI port of the Android app in `app/`. It is meant to look and behave the same. The Android app is the
 reference: where the two differ, change the iOS app, never the Android one.
 
-The port was written on Linux, where only the logic can be built and tested. The app compiles on a GitHub macOS
-runner (`.github/workflows/ios.yml`), but **it has not run yet**: the list at the end says what still needs a Mac.
-It needs iOS 18, which runs on the same iPhones as iOS 17 (XS and XR onwards).
+The app supports tennis, padel and pickleball. The GitHub macOS workflow builds it, runs the core tests and
+opens screens in the simulator. The app needs iOS 18, which runs on the same iPhones as iOS 17 (XS and XR onwards).
+Live Bluetooth playback still needs testing on an iPhone.
 
 ## Layout
 
 | Folder | What is in it |
 | --- | --- |
 | `Y1Core/` | A Swift package with everything that is not UI: drills, trainings, history, tags, backups, the flight model, the Y1 packets and connection, the session clock and session model, the store. It has no UI imports, so `swift test` runs on Linux and macOS. |
-| `Y1Core/Tests/` | Ports of the Android unit tests (146 tests). Packet bytes are checked against the same captures the Android tests use. |
+| `Y1Core/Tests/` | Ports of the Android unit tests. Packet bytes are checked against the same captures the Android tests use. |
 | `Y1Advanced/App/` | The `@main` app and the object graph: store, CoreBluetooth transport, connection, navigation. |
 | `Y1Advanced/Bluetooth/` | `CoreBluetoothTransport`, the iOS side of the core's `Y1Transport` protocol. |
 | `Y1Advanced/UI/` | The screens, in the same folders as `app/src/main/kotlin/y1/advanced/app/ui/`. |
@@ -39,8 +39,10 @@ no Bluetooth. To connect to a Y1 without an iPhone, run the app on an Apple Sili
 **My Mac (Designed for iPhone)** destination, which uses the Mac's Bluetooth. `y1-simulator/y1_idle.py --adapter 0`
 advertises a virtual Y1 from a Linux PC's adapter for it to find.
 
-Every push that changes `iOS/` runs the core tests and an unsigned simulator build on GitHub. The run summary lists
-compile errors, and the full log is in the run's `ios-logs` artifact.
+The iOS workflow compares the built-in drill JSON files in both apps before running the core tests and building
+the simulator app. When changing a built-in JSON file, copy it from `app/src/main/assets/` to
+`iOS/Y1Core/Sources/Y1Core/Resources/`. The run summary lists compile errors and the `ios-logs` artifact holds the
+full log.
 
 Core tests, on either system:
 
@@ -85,8 +87,7 @@ The same rules as on Android apply (see `PROTOCOL.md` and `CONTRIBUTING.md`):
 - `CoreBluetoothTransport`'s delegate methods are `nonisolated` and use `MainActor.assumeIsolated`. That holds only
   because the central is created with `queue: .main`; `assumeIsolated` stops the app if it ever does not. The
   CoreBluetooth objects that must cross to the main actor go through `OnMainQueue`.
-- Check that `Bundle.main` finds `y1_presets.json`, `y1_advanced_drills.json` and `licenses/*.txt` in the app (the
-  core switches from `Bundle.module` with `#if SWIFT_PACKAGE`).
+- The core reads the built-in drill JSON files from `Bundle.main` in the app and from `Bundle.module` in package tests.
 
 ### 2. Compare every screen with Android
 
@@ -146,10 +147,9 @@ These follow iOS conventions where Android uses its own. Each needs a check on a
 
 ### 5. Not ported yet
 
-- **Saved state.** Android keeps an editor's working copy, the open dialog and scroll positions through
-  `SavedStateHandle` and `rememberSaveable` when the system ends the app in the background. iOS keeps them only while
-  the app runs. `@SceneStorage` and a restorable navigation path (`Route` is already `Codable`) would cover most of
-  it.
+- **Saved state.** iOS restores navigation and an editor's working copy with `@SceneStorage`. Transient dialogs,
+  scroll positions and session playback state still need restoration. Live playback requires a new start after
+  the app relaunches.
 - **Developer tools**: the shot recorder, feed timing, the machine pop-up preview and the court column bands. In
   debug builds, Settings shows only the sample sessions switch.
 - **Licences.** About lists the app's GPL-3.0 licence only, because the iOS app uses no third-party libraries. Check

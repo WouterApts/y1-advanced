@@ -123,6 +123,7 @@ private struct CardSketch: View {
         let court = palette.shotCourt(sport)
         let edge = palette.isLight ? court.rim : court.deep
         let padel = sport == .Padel
+        let pickleball = sport == .Pickleball
         let half = CGFloat(ShotGeometry.courtHalf(sport))
         let halfWidth = CGFloat(ShotGeometry.courtHalfWidth(sport))
         Canvas { context, size in
@@ -136,8 +137,9 @@ private struct CardSketch: View {
             let textWidth = size.width - width - gap
             // Padel's service boxes span the full width. Tennis leaves a doubles alley on each side.
             let pen: CGFloat = 0.8
-            let alley = padel ? 0 : (halfWidth - CGFloat(TennisCourt.singlesHalfWidth)) * scale
-            let service = CGFloat(padel ? PadelCourt.service : TennisCourt.service) * scale
+            let alley = sport == .Tennis ? (halfWidth - CGFloat(TennisCourt.singlesHalfWidth)) * scale : 0
+            let serviceDepth = pickleball ? PickleballCourt.kitchen : (padel ? PadelCourt.service : TennisCourt.service)
+            let service = CGFloat(serviceDepth) * scale
             let centreLineEnd = padel ? service + CGFloat(PadelCourt.centreLinePast) * scale : service
             let rect = CGRect(x: x, y: 0, width: width, height: height)
             let rounded = Path(roundedRect: rect, cornerRadius: 3)
@@ -146,7 +148,7 @@ private struct CardSketch: View {
                 var p = Path(); p.move(to: a); p.addLine(to: b)
                 context.stroke(p, with: .color(court.line), lineWidth: pen)
             }
-            if padel {
+            if padel || pickleball {
                 context.drawLayer { layer in
                     layer.clip(to: Path(CGRect(x: 0, y: 0, width: size.width, height: service)))
                     layer.fill(rounded, with: .color(court.service))
@@ -158,7 +160,7 @@ private struct CardSketch: View {
                 }
             }
             line(CGPoint(x: x + alley, y: service), CGPoint(x: x + width - alley, y: service))
-            line(CGPoint(x: x + width / 2, y: 0), CGPoint(x: x + width / 2, y: centreLineEnd))
+            line(CGPoint(x: x + width / 2, y: pickleball ? service : 0), CGPoint(x: x + width / 2, y: pickleball ? height : centreLineEnd))
             context.stroke(Path(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 3), with: .color(edge), lineWidth: 1)
             let dot: CGFloat = 2.6, rim: CGFloat = 0.3
             for spot in [CGPoint(x: x + width * 0.34, y: height * 0.3), CGPoint(x: x + width * 0.66, y: height * 0.72)] {
