@@ -19,9 +19,11 @@ struct MachineVisit: Hashable, Sendable {
 /// A drill as the Y1 receives it: one entry per visit.
 struct Y1Program: Hashable, Sendable {
     let entries: [MachineVisit]
+    var model: MachineModel = .Y1
     var testShot: Bool = false
+    var valid: Bool { entries.allSatisfy(model.tables.accepts) }
 
-    func payload() -> [UInt8] {
+    func payload(compensateCount: Bool = true) -> [UInt8] {
         var out: [UInt8] = [0x18, testShot ? 0 : 1]
         for entry in entries {
             var body: [UInt8] = []
@@ -29,7 +31,7 @@ struct Y1Program: Hashable, Sendable {
             body.field(0x20, entry.wheelB)
             body.field(0x28, entry.pan)
             body.field(0x30, entry.elevation)
-            body.field(0x38, entry.count)
+            body.field(0x38, compensateCount && entry.count >= 2 ? entry.count + 1 : entry.count)
             body.field(0x40, entry.timing)
             body.field(0x48, entry.recovery ? 1 : 0)
             out.field(0x22, body.count)
@@ -42,7 +44,14 @@ struct Y1Program: Hashable, Sendable {
     func withFeeds(_ feeds: [Int]) -> Y1Program {
         Y1Program(entries: entries.map { entry in
             feeds.indices.contains(entry.selectionIndex) ? entry.with(timing: 10 - feeds[entry.selectionIndex]) : entry
-        }, testShot: testShot)
+        }, model: model, testShot: testShot)
+    }
+
+    func withExtraSeconds(_ extras: [Int]) -> Y1Program {
+        Y1Program(entries: entries.enumerated().map { index, entry in
+            guard let extra = extras.at(index), extra > 0 else { return entry }
+            return entry.with(timing: ProgramLevels.timing(10 - entry.timing, extra: extra))
+        }, model: model, testShot: testShot)
     }
 
     func selectionVisit(_ report: FeedReport) -> Int? { report.visitFor(entries.count).map { entries[$0].selectionIndex } }
@@ -83,29 +92,12 @@ private func require(_ condition: Bool, _ message: @autoclosure () -> String) th
     if !condition { throw ProgramError(message: message()) }
 }
 
-// One pan value per whole aim level, left to right.
-private func lateral(_ neo: Bool) -> [Int] { ProgramLevels.neoAim.map { try! ShotGeometry.pan(Float($0), neo: neo) } }
+let elevationRaw = MachineModel.Y1.tables.elevations
 
-let elevationRaw = [1305, 1500, 1630, 1745, 1890, 2025, 2215, 2320, 2465, 2590, 2740, 2900]
-
-// Neo's speed levels as captured. The Y1's lowest wheel value is 140.
-private let neoWheels = [147, 154, 168, 182, 196, 205, 224, 238, 250]
-
-// Above 196 each step moves the bounce about 1 to 2 m, so the steps are smallest where the bounce changes most.
-private let advancedWheels = [154, 164, 174, 184, 196, 206, 212, 218, 224, 232, 240, 250]
-
-private func nearestAdvancedLevel(_ wheel: Int) -> Int {
-    advancedWheels.indices.min { abs(advancedWheels[$0] - wheel) < abs(advancedWheels[$1] - wheel) }! + 1
-}
-
-func advancedLevelForNeo(_ level: Int) -> Int { nearestAdvancedLevel(neoWheels[level.clamped(to: ProgramLevels.neoSpeed) - 1]) }
+func advancedLevelForNeo(_ level: Int) -> Int { MachineModel.Y1.tables.levelForNeo(level) }
 
 func wheelPair(_ speed: Int, _ spin: Int, neo: Bool = false) -> (a: Int, b: Int) {
-    let base = (neo ? neoWheels : advancedWheels)[speed - 1]
-    let difference = 14 * abs(spin)
-    let high = max(base, 140 + difference)
-    let low = high - difference
-    return spin >= 0 ? (high, low) : (low, high)
+    MachineModel.Y1.tables.wheelPair(speed, spin, neo: neo)
 }
 
 extension BasicShot {
@@ -153,13 +145,13 @@ func randomVisits(_ aims: [Float], _ random: inout KotlinRandom, limit: Int = Ra
 }
 
 extension BasicShot {
-    func positions(_ random: inout KotlinRandom, neo: Bool = false) throws -> [(pan: Int, count: Int)] {
-        let pan = { (aim: Float) in try ShotGeometry.pan(aim, neo: neo) }
+    func positions(_ random: inout KotlinRandom, model: MachineModel = .Y1, neo: Bool = false) throws -> [(pan: Int, count: Int)] {
+        let pan = { (aim: Float) in try ShotGeometry.pan(aim, neo: neo, model: model) }
         switch runMode {
         case .TWO_LINE:
             return [(try pan(-width), 1), (try pan(width), 1)]
         case .SWEEP:
-            let side = lateral(neo)
+            let side = neo ? model.tables.neoPans : model.tables.pans
             return (side + side.dropFirst().dropLast().reversed()).map { ($0, 1) }
         case .TWO_LINE_RANDOM, .OSCILLATE:
             return try randomVisits(randomAims(), &random).map { (try pan($0.aim), $0.count) }
@@ -168,58 +160,69 @@ extension BasicShot {
         }
     }
 
-    func entry(pan: Int, count: Int, index: Int, neo: Bool = false) throws -> MachineVisit {
+    func entry(pan: Int, count: Int, index: Int, model: MachineModel = .Y1, neo: Bool = false) throws -> MachineVisit {
         try require((neo ? ProgramLevels.neoSpeed : ProgramLevels.speed).contains(speed) && ProgramLevels.spin.contains(spin) &&
-                    ProgramLevels.angle.contains(angle) && ProgramLevels.feed.contains(feed) && ProgramLevels.count.contains(count),
+                    ProgramLevels.angle.contains(angle) && ProgramLevels.feed.contains(feed) &&
+                    (neo ? 1...20 : ProgramLevels.count).contains(count),
                     "Check the settings for shot \(index + 1).")
-        let wheels = wheelPair(speed, spin, neo: neo)
-        return MachineVisit(wheelA: wheels.a, wheelB: wheels.b, pan: pan, elevation: elevationRaw[angle / 5 - 1], count: count,
+        let wheels = model.tables.wheelPair(speed, spin, neo: neo)
+        return MachineVisit(wheelA: wheels.a, wheelB: wheels.b, pan: pan, elevation: model.tables.elevation(angle), count: count,
                             timing: 10 - feed, recovery: recoveryCheck && runMode != .NORMAL, selectionIndex: index)
     }
 
-    func testPan() throws -> Int {
+    func testPan(_ model: MachineModel = .Y1) throws -> Int {
         var random = KotlinRandom(seed: 0)
-        return try positions(&random)[0].pan
+        return try positions(&random, model: model)[0].pan
     }
 }
 
-func testShotProgram(_ step: Step) -> Result<Y1Program, Error> {
+func testShotProgram(_ step: Step, sport: Sport = .Tennis) -> Result<Y1Program, Error> {
     Result {
         try require((1...15).contains(step.target), "Choose a court target before testing.")
         let shot = BasicShot(speed: step.speed, angle: step.angle, spin: step.spin, feed: step.feed)
-        return Y1Program(entries: [try shot.entry(pan: try ShotGeometry.pan(step.heading), count: 1, index: 0)], testShot: true)
+        let model = sport.machine
+        let pan = try ShotGeometry.pan(step.heading, model: model)
+        return Y1Program(entries: [try shot.entry(pan: pan, count: 1, index: 0, model: model)], model: model, testShot: true)
     }
 }
 
-func testShotProgram(_ shot: BasicShot) -> Result<Y1Program, Error> {
+func testShotProgram(_ shot: BasicShot, sport: Sport = .Tennis) -> Result<Y1Program, Error> {
     Result {
-        let pan = try shot.testPan()
-        return Y1Program(entries: [try shot.with { $0.recoveryCheck = false }.entry(pan: pan, count: 1, index: 0)], testShot: true)
+        let model = sport.machine
+        let pan = try shot.testPan(model)
+        let entry = try shot.with { $0.recoveryCheck = false }.entry(pan: pan, count: 1, index: 0, model: model)
+        return Y1Program(entries: [entry], model: model, testShot: true)
     }
 }
 
 func machineProgram(_ drill: Drill?, _ preset: Preset?, seed: Int) -> Result<Y1Program, Error> {
     Result {
         var random = KotlinRandom(seed: seed)
+        let sport = drill?.customBag?.sport ?? drill?.placement.sport ?? preset?.placement.sport ?? .Tennis
+        let model = sport.machine
         var entries: [MachineVisit] = []
-        if let drill, let shot = drill.shot {
-            entries = try shot.positions(&random).map { try shot.entry(pan: $0.pan, count: $0.count, index: 0) }
+        if let shot = drill?.shot {
+            entries = try shot.positions(&random, model: model).map {
+                try shot.entry(pan: $0.pan, count: $0.count, index: 0, model: model)
+            }
         } else if let drill {
             entries = try drill.steps.enumerated().map { index, step in
                 try require((1...15).contains(step.target), "Choose a court target for shot \(index + 1).")
+                let pan = try ShotGeometry.pan(step.heading, model: model)
                 return try BasicShot(speed: step.speed, angle: step.angle, spin: step.spin, feed: step.feed)
-                    .entry(pan: try ShotGeometry.pan(step.heading), count: step.count, index: index)
+                    .entry(pan: pan, count: step.count.clamped(to: ProgramLevels.count), index: index, model: model)
             }
         } else if let preset {
             for (index, shot) in preset.shots.enumerated() {
-                for position in try shot.positions(&random) {
-                    entries.append(try shot.entry(pan: position.pan,
-                                                  count: (preset.visits[index].count * position.count).atMost(ProgramLevels.count.upperBound),
-                                                  index: index))
+                for position in try shot.positions(&random, model: model) {
+                    let count = min(preset.visits[index].count * position.count, ProgramLevels.count.upperBound)
+                    entries.append(try shot.entry(pan: position.pan, count: count, index: index, model: model))
                 }
             }
         }
         try require(!entries.isEmpty, "Add a shot to this drill before starting.")
-        return Y1Program(entries: entries)
+        let program = Y1Program(entries: entries, model: model)
+        try require(program.valid, "This drill has values the \(model.label) can't take.")
+        return program
     }
 }

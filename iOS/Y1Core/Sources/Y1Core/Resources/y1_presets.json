@@ -52,7 +52,7 @@
     "model": "Y1",
     "name": "Volleys",
     "singleShot": {
-      "feed": 9,
+      "feed": 10,
       "launchAngle": 25,
       "runMode": "TWO_LINE",
       "speed": 9,

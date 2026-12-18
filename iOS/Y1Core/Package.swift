@@ -9,7 +9,8 @@ let package = Package(
     products: [.library(name: "Y1Core", targets: ["Y1Core"])],
     targets: [
         .target(name: "Y1Core", resources: [.copy("Resources/y1_presets.json"), .copy("Resources/y1_advanced_drills.json"),
-                                          .copy("Resources/licenses")]),
+                                          .copy("Resources/y1_padel_advanced_drills.json"), .copy("Resources/y1_pickleball_advanced_drills.json"),
+                                          .copy("Resources/y1_legacy_drills.json"), .copy("Resources/licenses")]),
         .testTarget(name: "Y1CoreTests", dependencies: ["Y1Core"], resources: [.copy("Resources/neo-shot-settings.tsv")]),
     ]
 )

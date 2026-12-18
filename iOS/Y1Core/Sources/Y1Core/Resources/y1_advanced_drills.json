@@ -36,188 +36,200 @@
       "Mini-tennis",
       "Warmup"
     ],
-    "updatedAt": 0
+    "updatedAt": 0,
+    "note": "Stand near the service line.\n\nHit three relaxed forehands, then three backhands. Keep the swing loose and focus on clean contact before moving back to the baseline."
   },
   {
-    "name": "Baseline FH & BH",
-    "id": "adv-baseline-fh-bh",
-    "steps": [
-      {
-        "target": 12,
-        "id": "adv-baseline-fh-bh-s1",
-        "count": 3,
-        "speed": 12,
-        "angle": 25,
-        "interval": 1,
-        "feed": 8,
-        "spin": 0,
-        "aim": -2.5
-      },
-      {
-        "target": 14,
-        "id": "adv-baseline-fh-bh-s2",
-        "count": 3,
-        "speed": 12,
-        "angle": 25,
-        "interval": 1,
-        "feed": 8,
-        "spin": 0,
-        "aim": 2.5
-      }
-    ],
-    "bagPosition": "M2",
-    "customBag": null,
-    "shot": null,
-    "tags": [
-      "Backhand",
-      "Baseline",
-      "Forehand"
-    ],
-    "updatedAt": 0
-  },
-  {
-    "name": "Baseline Sweep",
-    "id": "adv-baseline-sweep",
+    "name": "Baseline Depth Mix",
+    "id": "adv-baseline-depth",
     "steps": [],
     "bagPosition": "M2",
     "customBag": null,
-    "shot": {
-      "speed": 12,
-      "angle": 25,
-      "spin": 0,
-      "feed": 8,
-      "runMode": "SWEEP",
-      "recoveryCheck": false,
-      "aim": 0,
-      "spread": null
+    "shot": null,
+    "graph": {
+      "states": [
+        {
+          "members": [
+            {
+              "target": 12,
+              "id": "adv-baseline-depth-n1-s2",
+              "count": 1,
+              "speed": 12,
+              "angle": 30,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": -5
+            },
+            {
+              "target": 12,
+              "id": "adv-baseline-depth-n1-s3",
+              "count": 1,
+              "speed": 12,
+              "angle": 25,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": -5
+            }
+          ],
+          "x": 224.0,
+          "y": 64.0,
+          "id": "adv-baseline-depth-n1",
+          "chances": {
+            "adv-baseline-depth-n2": 65,
+            "adv-baseline-depth-n1": 25,
+            "adv-baseline-depth-n3": 10
+          },
+          "badgeNumber": 1
+        },
+        {
+          "members": [
+            {
+              "target": 14,
+              "id": "adv-baseline-depth-n2-s2",
+              "count": 1,
+              "speed": 12,
+              "angle": 30,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": 5
+            },
+            {
+              "target": 14,
+              "id": "adv-baseline-depth-n2-s3",
+              "count": 1,
+              "speed": 12,
+              "angle": 25,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": 5
+            }
+          ],
+          "x": 224.0,
+          "y": 224.0,
+          "id": "adv-baseline-depth-n2",
+          "chances": {
+            "adv-baseline-depth-n1": 65,
+            "adv-baseline-depth-n2": 25,
+            "adv-baseline-depth-n4": 10
+          },
+          "badgeNumber": 2
+        },
+        {
+          "members": [
+            {
+              "target": 7,
+              "id": "adv-baseline-depth-n1-s1",
+              "count": 1,
+              "speed": 10,
+              "angle": 30,
+              "interval": 1,
+              "feed": 9,
+              "spin": 1,
+              "aim": -5
+            }
+          ],
+          "x": 44.0,
+          "y": 64.0,
+          "id": "adv-baseline-depth-n3",
+          "chances": {
+            "adv-baseline-depth-n1": 100
+          },
+          "badgeNumber": 3,
+          "extraSeconds": {
+            "adv-baseline-depth-n1": 2
+          }
+        },
+        {
+          "members": [
+            {
+              "target": 9,
+              "id": "adv-baseline-depth-n2-s1",
+              "count": 1,
+              "speed": 10,
+              "angle": 30,
+              "interval": 1,
+              "feed": 9,
+              "spin": 1,
+              "aim": 5
+            }
+          ],
+          "x": 44.0,
+          "y": 224.0,
+          "id": "adv-baseline-depth-n4",
+          "chances": {
+            "adv-baseline-depth-n2": 100
+          },
+          "badgeNumber": 4,
+          "extraSeconds": {
+            "adv-baseline-depth-n2": 2
+          }
+        }
+      ],
+      "startId": "adv-baseline-depth-n2"
     },
     "tags": [
+      "Backhand",
       "Baseline",
-      "Footwork"
+      "Footwork",
+      "Forehand"
     ],
-    "updatedAt": 0
+    "updatedAt": 0,
+    "note": "Rally from behind the baseline.\n\nForehands and backhands come at mixed depths. Some land shorter, others push you deep.\n\nAdjust forward and back on every shot, not just side to side."
   },
   {
-    "name": "Deep BH → Approach FH",
-    "id": "adv-backhand-squeeze",
+    "name": "Inside-Out FH & Recovery",
+    "id": "adv-inside-out",
     "steps": [
       {
         "target": 12,
-        "id": "adv-backhand-squeeze-s1",
+        "id": "adv-inside-out-s1",
         "count": 1,
-        "speed": 11,
-        "angle": 35,
+        "speed": 12,
+        "angle": 25,
         "interval": 1,
-        "feed": 8,
-        "spin": 0,
-        "aim": -2.5
-      },
-      {
-        "target": 12,
-        "id": "adv-backhand-squeeze-s2",
-        "count": 1,
-        "speed": 11,
-        "angle": 35,
-        "interval": 1,
-        "feed": 8,
-        "spin": 0,
+        "feed": 9,
+        "spin": 1,
         "aim": -5
       },
       {
-        "target": 11,
-        "id": "adv-backhand-squeeze-s3",
-        "count": 1,
-        "speed": 11,
-        "angle": 35,
-        "interval": 1,
-        "feed": 8,
-        "spin": 0,
-        "aim": -7.5
-      },
-      {
-        "target": 8,
-        "id": "adv-backhand-squeeze-s4",
+        "target": 7,
+        "id": "adv-inside-out-s2",
         "count": 1,
         "speed": 8,
-        "angle": 30,
+        "angle": 40,
+        "interval": 1,
+        "feed": 9,
+        "spin": 1,
+        "aim": -5
+      },
+      {
+        "target": 13,
+        "id": "adv-inside-out-s3",
+        "count": 1,
+        "speed": 12,
+        "angle": 25,
         "interval": 1,
         "feed": 7,
         "spin": 0,
-        "aim": 2.5
+        "aim": 0
       }
     ],
-    "bagPosition": "BASELINE",
+    "bagPosition": "M2",
     "customBag": null,
     "shot": null,
     "graph": null,
     "tags": [
-      "Backhand",
+      "Baseline",
       "Footwork",
       "Forehand",
       "Offense"
     ],
-    "updatedAt": 0
-  },
-  {
-    "name": "Deep FH → Approach BH",
-    "id": "adv-forehand-squeeze",
-    "steps": [
-      {
-        "target": 14,
-        "id": "adv-forehand-squeeze-s1",
-        "count": 1,
-        "speed": 11,
-        "angle": 35,
-        "interval": 1,
-        "feed": 8,
-        "spin": 0,
-        "aim": 2.5
-      },
-      {
-        "target": 14,
-        "id": "adv-forehand-squeeze-s2",
-        "count": 1,
-        "speed": 11,
-        "angle": 35,
-        "interval": 1,
-        "feed": 8,
-        "spin": 0,
-        "aim": 5
-      },
-      {
-        "target": 15,
-        "id": "adv-forehand-squeeze-s3",
-        "count": 1,
-        "speed": 11,
-        "angle": 35,
-        "interval": 1,
-        "feed": 8,
-        "spin": 0,
-        "aim": 7.5
-      },
-      {
-        "target": 8,
-        "id": "adv-forehand-squeeze-s4",
-        "count": 1,
-        "speed": 8,
-        "angle": 30,
-        "interval": 1,
-        "feed": 7,
-        "spin": 0,
-        "aim": -2.5
-      }
-    ],
-    "bagPosition": "BASELINE",
-    "customBag": null,
-    "shot": null,
-    "graph": null,
-    "tags": [
-      "Backhand",
-      "Footwork",
-      "Forehand",
-      "Offense"
-    ],
-    "updatedAt": 0
+    "updatedAt": 0,
+    "note": "Start behind the baseline.\n\nHit a crosscourt backhand off the first deep ball, then run around the shorter one for an inside-out forehand.\n\nRecover back to the middle for the third ball."
   },
   {
     "name": "Wrong-Foot Corners",
@@ -242,8 +254,8 @@
               "aim": -5
             }
           ],
-          "x": 101.33334,
-          "y": 79.33333,
+          "x": 55.0,
+          "y": 154.0,
           "id": "adv-wrong-foot-n1",
           "chances": {
             "adv-wrong-foot-n2": 80,
@@ -265,8 +277,8 @@
               "aim": 5
             }
           ],
-          "x": 275.45126,
-          "y": 83.46502,
+          "x": 315.0,
+          "y": 154.0,
           "id": "adv-wrong-foot-n2",
           "chances": {
             "adv-wrong-foot-n1": 80,
@@ -283,18 +295,21 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 8,
+              "feed": 9,
               "spin": 0,
               "aim": -7.5
             }
           ],
-          "x": 39.558014,
-          "y": 234.00595,
+          "x": 145.0,
+          "y": 46.0,
           "id": "adv-wrong-foot-n3",
           "chances": {
             "adv-wrong-foot-n2": 100
           },
-          "badgeNumber": 3
+          "badgeNumber": 3,
+          "extraSeconds": {
+            "adv-wrong-foot-n2": 1
+          }
         },
         {
           "members": [
@@ -305,55 +320,79 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 8,
+              "feed": 9,
               "spin": 0,
               "aim": 7.5
             }
           ],
-          "x": 331.11243,
-          "y": 236.59671,
+          "x": 225.0,
+          "y": 262.0,
           "id": "adv-wrong-foot-n4",
           "chances": {
             "adv-wrong-foot-n1": 100
           },
-          "badgeNumber": 4
+          "badgeNumber": 4,
+          "extraSeconds": {
+            "adv-wrong-foot-n1": 1
+          }
         }
       ],
-      "startId": "adv-wrong-foot-n2",
-      "length": 25,
-      "balls": null
+      "startId": "adv-wrong-foot-n2"
     },
     "tags": [
       "Baseline",
       "Footwork"
     ],
-    "updatedAt": 0
+    "updatedAt": 0,
+    "note": "Stay behind the baseline and rally from corner to corner.\n\nEvery so often, a wider ball comes back behind you to catch you wrong-footed. Stay balanced on your split-step so you can push back the other way."
   },
   {
-    "name": "Deep BH → Inside-Out FH",
-    "id": "adv-inside-out",
+    "name": "Four-Type Adaptation",
+    "id": "adv-four-texture",
     "steps": [
       {
+        "target": 14,
+        "id": "adv-four-texture-s1",
+        "count": 1,
+        "speed": 12,
+        "angle": 25,
+        "interval": 1,
+        "feed": 6,
+        "spin": 0,
+        "aim": 5
+      },
+      {
         "target": 12,
-        "id": "adv-inside-out-s1",
-        "count": 2,
+        "id": "adv-four-texture-s2",
+        "count": 1,
+        "speed": 11,
+        "angle": 55,
+        "interval": 1,
+        "feed": 9,
+        "spin": 2,
+        "aim": -5
+      },
+      {
+        "target": 8,
+        "id": "adv-four-texture-s3",
+        "count": 1,
         "speed": 12,
         "angle": 25,
         "interval": 1,
         "feed": 8,
-        "spin": 0,
-        "aim": -5
+        "spin": -2,
+        "aim": 0
       },
       {
-        "target": 7,
-        "id": "adv-inside-out-s2",
+        "target": 3,
+        "id": "adv-four-texture-s4",
         "count": 1,
-        "speed": 7,
-        "angle": 40,
+        "speed": 6,
+        "angle": 35,
         "interval": 1,
-        "feed": 8,
-        "spin": 0,
-        "aim": -5
+        "feed": 9,
+        "spin": -1,
+        "aim": 0
       }
     ],
     "bagPosition": "M2",
@@ -361,88 +400,137 @@
     "shot": null,
     "graph": null,
     "tags": [
+      "Baseline",
+      "Drop",
       "Footwork",
-      "Forehand",
-      "Offense"
+      "Slice"
     ],
-    "updatedAt": 0
+    "updatedAt": 0,
+    "note": "Start behind the baseline.\n\nFirst comes a fast flat forehand, followed by a high moonball to your backhand. Take the moonball early or drop back behind it.\n\nNext, get low to lift the skidding slice, then sprint in for the drop shot and jog back."
   },
   {
-    "name": "Wide Defense → Attack",
-    "id": "adv-defend-strike",
-    "steps": [],
+    "name": "Approach FH, Volley & Finish",
+    "id": "adv-approach-fh",
+    "steps": [
+      {
+        "target": 12,
+        "id": "adv-approach-fh-s1",
+        "count": 1,
+        "speed": 12,
+        "angle": 25,
+        "interval": 1,
+        "feed": 6,
+        "spin": 0,
+        "aim": -5
+      },
+      {
+        "target": 9,
+        "id": "adv-approach-fh-s2",
+        "count": 1,
+        "speed": 7,
+        "angle": 35,
+        "interval": 1,
+        "feed": 9,
+        "spin": 0,
+        "aim": 5
+      },
+      {
+        "target": 8,
+        "id": "adv-approach-fh-s3",
+        "count": 1,
+        "speed": 12,
+        "angle": 20,
+        "interval": 1,
+        "feed": 9,
+        "spin": 2,
+        "aim": 0
+      },
+      {
+        "target": 8,
+        "id": "adv-approach-fh-s4",
+        "count": 1,
+        "speed": 6,
+        "angle": 60,
+        "interval": 1,
+        "feed": 10,
+        "spin": 0,
+        "aim": 0
+      }
+    ],
     "bagPosition": "M2",
     "customBag": null,
     "shot": null,
-    "graph": {
-      "states": [
-        {
-          "members": [
-            {
-              "target": 11,
-              "id": "adv-defend-strike-n1-s1",
-              "count": 1,
-              "speed": 12,
-              "angle": 30,
-              "interval": 1,
-              "feed": 7,
-              "spin": -1,
-              "aim": -10
-            },
-            {
-              "target": 15,
-              "id": "adv-defend-strike-n1-s2",
-              "count": 1,
-              "speed": 12,
-              "angle": 30,
-              "interval": 1,
-              "feed": 7,
-              "spin": -1,
-              "aim": 10
-            }
-          ],
-          "x": 180.0,
-          "y": 20.0,
-          "id": "adv-defend-strike-n1",
-          "chances": {
-            "adv-defend-strike-n1": 70,
-            "adv-defend-strike-n2": 30
-          },
-          "badgeNumber": 1
-        },
-        {
-          "members": [
-            {
-              "target": 8,
-              "id": "adv-defend-strike-n2-s1",
-              "count": 1,
-              "speed": 7,
-              "angle": 40,
-              "interval": 1,
-              "feed": 8,
-              "spin": 0,
-              "aim": 0
-            }
-          ],
-          "x": 180.0,
-          "y": 200.0,
-          "id": "adv-defend-strike-n2",
-          "chances": {
-            "adv-defend-strike-n1": 100
-          },
-          "badgeNumber": 2
-        }
-      ],
-      "startId": "adv-defend-strike-n1",
-      "length": 25,
-      "balls": null
-    },
+    "graph": null,
     "tags": [
-      "Baseline",
-      "Defense",
-      "Offense"
+      "Forehand",
+      "Net",
+      "Offense",
+      "Volley"
     ],
-    "updatedAt": 0
+    "updatedAt": 0,
+    "note": "Start behind the baseline.\n\nHit a deep backhand, then step into the short forehand approach and follow it forward.\n\nSplit-step for the low first volley, put away the overhead, and jog back."
+  },
+  {
+    "name": "Approach BH, Volley & Finish",
+    "id": "adv-approach-bh",
+    "steps": [
+      {
+        "target": 14,
+        "id": "adv-approach-bh-s1",
+        "count": 1,
+        "speed": 12,
+        "angle": 25,
+        "interval": 1,
+        "feed": 6,
+        "spin": 0,
+        "aim": 5
+      },
+      {
+        "target": 7,
+        "id": "adv-approach-bh-s2",
+        "count": 1,
+        "speed": 7,
+        "angle": 35,
+        "interval": 1,
+        "feed": 9,
+        "spin": 0,
+        "aim": -5
+      },
+      {
+        "target": 8,
+        "id": "adv-approach-bh-s3",
+        "count": 1,
+        "speed": 12,
+        "angle": 20,
+        "interval": 1,
+        "feed": 9,
+        "spin": 2,
+        "aim": 0
+      },
+      {
+        "target": 8,
+        "id": "adv-approach-bh-s4",
+        "count": 1,
+        "speed": 6,
+        "angle": 60,
+        "interval": 1,
+        "feed": 10,
+        "spin": 0,
+        "aim": 0
+      }
+    ],
+    "bagPosition": "M2",
+    "customBag": null,
+    "shot": null,
+    "graph": null,
+    "tags": [
+      "Backhand",
+      "Net",
+      "Offense",
+      "Volley"
+    ],
+    "updatedAt": 0,
+    "note": "Start behind the baseline.\n\nHit a deep forehand, then step into the short backhand approach and follow it forward.\n\nSplit-step for the low first volley, put away the overhead, and jog back."
   },
   {
     "name": "Surprise Approach",
@@ -453,86 +541,6 @@
     "shot": null,
     "graph": {
       "states": [
-        {
-          "members": [
-            {
-              "target": 4,
-              "id": "adv-ambush-n1-s1",
-              "count": 1,
-              "speed": 5,
-              "angle": 55,
-              "interval": 1,
-              "feed": 9,
-              "spin": 0,
-              "aim": 5
-            },
-            {
-              "target": 2,
-              "id": "adv-ambush-n1-s2",
-              "count": 1,
-              "speed": 5,
-              "angle": 55,
-              "interval": 1,
-              "feed": 9,
-              "spin": 0,
-              "aim": -5
-            }
-          ],
-          "x": 218.55547,
-          "y": 124.392265,
-          "id": "adv-ambush-n1",
-          "chances": {
-            "adv-ambush-n1": 0,
-            "adv-ambush-n2": 100
-          },
-          "badgeNumber": 3
-        },
-        {
-          "members": [
-            {
-              "target": 8,
-              "id": "adv-ambush-n2-s1",
-              "count": 1,
-              "speed": 11,
-              "angle": 20,
-              "interval": 1,
-              "feed": 7,
-              "spin": 0,
-              "aim": 0
-            }
-          ],
-          "x": 218.25336,
-          "y": 228.47112,
-          "id": "adv-ambush-n2",
-          "chances": {
-            "adv-ambush-n2": 0,
-            "adv-ambush-n3": 100
-          },
-          "badgeNumber": 4
-        },
-        {
-          "members": [
-            {
-              "target": 13,
-              "id": "adv-ambush-n3-s1",
-              "count": 1,
-              "speed": 12,
-              "angle": 25,
-              "interval": 1,
-              "feed": 3,
-              "spin": 0,
-              "aim": 0
-            }
-          ],
-          "x": 71.00044,
-          "y": 227.84782,
-          "id": "adv-ambush-n3",
-          "chances": {
-            "adv-ambush-n3": 0,
-            "adv-ambush-n4": 100
-          },
-          "badgeNumber": 5
-        },
         {
           "members": [
             {
@@ -564,167 +572,92 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 8,
+              "feed": 9,
               "spin": 1,
               "aim": 5
             }
           ],
-          "x": 217.266,
-          "y": 13.333323,
+          "x": 180.0,
+          "y": 45.0,
           "id": "adv-ambush-n4",
           "chances": {
             "adv-ambush-n4": 80,
             "adv-ambush-n1": 20
-          },
-          "badgeNumber": 6
-        }
-      ],
-      "startId": "adv-ambush-n4",
-      "length": 25,
-      "balls": null
-    },
-    "tags": [
-      "Baseline",
-      "Offense",
-      "Volley"
-    ],
-    "updatedAt": 0
-  },
-  {
-    "name": "Rally → Drop → Lob",
-    "id": "adv-drop-chase",
-    "steps": [],
-    "bagPosition": "M2",
-    "customBag": null,
-    "shot": null,
-    "graph": {
-      "states": [
-        {
-          "members": [
-            {
-              "target": 12,
-              "id": "adv-drop-chase-n1-s1",
-              "count": 1,
-              "speed": 12,
-              "angle": 25,
-              "interval": 1,
-              "feed": 9,
-              "spin": 0,
-              "aim": -5
-            },
-            {
-              "target": 14,
-              "id": "adv-drop-chase-n1-s2",
-              "count": 1,
-              "speed": 12,
-              "angle": 25,
-              "interval": 1,
-              "feed": 9,
-              "spin": 0,
-              "aim": 5
-            }
-          ],
-          "x": 143.81436,
-          "y": 20.0,
-          "id": "adv-drop-chase-n1",
-          "chances": {
-            "adv-drop-chase-n1": 80,
-            "adv-drop-chase-n2": 20
           },
           "badgeNumber": 1
         },
         {
           "members": [
             {
-              "target": 2,
-              "id": "adv-drop-chase-n2-s1",
-              "count": 1,
-              "speed": 5,
-              "angle": 40,
-              "interval": 1,
-              "feed": 8,
-              "spin": 0,
-              "aim": -5
-            },
-            {
               "target": 4,
-              "id": "adv-drop-chase-n2-s2",
+              "id": "adv-ambush-n1-s1",
               "count": 1,
               "speed": 5,
-              "angle": 40,
+              "angle": 55,
               "interval": 1,
-              "feed": 8,
+              "feed": 9,
               "spin": 0,
               "aim": 5
+            },
+            {
+              "target": 2,
+              "id": "adv-ambush-n1-s2",
+              "count": 1,
+              "speed": 5,
+              "angle": 55,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": -5
             }
           ],
-          "x": 60.0,
-          "y": 200.0,
-          "id": "adv-drop-chase-n2",
+          "x": 265.0,
+          "y": 180.0,
+          "id": "adv-ambush-n1",
           "chances": {
-            "adv-drop-chase-n3": 100
+            "adv-ambush-n2": 100
           },
           "badgeNumber": 2
         },
         {
           "members": [
             {
-              "target": 13,
-              "id": "adv-drop-chase-n3-s1",
+              "target": 8,
+              "id": "adv-ambush-n2-s1",
               "count": 1,
-              "speed": 8,
-              "angle": 60,
+              "speed": 11,
+              "angle": 20,
               "interval": 1,
               "feed": 7,
               "spin": 0,
               "aim": 0
             }
           ],
-          "x": 300.0,
-          "y": 200.0,
-          "id": "adv-drop-chase-n3",
+          "x": 95.0,
+          "y": 245.0,
+          "id": "adv-ambush-n2",
           "chances": {
-            "adv-drop-chase-n4": 100
+            "adv-ambush-n4": 100
           },
-          "badgeNumber": 3
-        },
-        {
-          "members": [
-            {
-              "target": 13,
-              "id": "adv-drop-chase-n4-s1",
-              "count": 1,
-              "speed": 12,
-              "angle": 25,
-              "interval": 1,
-              "feed": 7,
-              "spin": 0,
-              "aim": 0
-            }
-          ],
-          "x": 299.77676,
-          "y": 77.591385,
-          "id": "adv-drop-chase-n4",
-          "chances": {
-            "adv-drop-chase-n1": 100
-          },
-          "badgeNumber": 4
+          "badgeNumber": 3,
+          "extraSeconds": {
+            "adv-ambush-n4": 4
+          }
         }
       ],
-      "startId": "adv-drop-chase-n1",
-      "length": 25,
-      "balls": null
+      "startId": "adv-ambush-n4"
     },
     "tags": [
-      "Defense",
-      "Footwork",
-      "Lob"
+      "Baseline",
+      "Offense",
+      "Volley"
     ],
-    "updatedAt": 0
+    "updatedAt": 0,
+    "note": "Rally behind the baseline and wait for the short ball.\n\nWhen it drops in, sprint forward for the approach and step in to put the volley away.\n\nYou get a short pause after the volley to jog back to the baseline."
   },
   {
-    "name": "Volleys → Lob",
-    "id": "adv-lob-alarm",
+    "name": "Rapid Volley Mix",
+    "id": "adv-volley-mix",
     "steps": [],
     "bagPosition": "M2",
     "customBag": null,
@@ -734,57 +667,72 @@
         {
           "members": [
             {
-              "target": 7,
-              "id": "adv-lob-alarm-n1-s1",
-              "count": 1,
-              "speed": 12,
-              "angle": 20,
-              "interval": 1,
-              "feed": 9,
-              "spin": 0,
-              "aim": -5
-            },
-            {
               "target": 9,
-              "id": "adv-lob-alarm-n1-s2",
+              "id": "adv-volley-mix-n1-s1",
               "count": 1,
               "speed": 12,
               "angle": 20,
               "interval": 1,
-              "feed": 9,
+              "feed": 10,
               "spin": 0,
-              "aim": 5
+              "aim": 7.5
             }
           ],
-          "x": 208.10193,
-          "y": 58.38095,
-          "id": "adv-lob-alarm-n1",
+          "x": 325.0,
+          "y": 105.0,
+          "id": "adv-volley-mix-n1",
           "chances": {
-            "adv-lob-alarm-n1": 90,
-            "adv-lob-alarm-n2": 10
+            "adv-volley-mix-n2": 45,
+            "adv-volley-mix-n3": 25,
+            "adv-volley-mix-n4": 30
           },
           "badgeNumber": 1
         },
         {
           "members": [
             {
-              "target": 13,
-              "id": "adv-lob-alarm-n2-s1",
+              "target": 7,
+              "id": "adv-volley-mix-n2-s1",
               "count": 1,
-              "speed": 8,
-              "angle": 60,
+              "speed": 12,
+              "angle": 20,
               "interval": 1,
-              "feed": 9,
+              "feed": 10,
+              "spin": 0,
+              "aim": -7.5
+            }
+          ],
+          "x": 35.0,
+          "y": 105.0,
+          "id": "adv-volley-mix-n2",
+          "chances": {
+            "adv-volley-mix-n1": 45,
+            "adv-volley-mix-n3": 25,
+            "adv-volley-mix-n4": 30
+          },
+          "badgeNumber": 2
+        },
+        {
+          "members": [
+            {
+              "target": 8,
+              "id": "adv-volley-mix-n3-s1",
+              "count": 1,
+              "speed": 12,
+              "angle": 15,
+              "interval": 1,
+              "feed": 10,
               "spin": 0,
               "aim": 0
             }
           ],
-          "x": 212.19048,
-          "y": 225.84636,
-          "id": "adv-lob-alarm-n2",
+          "x": 180.0,
+          "y": 30.0,
+          "id": "adv-volley-mix-n3",
           "chances": {
-            "adv-lob-alarm-n3": 50,
-            "adv-lob-alarm-n4": 50
+            "adv-volley-mix-n1": 35,
+            "adv-volley-mix-n2": 35,
+            "adv-volley-mix-n4": 30
           },
           "badgeNumber": 3
         },
@@ -792,56 +740,47 @@
           "members": [
             {
               "target": 7,
-              "id": "adv-lob-alarm-n3-s1",
+              "id": "adv-volley-mix-n4-s1",
               "count": 1,
               "speed": 12,
               "angle": 20,
               "interval": 1,
-              "feed": 3,
-              "spin": 0,
+              "feed": 10,
+              "spin": 2,
               "aim": -5
-            }
-          ],
-          "x": 97.58594,
-          "y": 194.66455,
-          "id": "adv-lob-alarm-n3",
-          "chances": {
-            "adv-lob-alarm-n1": 100
-          },
-          "badgeNumber": 4
-        },
-        {
-          "members": [
+            },
             {
               "target": 9,
-              "id": "adv-lob-alarm-n4-s1",
+              "id": "adv-volley-mix-n4-s2",
               "count": 1,
               "speed": 12,
               "angle": 20,
               "interval": 1,
-              "feed": 3,
-              "spin": 0,
+              "feed": 10,
+              "spin": 2,
               "aim": 5
             }
           ],
-          "x": 322.55576,
-          "y": 194.50053,
-          "id": "adv-lob-alarm-n4",
+          "x": 180.0,
+          "y": 285.0,
+          "id": "adv-volley-mix-n4",
           "chances": {
-            "adv-lob-alarm-n1": 100
+            "adv-volley-mix-n1": 40,
+            "adv-volley-mix-n2": 40,
+            "adv-volley-mix-n3": 20
           },
-          "badgeNumber": 5
+          "badgeNumber": 4
         }
       ],
-      "startId": "adv-lob-alarm-n1",
-      "length": 25,
-      "balls": null
+      "startId": "adv-volley-mix-n1"
     },
     "tags": [
-      "Lob",
+      "Footwork",
+      "Net",
       "Volley"
     ],
-    "updatedAt": 0
+    "updatedAt": 0,
+    "note": "Stand halfway between the net and the service line with your racket up.\n\nBalls come fast in a random mix: wide forehand and backhand volleys, body shots, and low dipping topspin.\n\nKeep your swing short and stay light on your feet."
   },
   {
     "name": "Match Play Mix",
@@ -869,7 +808,7 @@
               "target": 13,
               "id": "adv-match-chaos-n1-s2",
               "count": 1,
-              "speed": 11,
+              "speed": 12,
               "angle": 25,
               "interval": 1,
               "feed": 9,
@@ -924,13 +863,16 @@
               "aim": 10
             }
           ],
-          "x": -58.256977,
-          "y": 166.09932,
+          "x": -58.0,
+          "y": 166.0,
           "id": "adv-match-chaos-n2",
           "chances": {
             "adv-match-chaos-n5": 100
           },
-          "badgeNumber": 2
+          "badgeNumber": 2,
+          "extraSeconds": {
+            "adv-match-chaos-n5": 1
+          }
         },
         {
           "members": [
@@ -941,7 +883,7 @@
               "speed": 6,
               "angle": 55,
               "interval": 1,
-              "feed": 8,
+              "feed": 9,
               "spin": 0,
               "aim": 2.5
             },
@@ -952,18 +894,21 @@
               "speed": 6,
               "angle": 55,
               "interval": 1,
-              "feed": 8,
+              "feed": 9,
               "spin": 0,
               "aim": -2.5
             }
           ],
-          "x": 90.088165,
-          "y": 168.28125,
+          "x": 90.0,
+          "y": 168.0,
           "id": "adv-match-chaos-n3",
           "chances": {
             "adv-match-chaos-n5": 100
           },
-          "badgeNumber": 3
+          "badgeNumber": 3,
+          "extraSeconds": {
+            "adv-match-chaos-n5": 1
+          }
         },
         {
           "members": [
@@ -990,8 +935,8 @@
               "aim": 2.5
             }
           ],
-          "x": 286.0997,
-          "y": 163.05803,
+          "x": 286.0,
+          "y": 163.0,
           "id": "adv-match-chaos-n4",
           "chances": {
             "adv-match-chaos-n5": 100
@@ -1001,19 +946,19 @@
         {
           "members": [
             {
-              "target": 13,
+              "target": 8,
               "id": "adv-match-chaos-n5-s1",
               "count": 1,
-              "speed": 11,
+              "speed": 10,
               "angle": 30,
               "interval": 1,
-              "feed": 7,
-              "spin": 0,
+              "feed": 8,
+              "spin": 1,
               "aim": 0
             }
           ],
-          "x": 180.78952,
-          "y": 328.44305,
+          "x": 181.0,
+          "y": 328.0,
           "id": "adv-match-chaos-n5",
           "chances": {
             "adv-match-chaos-n1": 100
@@ -1021,15 +966,14 @@
           "badgeNumber": 5
         }
       ],
-      "startId": "adv-match-chaos-n1",
-      "length": 25,
-      "balls": null
+      "startId": "adv-match-chaos-n1"
     },
     "tags": [
       "Baseline",
       "Footwork",
       "Match play"
     ],
-    "updatedAt": 0
+    "updatedAt": 0,
+    "note": "Play out points from behind the baseline.\n\nThe machine mixes wide drives, short floaters, and deep slices into a normal baseline rally.\n\nReact to each change of pace, then use the middle ball to recover your position."
   }
 ]

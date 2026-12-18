@@ -400,6 +400,8 @@ private struct Stat: View {
 /// text that fits them all on one line; when even the smallest does not fit, they form two rows with aligned columns.
 struct StatsRow: View {
     let stats: [Detail]
+    @Environment(\.feedSeconds) private var feedSeconds
+    private var shown: [Detail] { stats.map { $0.showingFeedSeconds(feedSeconds) } }
     var fit = false
     @State private var room: CGFloat = 0
 
@@ -407,7 +409,7 @@ struct StatsRow: View {
         Group {
             if !fit {
                 HStack(alignment: .top, spacing: 0) {
-                    ForEach(stats, id: \.name) { Stat(detail: $0, size: StatSizes[0]).frame(maxWidth: .infinity, alignment: .leading) }
+                    ForEach(shown, id: \.name) { Stat(detail: $0, size: StatSizes[0]).frame(maxWidth: .infinity, alignment: .leading) }
                 }
             } else {
                 fitted
@@ -418,13 +420,13 @@ struct StatsRow: View {
     }
 
     @ViewBuilder private var fitted: some View {
-        let widths = StatSizes.map { size in stats.map { max(textWidth($0.name, size.label), textWidth($0.value, size.value)) } }
+        let widths = StatSizes.map { size in shown.map { max(textWidth($0.name, size.label), textWidth($0.value, size.value)) } }
         let line = room <= 0 ? 0 : StatSizes.indices.first { i in
             widths[i].reduce(0, +) + StatSizes[i].gap * CGFloat(stats.count - 1) <= room
         }
         if let line {
             HStack(alignment: .top, spacing: StatSizes[line].gap) {
-                ForEach(stats, id: \.name) { Stat(detail: $0, size: StatSizes[line]) }
+                ForEach(shown, id: \.name) { Stat(detail: $0, size: StatSizes[line]) }
             }
         } else {
             let size = StatSizes[StatGridSize]
@@ -435,7 +437,7 @@ struct StatsRow: View {
                     ForEach(0..<2, id: \.self) { row in
                         HStack(alignment: .top, spacing: size.gap) {
                             ForEach(0..<columns, id: \.self) { c in
-                                if let detail = stats.at(row * columns + c) {
+                                if let detail = shown.at(row * columns + c) {
                                     Stat(detail: detail, size: size).frame(width: columnWidths[c], alignment: .leading)
                                 }
                             }
@@ -444,7 +446,7 @@ struct StatsRow: View {
                 }
             } else {
                 FlowLayout(spacing: size.gap, lineSpacing: 6) {
-                    ForEach(stats, id: \.name) { Stat(detail: $0, size: size) }
+                    ForEach(shown, id: \.name) { Stat(detail: $0, size: size) }
                 }
             }
         }
@@ -455,13 +457,15 @@ struct StatsRow: View {
 /// ends at the right edge. Keep each label and its value together if the settings wrap.
 struct SelectionStats: View {
     let stats: [Detail]
+    @Environment(\.feedSeconds) private var feedSeconds
+    private var shown: [Detail] { stats.map { $0.showingFeedSeconds(feedSeconds) } }
     let mode: RunMode
     @Environment(\.palette) private var palette
 
     var body: some View {
         let size = StatSizes[StatGridSize]
         FlowLayout(spacing: 8, maxSpacing: 40) {
-            ForEach(stats, id: \.name) { Stat(detail: $0, size: size) }
+            ForEach(shown, id: \.name) { Stat(detail: $0, size: size) }
             VStack(alignment: .leading, spacing: 0) {
                 Text("Mode").textStyle(size.label).foregroundStyle(palette.onSurfaceVariant).lineLimit(1)
                 ModeTag(mode: mode).padding(.top, 3)

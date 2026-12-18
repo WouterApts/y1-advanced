@@ -169,14 +169,30 @@ final class AppNavigation {
         if connection.state.connected == nil { dialog = .connectToStart(request) } else { startLive(request) }
     }
 
+    func mismatch() -> AppDialog? {
+        let link = connection.state
+        guard let machine = link.connected, let model = link.model, model != store.sport.machine else { return nil }
+        return .machineMismatch(machine: machine, model: model)
+    }
+
+    func switchSport(_ sport: Sport) {
+        dialog = nil
+        guard store.sport != sport else { return }
+        store.chooseSport(sport)
+        path = []
+    }
+
     /// Opening the live session uploads the drill, which can move the Y1. Show the warning first.
     func startLive(_ request: SessionRequest) {
+        if let mismatch = mismatch() { dialog = mismatch; return }
         if store.warning { dialog = .warning(request) } else { openSession(request, live: true) }
     }
 
     func afterWarning(_ request: SessionRequest) {
         // The link can drop while the warning is open. Connect again instead of opening a session without the Y1.
-        if connection.state.connected == nil { dialog = .connectToStart(request) } else { openSession(request, live: true) }
+        if connection.state.connected == nil { dialog = .connectToStart(request) }
+        else if let mismatch = mismatch() { dialog = mismatch }
+        else { openSession(request, live: true) }
     }
 
     func connect(_ panel: AppDialog = .connect()) {
@@ -190,19 +206,20 @@ final class AppNavigation {
     func confirmTestShot(_ warning: AppDialog) {
         guard dialog == warning, case let .confirmTestShot(step) = warning else { return }
         dialog = nil
-        checkTestShot(testShotProgram(step)) { [connection] in connection.sendTestShot($0) }
+        checkTestShot(testShotProgram(step, sport: store.sport)) { [connection] in connection.sendTestShot($0) }
     }
 
     func confirmCalibrationShot(_ warning: AppDialog) {
         guard dialog == warning, case let .confirmCalibrationShot(visit) = warning else { return }
         dialog = nil
-        checkTestShot(.success(Y1Program(entries: [visit.with(count: 1)], testShot: true))) { [weak self] ready in
+        checkTestShot(.success(Y1Program(entries: [visit.with(count: 1)], model: store.sport.machine, testShot: true))) { [weak self] ready in
             self?.connection.sendTestShot(ready)
             self?.calibrationShotSent += 1
         }
     }
 
     private func checkTestShot(_ program: Result<Y1Program, Error>, ready: (Y1Program) -> Void) {
+        if let mismatch = mismatch() { dialog = mismatch; return }
         switch connection.prepareTestShot(program) {
         case .disconnected: connect()
         case let .busy(reason): dialog = .testShot(message: reason)
@@ -253,7 +270,7 @@ final class AppNavigation {
     }
 
     private func makeSession(_ route: SessionRoute, inline: Drill?) -> SessionDetails {
-        let preset = route.presetId.map { id in store.presets.first { $0.id == id } ?? store.presets.first } ?? nil
+        let preset = route.presetId.flatMap(store.preset)
         let balls = store.training(route.trainingId)?.entries.first { $0.id == route.entryId }?.balls
         return SessionDetails(drill: inline ?? drill(route.drillId) ?? preset?.drill, preset: preset, seed: route.seed,
                               balls: balls, live: route.live)

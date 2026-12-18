@@ -50,7 +50,9 @@ private struct AppDialogs: ViewModifier {
             }
             .onChange(of: machine) { _, now in
                 clearLandingCache()
-                if let now, wasConnected == false, !app.store.seenMachines.contains(now),
+                if let mismatch = app.mismatch() {
+                    app.dialog = mismatch
+                } else if let now, wasConnected == false, !app.store.seenMachines.contains(now),
                    app.store.predictionCalibration(now, app.store.sport) == nil {
                     switch app.dialog {
                     case .connect: app.dialog = .connect(promptMachine: now)
@@ -131,7 +133,7 @@ private struct AppDialogs: ViewModifier {
     private var alertBinding: Binding<AppDialog?> {
         Binding(get: {
             switch app.dialog {
-            case .confirmEnd, .replaceOuting, .testShot: app.dialog
+            case .confirmEnd, .replaceOuting, .testShot, .machineMismatch: app.dialog
             default: nil
             }
         }, set: { if $0 == nil { app.dialog = nil } })
@@ -157,6 +159,14 @@ private struct AppDialogs: ViewModifier {
     @ViewBuilder private func alertView(_ dialog: AppDialog) -> some View {
         let dismiss = { app.dialog = nil }
         switch dialog {
+        case .machineMismatch(let machine, let model):
+            AlertDialog(title: "Switch sport?",
+                        text: { Text("\(machine) is a \(model.label). Choose a compatible sport to use this machine.") }) {
+                DialogDismissButton("Cancel", action: dismiss)
+                ForEach(model.sports, id: \.self) { sport in
+                    TextButton(sport.label) { app.switchSport(sport) }
+                }
+            }
         case .testShot(let message):
             AlertDialog(title: "Test shot", text: { Text(message) }) { TextButton("OK", action: dismiss) }
         case .confirmEnd, .replaceOuting:

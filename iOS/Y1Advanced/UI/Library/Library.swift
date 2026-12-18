@@ -9,6 +9,7 @@ struct PresetDetail: View {
     let start: () -> Void
     @State private var shots: [PreviewShot] = []
     @Environment(\.palette) private var palette
+    @Environment(\.feedSeconds) private var feedSeconds
 
     var body: some View {
         let advanced = preset.drill
@@ -44,7 +45,7 @@ struct PresetDetail: View {
                                 ForEach(group, id: \.self) { detail in
                                     VStack(alignment: .leading, spacing: 0) {
                                         Text(detail.name).textStyle(Typo.labelMedium).foregroundStyle(palette.onSurfaceVariant).lineLimit(1)
-                                        Text(detail.value).textStyle(NumberStyle.medium).lineLimit(2)
+                                        Text(detail.showingFeedSeconds(feedSeconds).value).textStyle(NumberStyle.medium).lineLimit(2)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 }

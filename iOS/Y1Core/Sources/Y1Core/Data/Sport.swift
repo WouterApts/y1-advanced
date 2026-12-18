@@ -6,49 +6,76 @@ private func onPadelMark(_ metres: Float) -> Float {
     1 - (PadelCourt.half - metres - ShotGeometry.bagBack) / TennisCourt.half
 }
 
+private func onPickleballMark(_ metres: Float) -> Float {
+    1 - (PickleballCourt.half - metres - ShotGeometry.bagBack) / TennisCourt.half
+}
+
 enum Sport: String, Codable, CaseIterable, Sendable {
     // Tennis keys have no prefix.
-    case Tennis, Padel
+    case Tennis, Padel, Pickleball
 
     var label: String { rawValue }
-    private var prefix: String { self == .Padel ? "padel." : "" }
-    var firstPreset: String { self == .Padel ? "P1" : "D1" }
+    private var prefix: String { self == .Tennis ? "" : rawValue.lowercased() + "." }
+    var firstPreset: String {
+        switch self {
+        case .Tennis: "D1"
+        case .Padel: "P1"
+        case .Pickleball: "PB1"
+        }
+    }
+
+    var machine: MachineModel { self == .Pickleball ? .Y1PB : .Y1 }
 
     func key(_ name: String) -> String { prefix + name }
 
     var bagPositions: [BagPosition] {
         switch self {
         case .Tennis: [.BASELINE, .M1, .M2, .M3, .M4, .T]
-        case .Padel: [.GLASS, .PADEL_M1, .PADEL_M2, .PADEL_T, .PADEL_LEFT, .PADEL_RIGHT]
+        case .Padel: [.GLASS, .PADEL_M1, .PADEL_M2, .PADEL_T, .PADEL_SERVICE_LEFT, .PADEL_SERVICE_RIGHT]
+        case .Pickleball: [.PICKLEBALL_BASELINE, .PICKLEBALL_M1, .PICKLEBALL_M2, .PICKLEBALL_M3, .PICKLEBALL_KITCHEN]
         }
     }
 
-    /// Nil means the baseline.
-    var newDrillBag: BagPosition? { self == .Padel ? .GLASS : nil }
+    var backPosition: BagPosition {
+        switch self {
+        case .Tennis: .BASELINE
+        case .Padel: .GLASS
+        case .Pickleball: .PICKLEBALL_BASELINE
+        }
+    }
+
+    /// Nil means the tennis baseline.
+    var newDrillBag: BagPosition? { self == .Tennis ? nil : backPosition }
 }
 
 /// Saved by case name, as the Android app saves its enum names.
 enum BagPosition: String, Codable, CaseIterable, Sendable {
     case BASELINE, T, CLOSE, M1, M2, M3, M4, GLASS, PADEL_M1, PADEL_M2, PADEL_T, PADEL_LEFT, PADEL_RIGHT
 
+    case PADEL_SERVICE_LEFT, PADEL_SERVICE_RIGHT
+    case PICKLEBALL_BASELINE, PICKLEBALL_M1, PICKLEBALL_M2, PICKLEBALL_M3, PICKLEBALL_KITCHEN
+
     var label: String {
         switch self {
-        case .BASELINE: "B"
+        case .BASELINE, .PICKLEBALL_BASELINE: "B"
         case .T, .PADEL_T: "On the T"
         case .CLOSE: "At the net"
-        case .M1, .PADEL_M1: "1 meter"
-        case .M2, .PADEL_M2: "2 meters"
-        case .M3: "3 meters"
+        case .M1, .PADEL_M1, .PICKLEBALL_M1: "1 meter"
+        case .M2, .PADEL_M2, .PICKLEBALL_M2: "2 meters"
+        case .M3, .PICKLEBALL_M3: "3 meters"
         case .M4: "4 meters"
         case .GLASS: "Glass"
         case .PADEL_LEFT: "Left corner"
         case .PADEL_RIGHT: "Right corner"
+        case .PADEL_SERVICE_LEFT: "Service line left"
+        case .PADEL_SERVICE_RIGHT: "Service line right"
+        case .PICKLEBALL_KITCHEN: "Kitchen line"
         }
     }
 
     var description: String {
         switch self {
-        case .BASELINE: "Baseline"
+        case .BASELINE, .PICKLEBALL_BASELINE: "Baseline"
         case .GLASS: "Back glass"
         default: label
         }
@@ -66,13 +93,19 @@ enum BagPosition: String, Codable, CaseIterable, Sendable {
         case .GLASS, .PADEL_LEFT, .PADEL_RIGHT: onPadelMark(0)
         case .PADEL_M1: onPadelMark(1)
         case .PADEL_M2: onPadelMark(2)
-        case .PADEL_T: onPadelMark(PadelCourt.half - PadelCourt.service)
+        case .PADEL_T, .PADEL_SERVICE_LEFT, .PADEL_SERVICE_RIGHT: onPadelMark(PadelCourt.half - PadelCourt.service)
+        case .PICKLEBALL_BASELINE: onPickleballMark(0)
+        case .PICKLEBALL_M1: onPickleballMark(1)
+        case .PICKLEBALL_M2: onPickleballMark(2)
+        case .PICKLEBALL_M3: onPickleballMark(3)
+        case .PICKLEBALL_KITCHEN: onPickleballMark(PickleballCourt.half - PickleballCourt.kitchen)
         }
     }
 
     var sport: Sport {
         switch self {
-        case .GLASS, .PADEL_M1, .PADEL_M2, .PADEL_T, .PADEL_LEFT, .PADEL_RIGHT: .Padel
+        case .GLASS, .PADEL_M1, .PADEL_M2, .PADEL_T, .PADEL_LEFT, .PADEL_RIGHT, .PADEL_SERVICE_LEFT, .PADEL_SERVICE_RIGHT: .Padel
+        case .PICKLEBALL_BASELINE, .PICKLEBALL_M1, .PICKLEBALL_M2, .PICKLEBALL_M3, .PICKLEBALL_KITCHEN: .Pickleball
         default: .Tennis
         }
     }
@@ -81,6 +114,8 @@ enum BagPosition: String, Codable, CaseIterable, Sendable {
         switch self {
         case .PADEL_LEFT: -PadelCourt.cornerX
         case .PADEL_RIGHT: PadelCourt.cornerX
+        case .PADEL_SERVICE_LEFT: -PadelCourt.serviceSideX
+        case .PADEL_SERVICE_RIGHT: PadelCourt.serviceSideX
         default: 0
         }
     }
@@ -115,6 +150,12 @@ struct CustomBagPosition: Codable, Hashable, Sendable, Copyable {
     }
 }
 
-func customBagMaxX(_ sport: Sport) -> Float { 5 }
+func customBagMaxX(_ sport: Sport) -> Float { sport == .Pickleball ? 4 : 5 }
 
-func customBagMaxDepth(_ sport: Sport) -> Float { sport == .Padel ? 10 : 11 }
+func customBagMaxDepth(_ sport: Sport) -> Float {
+    switch sport {
+    case .Tennis: 11
+    case .Padel: 10
+    case .Pickleball: 6
+    }
+}

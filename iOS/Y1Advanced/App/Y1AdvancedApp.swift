@@ -46,8 +46,9 @@ private struct AppContent: View {
                                                       courtSide: store.courtSide))
             .environment(\.bluetoothAccess, BluetoothAccess(request: model.transport.requestAccess,
                                                             denied: { model.transport.accessDenied }))
+            .environment(\.feedSeconds, store.feedSeconds)
             // Android draws the app in its light theme only.
-            .advancedTheme(mode: "Light", sport: store.sport)
+            .advancedTheme(mode: "Light", sport: store.sport, kitchenStyle: store.kitchenStyle)
             .preferredColorScheme(.light)
             // A session leaves through its own Back, which waits for the Y1 to go idle, so it takes no swipe back.
             .onChange(of: swipeBlocked, initial: true) { _, blocked in SwipeBack.blocked = blocked }

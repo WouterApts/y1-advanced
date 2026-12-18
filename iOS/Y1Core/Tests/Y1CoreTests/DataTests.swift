@@ -277,11 +277,18 @@ final class TrainingTests: XCTestCase {
         XCTAssertTrue(tennis.allSatisfy { $0.id.hasPrefix("training-") && !$0.entries.isEmpty })
         let ids = tennis.flatMap { $0.entries.map(\.id) }
         XCTAssertEqual(ids.count, Set(ids).count)
-        XCTAssertEqual(12, tennis[1].entries.count)
+        XCTAssertEqual(10, tennis[1].entries.count)
         XCTAssertTrue(tennis[1].entries.allSatisfy { $0.drillId.hasPrefix("adv-") })
         XCTAssertEqual(.court, coverOf(tennis[0].cover))
         XCTAssertEqual(.art(.ForehandMan), coverOf(tennis[1].cover))
-        XCTAssertEqual(["P1"], BuiltInTrainings.forSport(.Padel).flatMap { $0.entries.map(\.drillId) })
+        let padel = BuiltInTrainings.forSport(.Padel)
+        XCTAssertEqual(["P1", "P2", "P3", "P4", "P5", "P6"], padel[0].entries.map(\.drillId))
+        XCTAssertEqual(6, padel[1].entries.count)
+        XCTAssertEqual(.art(.PadelLungeMan), coverOf(padel[1].cover))
+        let pickleball = BuiltInTrainings.forSport(.Pickleball)
+        XCTAssertEqual(["PB1", "PB2", "PB3", "PB4", "PB5", "PB6"], pickleball[0].entries.map(\.drillId))
+        XCTAssertEqual(5, pickleball[1].entries.count)
+        XCTAssertEqual(.art(.PickleballForehandWoman), coverOf(pickleball[1].cover))
     }
 
     func testTagsRankByDrillCountThenName() {
@@ -297,7 +304,7 @@ final class TrainingTests: XCTestCase {
 
     func testBuiltInDrillsCarryTheirTags() {
         XCTAssertEqual(["Net", "Volley"], TrainingItem(entry: TrainingEntry(drillId: "D4"), drill: nil, preset: preset("D4", "Volley")).tags)
-        XCTAssertTrue(TrainingItem(entry: TrainingEntry(drillId: "P1"), drill: nil, preset: preset("P1", "Test shot", "Test")).tags.isEmpty)
+        XCTAssertEqual(["Defense", "Glass"], TrainingItem(entry: TrainingEntry(drillId: "P1"), drill: nil, preset: preset("P1", "Back Glass")).tags)
     }
 
     func testCoverKeysReadBackAndUnknownOnesShowTheCourt() {

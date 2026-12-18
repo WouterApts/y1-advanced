@@ -1,6 +1,6 @@
 // Ranges from Neo 2.3.2. Feed uses Neo's separate Y1 Feed scale.
 enum ProgramLevels {
-    static let count = 1...20
+    static let count = 1...19
     static let speed = 1...12
     // Neo's nine speed levels, for tests that compare packets with Neo's.
     static let neoSpeed = 1...9
@@ -11,8 +11,17 @@ enum ProgramLevels {
     static let neoAimStep = 5
     static let aim: [Float] = (0..<9).map { -10 + 2.5 * Float($0) }
     static let interval = 1...10
-    static let feed = 1...9
+    static let feed = 1...10
     static let spin = -2...2
+
+    static let longestTiming = 9
+    static let extraSeconds = 0...8
+
+    static func seconds(_ feed: Int) -> Int { 12 - feed.clamped(to: Self.feed) }
+
+    static func timing(_ feed: Int, extra: Int = 0) -> Int {
+        min(10 - feed + max(extra, 0), max(longestTiming, 10 - feed))
+    }
 
     static func supported(_ step: Step) -> Step {
         step.with {

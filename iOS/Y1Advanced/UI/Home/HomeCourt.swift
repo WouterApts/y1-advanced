@@ -19,6 +19,7 @@ private struct CourtScene {
     /// Metres from the near end over which the court fades into haze.
     let fade: ClosedRange<CGFloat>
     var walls: [[ScenePoint]] = []
+    var zones: [[ScenePoint]] = []
 }
 
 private let TennisScene: CourtScene = {
@@ -61,6 +62,23 @@ private let PadelScene: CourtScene = {
         fade: 5...10, walls: walls)
 }()
 
+private let PickleballScene: CourtScene = {
+    let scale: CGFloat = 1.16, shift: CGFloat = 0.58
+    let half = CGFloat(PickleballCourt.half) * scale, side = CGFloat(PickleballCourt.halfWidth) * scale
+    let kitchen = CGFloat(PickleballCourt.kitchen) * scale
+    let length = 2 * half, w = 0.05 * LineScale
+    let left = -side + shift, right = side + shift
+    return CourtScene(
+        surface: sceneRect(left, 0, right, length),
+        lines: [sceneRect(left, 0, right, w), sceneRect(left, length - w, right, length),
+                sceneRect(left, 0, left + w, length), sceneRect(right - w, 0, right, length),
+                sceneRect(left, half - kitchen, right, half - kitchen + w),
+                sceneRect(left, half + kitchen - w, right, half + kitchen),
+                sceneRect(shift - w / 2, 0, shift + w / 2, half - kitchen),
+                sceneRect(shift - w / 2, half + kitchen, shift + w / 2, length)],
+        fade: 5...10, zones: [sceneRect(left, half - kitchen, right, half + kitchen)])
+}()
+
 private func depthFade(_ y: CGFloat, _ range: ClosedRange<CGFloat>) -> Double {
     let t = ((y - range.lowerBound) / (range.upperBound - range.lowerBound)).clamped(0, 1)
     return Double(t * t * (3 - 2 * t))
@@ -82,12 +100,19 @@ struct HomeCourt: View {
     var body: some View {
         let colours = palette.homeCourt(sport)
         let light = palette.isLight
-        let scene = sport == .Padel ? PadelScene : TennisScene
+        let scene = switch sport {
+        case .Tennis: TennisScene
+        case .Padel: PadelScene
+        case .Pickleball: PickleballScene
+        }
         Canvas { context, size in
             let camera = SceneCamera(eye: Eye, target: BagFootPoint, focal: Focal * bagHeight, anchor: foot)
             context.drawLayer { layer in
                 layer.fill(Path(CGRect(origin: .zero, size: size)), with: .color(colours.surround))
                 if let surface = camera.path(scene.surface) { layer.fill(surface, with: .color(colours.court)) }
+                for zone in scene.zones {
+                    if let path = camera.path(zone) { layer.fill(path, with: .color(colours.kitchen ?? colours.court)) }
+                }
                 for line in scene.lines { if let path = camera.path(line) { layer.fill(path, with: .color(colours.line)) } }
                 // Drawn without anti-aliasing, so neighbouring strips meet without gaps.
                 let steps = 28

@@ -126,7 +126,9 @@ final class AdvancedStore {
     @ObservationIgnored private let encoder = JSONEncoder()
     @ObservationIgnored private let decoder = JSONDecoder()
     @ObservationIgnored private let tennisPresets: [Preset]
-    @ObservationIgnored private let padelPresets = [padelTestPreset()]
+    @ObservationIgnored private let padelPresets = (try? loadPadelPresets()) ?? []
+    @ObservationIgnored private let pickleballPresets = (try? loadPickleballPresets()) ?? []
+    @ObservationIgnored private let legacyTennisPresets = (try? loadAdvancedPresets("y1_legacy_drills")) ?? []
 
     private(set) var welcome: Welcome
     private(set) var sport: Sport
@@ -153,6 +155,8 @@ final class AdvancedStore {
     private(set) var bagStyle: BagStyle
     private(set) var previewSpeed: PreviewSpeed
     private(set) var courtSide: CourtSide
+    private(set) var feedSeconds: Bool
+    private(set) var kitchenStyle: KitchenStyle
     /// Invented sessions shown instead of the history, from Settings › Developer. They are never saved.
     private(set) var sampleHistory: [SessionRecord]? = nil
     private var drillFilters: [Sport: DrillFilter] = [:]
@@ -178,12 +182,25 @@ final class AdvancedStore {
         bagStyle = prefs.string("bagStyle").flatMap(BagStyle.init(rawValue:)) ?? .Graphic
         previewSpeed = prefs.string("previewSpeed").flatMap(PreviewSpeed.init(rawValue:)) ?? .Real
         courtSide = prefs.string("courtSide").flatMap(CourtSide.init(rawValue:)) ?? .Left
+        feedSeconds = prefs.bool("feedSeconds") ?? false
+        kitchenStyle = prefs.string("kitchenStyle").flatMap(KitchenStyle.init(rawValue:)) ?? .Light
         seenMachines = Set(read([String].self, "seenMachines") ?? [])
         calibrations = loadCalibrations()
         loadSport(sport)
     }
 
-    var presets: [Preset] { sport == .Padel ? padelPresets : tennisPresets }
+    var presets: [Preset] {
+        switch sport {
+        case .Tennis: tennisPresets
+        case .Padel: padelPresets
+        case .Pickleball: pickleballPresets
+        }
+    }
+
+    // Older iOS trainings can still refer to retired tennis drills.
+    func preset(_ id: String) -> Preset? {
+        presets.first { $0.id == id } ?? (sport == .Tennis ? legacyTennisPresets.first { $0.id == id } : nil)
+    }
     var builtInTrainings: [Training] { BuiltInTrainings.forSport(sport) }
 
     // MARK: Reading and writing
@@ -456,7 +473,7 @@ final class AdvancedStore {
     func itemsOf(_ training: Training) -> [TrainingItem] {
         training.entries.compactMap { entry in
             if let drill = drills.first(where: { $0.id == entry.drillId }) { return TrainingItem(entry: entry, drill: drill, preset: nil) }
-            if let preset = presets.first(where: { $0.id == entry.drillId }) { return TrainingItem(entry: entry, drill: nil, preset: preset) }
+            if let preset = preset(entry.drillId) { return TrainingItem(entry: entry, drill: nil, preset: preset) }
             return nil
         }
     }
@@ -550,6 +567,16 @@ final class AdvancedStore {
     }
 
     /// The profile calibrated on `sport`'s court. Tennis profiles keep the machine's name as their key.
+    func changeFeedSeconds(_ value: Bool) {
+        feedSeconds = value
+        prefs.set("feedSeconds", value)
+    }
+
+    func changeKitchenStyle(_ value: KitchenStyle) {
+        kitchenStyle = value
+        prefs.set("kitchenStyle", value.rawValue)
+    }
+
     func calibrationFor(_ machine: String?, _ sport: Sport = .Tennis) -> CalibrationProfile? {
         machine.flatMap { calibrations[sport.key($0)] } ?? calibrations[sport.key("default")]
     }
@@ -642,3 +669,5 @@ func localEpochDay(_ date: Date, calendar: Calendar = .current) -> Int {
     let day = utc.date(from: calendar.dateComponents([.year, .month, .day], from: date)) ?? date
     return Int((day.timeIntervalSince1970 / 86_400).rounded(.down))
 }
+
+enum KitchenStyle: String, CaseIterable, Sendable { case Dark, Light }

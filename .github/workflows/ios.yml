@@ -7,10 +7,12 @@ on:
     paths:
       - "iOS/**"
       - ".github/workflows/ios.yml"
+      - "app/src/main/assets/y1_*.json"
   pull_request:
     paths:
       - "iOS/**"
       - ".github/workflows/ios.yml"
+      - "app/src/main/assets/y1_*.json"
   workflow_dispatch:
 
 concurrency:
@@ -33,9 +35,17 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: Compare built-in drills with Android
+        run: |
+          for name in y1_presets y1_advanced_drills y1_padel_advanced_drills y1_pickleball_advanced_drills; do
+            diff -u "../app/src/main/assets/$name.json" "Y1Core/Sources/Y1Core/Resources/$name.json"
+          done
+
       - name: Core tests
         working-directory: iOS/Y1Core
-        run: swift test 2>&1 | tee ../core-tests.log
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee ../core-tests.log
 
       - name: Generate the Xcode project
         if: always()

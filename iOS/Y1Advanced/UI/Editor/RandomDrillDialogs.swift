@@ -24,6 +24,7 @@ struct RandomShotDialog: View {
     @State private var settledSource: DrillState?
     @State private var settledTitle: String?
     @State private var connections: Bool?
+    @State private var extras: [String: Int]?
     @State private var chances: [(String, Int)]?
     @State private var showTotalError = false
 
@@ -39,6 +40,7 @@ struct RandomShotDialog: View {
         let shownTitle = settled ? title : (settledTitle ?? title)
         let showingConnections = connections ?? showConnections
         let currentChances = chances ?? source.exits
+        let currentExtras = extras ?? source.extraSeconds
         let total = currentChances.reduce(0) { $0 + $1.1 }
         VStack(spacing: 0) {
             PageTitle(title: shownTitle, back: { close(graph) }, titleBadge: {
@@ -75,11 +77,18 @@ struct RandomShotDialog: View {
             ScrollView {
                 VStack(spacing: 0) {
                     if showingConnections {
-                        ConnectionChances(graph: graph, source: source, chances: currentChances) { id, percent in
+                        ConnectionChances(graph: graph, source: source, chances: currentChances, extras: currentExtras) { id, percent in
                             var next = currentChances
                             if let i = next.firstIndex(where: { $0.0 == id }) { next[i].1 = percent } else { next.append((id, percent)) }
                             chances = next
+                        } setExtra: { id, seconds in
+                            var next = currentExtras
+                            next[id] = seconds > 0 ? seconds : nil
+                            extras = next
                         } unlink: { id in
+                            var nextExtras = currentExtras
+                            nextExtras[id] = nil
+                            extras = nextExtras
                             var next = currentChances.filter { $0.0 != id }
                             if !next.contains(where: { $0.0 != source.id }) {
                                 if let i = next.firstIndex(where: { $0.0 == source.id }) { next[i].1 = 100 } else { next.append((source.id, 100)) }
@@ -133,7 +142,7 @@ struct RandomShotDialog: View {
     }
 
     private func finish(supported: Step, chances: [(String, Int)], copy: Bool = false) {
-        guard let validated = source.withChances(chances) else {
+        guard let validated = source.withRoutes(chances, extras ?? source.extraSeconds) else {
             showTotalError = true
             return
         }
@@ -211,7 +220,10 @@ private struct ConnectionChances: View {
     let graph: RandomGraph
     let source: DrillState
     let chances: [(String, Int)]
+    let extras: [String: Int]
     let set: (String, Int) -> Void
+    let setExtra: (String, Int) -> Void
+    @State private var visibility: [String: Bool] = [:]
     let unlink: (String) -> Void
     @Environment(\.palette) private var palette
 
@@ -222,13 +234,23 @@ private struct ConnectionChances: View {
                 let repeating = destination.id == source.id
                 let name = repeating ? "Repeat" : graph.shotName(destination)
                 let percent = chances.first { $0.0 == destination.id }?.1 ?? 0
+                let seconds = extras[destination.id] ?? 0
+                let visible = visibility[destination.id] ?? (seconds > 0)
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        Icon(repeating ? .replay : .arrowForward, size: 20).foregroundStyle(palette.onSurfaceVariant)
-                        Text(name).textStyle(Typo.titleMedium).foregroundStyle(palette.onSurface)
-                            .padding(.horizontal, 10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Text("\(percent)%").textStyle(NumberStyle.medium).foregroundStyle(palette.onSurface)
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) { visibility[destination.id] = !visible }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Icon(repeating ? .replay : .arrowForward, size: 20).foregroundStyle(palette.onSurfaceVariant)
+                                Text(name).textStyle(Typo.titleMedium).foregroundStyle(palette.onSurface)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Text("\(percent)%").textStyle(NumberStyle.medium).foregroundStyle(palette.onSurface)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(seconds > 0 ? "Plus \(seconds) seconds" : "No extra time")
                         if !repeating {
                             IconButton(.linkOff, "Disconnect \(name)") { unlink(destination.id) }
                         }
@@ -239,6 +261,22 @@ private struct ConnectionChances: View {
                            in: 0...100, step: Double(ChanceIncrement))
                         .tint(palette.secondary)
                         .accessibilityLabel("Chance for \(name)")
+                    if visible {
+                        let feeds = destination.members.map { $0.feed.clamped(to: ProgramLevels.feed) }
+                        let most = min(ProgramLevels.extraSeconds.upperBound, (feeds.max() ?? 1) - 1)
+                        if !feeds.isEmpty {
+                            let timing = feeds.map { ProgramLevels.timing($0, extra: seconds) + 2 }
+                            Stepper(value: Binding(get: { min(seconds, most) }, set: { setExtra(destination.id, $0) }), in: 0...most) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(seconds > 0 ? "Extra time +\(seconds)s" : "Extra time 0s")
+                                        .textStyle(Typo.bodyLarge)
+                                    Caption("\(span(timing))s between balls")
+                                }
+                            }
+                            .padding(.leading, 30)
+                            .padding(.bottom, 6)
+                        }
+                    }
                     Divider().overlay(palette.outlineVariant)
                 }
             }

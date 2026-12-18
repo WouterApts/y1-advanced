@@ -82,7 +82,17 @@ struct CourtPoint: Hashable, Sendable {
 @inline(__always) private func toRadians(_ degrees: Double) -> Double { degrees / 180 * .pi }
 
 /// Fitted to the logs in captures/shot-recorder. Refit with y1-simulator/fit_shots.py instead of editing by hand.
-private enum Measured {
+private protocol FlightModel {
+    static var launchHeight: Double { get }
+    static var drag: Double { get }
+    static var lift: Double { get }
+    static func speed(_ meanWheel: Double) -> Double
+    static func elevation(_ raw: Int, _ meanWheel: Double) -> Double
+    static func heading(_ pan: Int) -> Double
+    static func aimedSpeed(_ pan: Int) -> Double
+}
+
+private enum Measured: FlightModel {
     // The bottom of the ball at the outlet: the centre is 0.15 m up, less the radius.
     static let launchHeight = 0.117
     // Air drag per metre (ρ·Cd·A / 2m), and lift per spin level. Positive spin flies longer.
@@ -125,9 +135,7 @@ private enum Measured {
     static let headings: [Double] = [-11.01, -6.01, 0, 6.01, 11.01]
 
     static func heading(_ pan: Int) -> Double {
-        let p = pan.atMost(pans[0])
-        let i = (1..<pans.count).first { p >= pans[$0] } ?? pans.count - 1
-        return headings[i - 1] + Double(pans[i - 1] - p) / Double(pans[i - 1] - pans[i]) * (headings[i] - headings[i - 1])
+        interpolateHeading(pan, pans, headings)
     }
 
     // Aimed balls launch slower the more the head turns. This is the speed factor at each turn in degrees. It is half
@@ -136,6 +144,42 @@ private enum Measured {
     static let aimedSpeeds: [Double] = [1, 0.9893, 0.9870]
 
     static func aimedSpeed(_ pan: Int) -> Double { interpolate(abs(heading(pan)), turns, aimedSpeeds) }
+}
+
+private func interpolateHeading(_ pan: Int, _ pans: [Int], _ headings: [Double]) -> Double {
+    let p = pan.atMost(pans[0])
+    let i = (1..<pans.count).first { p >= pans[$0] } ?? pans.count - 1
+    return headings[i - 1] + Double(pans[i - 1] - p) / Double(pans[i - 1] - pans[i]) * (headings[i] - headings[i - 1])
+}
+
+/// Provisional model shared with Android until on-court Y1PB bounces are recorded.
+private enum EstimatedPickleball: FlightModel {
+    static let launchHeight = 0.113
+    static let drag = 0.056
+    static let lift = 0.020
+    private static let wheels: [Double] = [158, 162, 168, 175, 181, 186, 191, 196, 203, 210, 224, 238]
+    private static let speeds: [Double] = [6.95, 7.75, 8.95, 10.35, 11.75, 13.05, 14.15, 15.20, 16.30, 17.35, 19.15, 20.45]
+    private static let raws = MachineModel.Y1PB.tables.elevations.map(Double.init)
+    private static let angles: [Double] = [14.50, 15.70, 17.20, 19.00, 21.40, 24.50, 28.50, 32.53, 36.50, 40.39, 44.22, 47.96]
+    private static let pans = MachineModel.Y1PB.tables.pans
+    private static let headings: [Double] = [-13.5, -7, 0, 7, 13.5]
+    private static let turns: [Double] = [0, 7, 13.5]
+    private static let aimedSpeeds: [Double] = [1, 0.9893, 0.9870]
+
+    static func speed(_ meanWheel: Double) -> Double {
+        if meanWheel < wheels[0] {
+            let slope = (speeds[1] - speeds[0]) / (wheels[1] - wheels[0])
+            return max(2, speeds[0] + slope * (meanWheel - wheels[0]))
+        }
+        return Measured.interpolate(meanWheel, wheels, speeds)
+    }
+
+    static func elevation(_ raw: Int, _ meanWheel: Double) -> Double {
+        Measured.interpolate(Double(raw), raws, angles) + Measured.flatter * (meanWheel - 224) / 10
+    }
+
+    static func heading(_ pan: Int) -> Double { interpolateHeading(pan, pans, headings) }
+    static func aimedSpeed(_ pan: Int) -> Double { Measured.interpolate(abs(heading(pan)), turns, aimedSpeeds) }
 }
 
 struct CourtPosition: Hashable, Sendable {
@@ -151,6 +195,10 @@ struct CourtPosition: Hashable, Sendable {
     private static let sideNames = ["wide left", "left", "centre", "right", "wide right"]
     private static let tennisBounds: [Float] = (0...rows).map { Float($0) * depth }
     private static let padelBounds: [Float] = [0, 3.5, PadelCourt.service, PadelCourt.half]
+    private static let pickleballBounds: [Float] = [0, PickleballCourt.kitchen,
+        (PickleballCourt.kitchen + PickleballCourt.half) / 2, PickleballCourt.half]
+    private static let pickleballNetColumns: [Float] = [-PickleballCourt.halfWidth, -1.3, -0.43, 0.43, 1.3, PickleballCourt.halfWidth]
+    private static let pickleballBaseColumns: [Float] = [-PickleballCourt.halfWidth, -1.83, -0.61, 0.61, 1.83, PickleballCourt.halfWidth]
     // Column dividers fan out from the net to the back, because shots spread across the court.
     private static let tennisNetColumns: [Float] = [-TennisCourt.halfWidth, -2.25, -0.75, 0.75, 2.25, TennisCourt.halfWidth]
     private static let tennisBaseColumns: [Float] = [-TennisCourt.halfWidth, -3.05, -1, 1, 3.05, TennisCourt.halfWidth]
@@ -170,7 +218,13 @@ struct CourtPosition: Hashable, Sendable {
     var description: String { "\(Self.depthNames[row]) \(Self.sideNames[column])" }
 
     /// Metres from the net.
-    static func bounds(_ sport: Sport) -> [Float] { sport == .Padel ? padelBounds : tennisBounds }
+    static func bounds(_ sport: Sport) -> [Float] {
+        switch sport {
+        case .Tennis: tennisBounds
+        case .Padel: padelBounds
+        case .Pickleball: pickleballBounds
+        }
+    }
     static func row(_ z: Float, _ sport: Sport = .Tennis) -> Int {
         let b = bounds(sport)
         return (1..<rows).filter { z >= b[$0] }.count
@@ -178,8 +232,11 @@ struct CourtPosition: Hashable, Sendable {
     /// Metres from the centre line, left to right, at depth `z` from the net.
     static func columnBounds(_ sport: Sport, _ z: Float? = nil) -> [Float] {
         let z = z ?? ShotGeometry.courtHalf(sport)
-        let net = sport == .Padel ? padelNetColumns : tennisNetColumns
-        let base = sport == .Padel ? padelBaseColumns : tennisBaseColumns
+        let (net, base) = switch sport {
+        case .Tennis: (tennisNetColumns, tennisBaseColumns)
+        case .Padel: (padelNetColumns, padelBaseColumns)
+        case .Pickleball: (pickleballNetColumns, pickleballBaseColumns)
+        }
         let t = (z / ShotGeometry.courtHalf(sport)).clamped(0, 1)
         return (0...columns).map { net[$0] + t * (base[$0] - net[$0]) }
     }
@@ -226,18 +283,17 @@ enum ShotGeometry {
     private static let gravity = 9.81
     /// Increase when Measured is refitted, so saved calibrations are fitted again.
     static let modelVersion = "2026-11-28b"
-    // One pan value per 5° aim level, left to right. On court 1400 mirrors 2700.
-    private static let panAnchors = [2700, 2400, 2100, 1850, 1400]
-    // Neo sends 1500 for +10°.
-    private static let neoPanAnchors = [2700, 2400, 2100, 1850, 1500]
+    static func modelVersion(_ sport: Sport) -> String { sport == .Pickleball ? "pb-est-4" : modelVersion }
+    static func measured(_ sport: Sport) -> Bool { sport != .Pickleball }
+    private static let panAnchors = MachineModel.Y1.tables.pans
 
     struct AimError: LocalizedError {
         var errorDescription: String? { "Choose an aim in 2.5-degree steps." }
     }
 
-    static func pan(_ heading: Float, neo: Bool = false) throws -> Int {
+    static func pan(_ heading: Float, neo: Bool = false, model: MachineModel = .Y1) throws -> Int {
         guard heading.truncatingRemainder(dividingBy: 2.5) == 0 else { throw AimError() }
-        return panFor(heading, neo: neo)
+        return model.tables.pan(heading, neo: neo)
     }
 
     static func approximateHeading(_ pan: Int) -> Float {
@@ -255,40 +311,63 @@ enum ShotGeometry {
             return BagPose(x: custom.x, z: z, yaw: toRadians(Double(custom.angleDeg)))
         }
         let z = bagZ(bag)
-        let yaw = bag.x == 0 ? 0.0 : atan2(-Double(bag.x), Double(PadelCourt.service - z))
+        let yaw: Double
+        switch bag {
+        case .PADEL_SERVICE_LEFT, .PADEL_SERVICE_RIGHT:
+            yaw = atan2(-Double(bag.x), -Double(z))
+        default:
+            yaw = bag.x == 0 ? 0 : atan2(-Double(bag.x), Double(PadelCourt.service - z))
+        }
         return BagPose(x: bag.x, z: z, yaw: yaw)
     }
 
     // The cord rises .156 m from the centre strap to the posts.
     static func netHeight(_ x: Float) -> Float { TennisCourt.netCentre + 0.156 * (abs(x) / TennisCourt.netReach).atMost(1) }
     static func netHeight(_ x: Float, _ sport: Sport) -> Float {
-        sport == .Padel
-            ? PadelCourt.netCentre + (PadelCourt.netPost - PadelCourt.netCentre) * (abs(x) / PadelCourt.netReach).atMost(1)
-            : netHeight(x)
+        switch sport {
+        case .Tennis: netHeight(x)
+        case .Padel: PadelCourt.netCentre + (PadelCourt.netPost - PadelCourt.netCentre) * (abs(x) / PadelCourt.netReach).atMost(1)
+        case .Pickleball: PickleballCourt.netCentre +
+            (PickleballCourt.netPost - PickleballCourt.netCentre) * (abs(x) / PickleballCourt.netReach).atMost(1)
+        }
     }
-    static func netReach(_ sport: Sport) -> Float { sport == .Padel ? PadelCourt.netReach : TennisCourt.netReach }
-    static func courtHalf(_ sport: Sport) -> Float { sport == .Padel ? PadelCourt.half : TennisCourt.half }
-    static func courtHalfWidth(_ sport: Sport) -> Float { sport == .Padel ? PadelCourt.halfWidth : TennisCourt.halfWidth }
+
+    static func netReach(_ sport: Sport) -> Float {
+        switch sport {
+        case .Tennis: TennisCourt.netReach
+        case .Padel: PadelCourt.netReach
+        case .Pickleball: PickleballCourt.netReach
+        }
+    }
+
+    static func courtHalf(_ sport: Sport) -> Float {
+        switch sport {
+        case .Tennis: TennisCourt.half
+        case .Padel: PadelCourt.half
+        case .Pickleball: PickleballCourt.half
+        }
+    }
+
+    static func courtHalfWidth(_ sport: Sport) -> Float {
+        switch sport {
+        case .Tennis: TennisCourt.halfWidth
+        case .Padel: PadelCourt.halfWidth
+        case .Pickleball: PickleballCourt.halfWidth
+        }
+    }
 
     /// The connected machine's calibration. Set on the main thread only.
     nonisolated(unsafe) static var calibration: CalibrationProfile? = nil
 
-    private static func panFor(_ heading: Float, neo: Bool = false) -> Int {
-        let anchors = neo ? neoPanAnchors : panAnchors
-        let level = Double(heading.clamped(ProgramLevels.aim.first!, ProgramLevels.aim.last!) - Float(ProgramLevels.neoAimFirst)) /
-            Double(ProgramLevels.neoAimStep)
-        let i = Int(level).atMost(anchors.count - 2)
-        return roundToInt(Double(anchors[i]) + (level - Double(i)) * Double(anchors[i + 1] - anchors[i]))
-    }
-
     private static func trajectory(_ speed: Int, _ elevation: Int, _ heading: Float, _ spin: Int, _ bag: BagPosition,
                                    profile: CalibrationProfile? = calibration, neo: Bool = false,
                                    customBag: CustomBagPosition? = nil) -> Trajectory {
-        let wheels = wheelPair(speed.clamped(to: neo ? ProgramLevels.neoSpeed : ProgramLevels.speed),
-                               spin.clamped(to: ProgramLevels.spin), neo: neo)
+        let tables = (customBag?.sport ?? bag.sport).machine.tables
+        let wheels = tables.wheelPair(speed.clamped(to: neo ? ProgramLevels.neoSpeed : ProgramLevels.speed),
+                                     spin.clamped(to: ProgramLevels.spin), neo: neo)
         let nearest = ProgramLevels.angle.min { abs($0 - elevation) < abs($1 - elevation) }!
-        let raw = elevationRaw[nearest / 5 - 1]
-        return Trajectory(wheels.a, wheels.b, raw, panFor(heading, neo: neo), bag, customBag, profile)
+        let raw = tables.elevation(nearest)
+        return Trajectory(wheels.a, wheels.b, raw, tables.pan(heading, neo: neo), bag, customBag, profile)
     }
 
     /// Heights are the bottom of the ball, so the bounce is at y = 0.
@@ -309,25 +388,27 @@ enum ShotGeometry {
             samples.reserveCapacity(400)
             let step = Self.step
             let sport = customBag?.sport ?? bag.sport
+            let model: any FlightModel.Type = sport == .Pickleball ? EstimatedPickleball.self : Measured.self
+            let profile = profile.flatMap { $0.sport.machine == sport.machine ? $0 : nil }
             let pose = ShotGeometry.bagPose(bag, customBag)
             let meanWheel = Double(wheelA + wheelB) / 2
-            let degrees = Measured.elevation(elevation, meanWheel) + (profile?.angleOffsetDeg ?? 0)
-            let launch = Measured.speed(meanWheel) * Measured.aimedSpeed(pan) * (profile?.speedScale ?? 1)
+            let degrees = model.elevation(elevation, meanWheel) + (profile?.angleOffsetDeg ?? 0)
+            let launch = model.speed(meanWheel) * model.aimedSpeed(pan) * (profile?.speedScale ?? 1)
             let angle = toRadians(degrees)
-            let headingDeg = Measured.heading(pan) * (profile?.aimScale ?? 1) + (profile?.aimOffsetDeg ?? 0)
+            let headingDeg = model.heading(pan) * (profile?.aimScale ?? 1) + (profile?.aimOffsetDeg ?? 0)
             let aim = pose.yaw + toRadians(headingDeg)
-            let lift = Measured.lift * (profile?.spinScale ?? 1) * Double(wheelA - wheelB) / 14
+            let lift = model.lift * (profile?.spinScale ?? 1) * Double(wheelA - wheelB) / 14
             let startX = Double(pose.x)
             let start = Double(pose.z)
             let side = sin(aim)
             let ahead = cos(aim)
             // Distance along the aim, height, and their speeds.
             var d = 0.0
-            var y = Measured.launchHeight
+            var y = model.launchHeight
             var vd = launch * cos(angle)
             var vy = launch * sin(angle)
-            func ad(_ vd: Double, _ vy: Double) -> Double { -Measured.drag * hypot(vd, vy) * vd - lift * vy }
-            func ay(_ vd: Double, _ vy: Double) -> Double { -9.81 - Measured.drag * hypot(vd, vy) * vy + lift * vd }
+            func ad(_ vd: Double, _ vy: Double) -> Double { -model.drag * hypot(vd, vy) * vd - lift * vy }
+            func ay(_ vd: Double, _ vy: Double) -> Double { -9.81 - model.drag * hypot(vd, vy) * vy + lift * vd }
             func at(_ d: Double, _ y: Double) -> CourtPoint {
                 CourtPoint(x: Float(startX + d * side), y: Float(y), z: Float(start + d * ahead))
             }
@@ -438,11 +519,11 @@ enum ShotGeometry {
     private static func calibrationProfile(_ machineId: String, _ p: [Double], _ samples: [CalibrationSample],
                                            _ sport: Sport) -> CalibrationProfile {
         CalibrationProfile(machineId: machineId, speedScale: p[0], angleOffsetDeg: p[1], aimScale: p[2], aimOffsetDeg: p[3],
-                           spinScale: p[4], samples: samples, model: modelVersion, sport: sport)
+                           spinScale: p[4], samples: samples, model: modelVersion(sport), sport: sport)
     }
 
     /// Where the Y1 stands to calibrate: in the middle of the tennis baseline, or against the padel back glass.
-    static func calibrationBag(_ sport: Sport) -> BagPosition { sport == .Padel ? .GLASS : .BASELINE }
+    static func calibrationBag(_ sport: Sport) -> BagPosition { sport.backPosition }
 
     /// The model's bounce for a marked ball. A marked ball bounced before it reached the glass, so the fit ignores the
     /// padel walls: a ball the model sends into the glass still pulls the profile by how far it would have flown.
@@ -460,6 +541,9 @@ enum ShotGeometry {
 
     static func fitCalibration(_ machineId: String, _ samples: [CalibrationSample],
                                _ sport: Sport = .Tennis) -> CalibrationProfile {
+        let calibrationSpread = sport == .Pickleball ? [0.10, 4, 0.25, 2, 3] : Self.calibrationSpread
+        let calibrationLow = sport == .Pickleball ? [0.75, -8, 0.65, -6, -2] : Self.calibrationLow
+        let calibrationHigh = sport == .Pickleball ? [1.25, 8, 1.35, 6, 2.5] : Self.calibrationHigh
         if samples.isEmpty { return calibrationProfile(machineId, calibrationPrior, samples, sport) }
         func residuals(_ p: [Double]) -> [Double] {
             let profile = calibrationProfile(machineId, p, samples, sport)
@@ -536,7 +620,7 @@ enum ShotGeometry {
 
     /// Refits `profile` if it was fitted to another modelVersion.
     static func current(_ profile: CalibrationProfile) -> CalibrationProfile {
-        profile.model == modelVersion ? profile : fitCalibration(profile.machineId, profile.samples, profile.sport)
+        profile.model == modelVersion(profile.sport) ? profile : fitCalibration(profile.machineId, profile.samples, profile.sport)
     }
 
     // How far from the middle of its row a tapped shot aims to bounce, in metres.
@@ -573,7 +657,7 @@ enum ShotGeometry {
                 for angle in ProgramLevels.angle {
                     for speed in ProgramLevels.speed {
                         let path = trajectory(speed, angle, aim, spin, bag, customBag: customBag)
-                        if path.hit || path.wallHit || path.clearance < netMargin { continue }
+                        if path.hit || path.wallHit || path.clearance < (sport == .Pickleball ? 0.2 : netMargin) { continue }
                         let end = path.point(path.endTime)
                         if end.z <= 0 || end.z > courtHalf(sport) || abs(end.x) > courtHalfWidth(sport) { continue }
                         reached.insert(1 + CourtPosition.row(end.z, sport) * CourtPosition.columns +
@@ -591,7 +675,9 @@ enum ShotGeometry {
         let step = Step(position.target, count: previous?.count ?? 1, interval: previous?.interval ?? 1,
                         feed: previous?.feed ?? 7, spin: (previous?.spin ?? 0).clamped(to: ProgramLevels.spin),
                         aim: position.aim)
-        let reference = ProgramLevels.supported(previous ?? step)
+        let sport = customBag?.sport ?? bag.sport
+        let defaultRef = sport == .Pickleball ? step.with { $0.speed = 6; $0.angle = 30 } : step
+        let reference = ProgramLevels.supported(previous ?? defaultRef)
         let spins = Array(ProgramLevels.spin).stableSorted { abs($0 - step.spin) < abs($1 - step.spin) }
         for spin in spins {
             if let option = best(position, bag, step.with { $0.spin = spin }, reference, customBag), option.inTarget {
@@ -610,7 +696,7 @@ enum ShotGeometry {
             for angle in ProgramLevels.angle {
                 for speed in ProgramLevels.speed {
                     let path = trajectory(speed, angle, aim, step.spin, bag, customBag: customBag)
-                    if path.hit || path.wallHit || path.clearance < netMargin { continue }
+                    if path.hit || path.wallHit || path.clearance < (sport == .Pickleball ? 0.2 : netMargin) { continue }
                     let end = path.point(path.endTime)
                     if end.z <= 0 { continue }
                     let inCourt = end.z <= courtHalf(sport) && abs(end.x) <= courtHalfWidth(sport)
@@ -619,7 +705,7 @@ enum ShotGeometry {
                     let depth = abs(end.z - position.depthCentre(sport))
                     let levels = abs(speed - reference.speed) + abs(angle - reference.angle) / 5
                     let option = Option(step: step.with { $0.speed = speed; $0.angle = angle; $0.aim = aim },
-                                        inTarget: inTarget, inCourt: inCourt, inRow: inRow, central: depth <= nearCentre,
+                                        inTarget: inTarget, inCourt: inCourt, inRow: inRow, central: depth <= (sport == .Pickleball ? 0.6 : nearCentre),
                                         levels: levels, distance: hypotf(depth, end.x - side))
                     if chosen == nil || option.better(than: chosen!) { chosen = option }
                 }

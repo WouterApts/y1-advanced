@@ -4,8 +4,8 @@ import XCTest
 final class SportTests: XCTestCase {
     func testEachSportOffersItsOwnBagPositionsFromTheBackToTheNet() {
         XCTAssertEqual([.BASELINE, .M1, .M2, .M3, .M4, .T], Sport.Tennis.bagPositions)
-        XCTAssertEqual([.GLASS, .PADEL_M1, .PADEL_M2, .PADEL_T, .PADEL_LEFT, .PADEL_RIGHT], Sport.Padel.bagPositions)
-        XCTAssertEqual(["Back glass", "1 meter", "2 meters", "On the T", "Left corner", "Right corner"],
+        XCTAssertEqual([.GLASS, .PADEL_M1, .PADEL_M2, .PADEL_T, .PADEL_SERVICE_LEFT, .PADEL_SERVICE_RIGHT], Sport.Padel.bagPositions)
+        XCTAssertEqual(["Back glass", "1 meter", "2 meters", "On the T", "Service line left", "Service line right"],
                        Sport.Padel.bagPositions.map(\.description))
     }
 

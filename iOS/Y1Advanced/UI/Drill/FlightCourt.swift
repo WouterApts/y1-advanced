@@ -86,6 +86,7 @@ struct CourtPainter {
 
     func floor(_ sport: Sport, _ colours: CourtPalette) {
         if sport == .Padel { return padelFloor(colours) }
+        if sport == .Pickleball { return pickleballFloor(colours) }
         let pen: CGFloat = 1
         let base = TennisCourt.half
         rim(6.8, 13.25, colours)
@@ -99,6 +100,19 @@ struct CourtPainter {
             line(ground(0, side * base), ground(0, side * (base - 0.16)), colours.line, pen)
         }
         line(ground(0, -TennisCourt.service), ground(0, TennisCourt.service), colours.line, pen)
+    }
+
+    private func pickleballFloor(_ colours: CourtPalette) {
+        let half = PickleballCourt.half, width = PickleballCourt.halfWidth, kitchen = PickleballCourt.kitchen
+        rim(width + 0.7, half + 0.7, colours)
+        context.fill(slab(width + 0.7, half + 0.7), with: .color(colours.deep))
+        context.fill(slab(width, half), with: .color(colours.surface))
+        context.fill(slab(width, kitchen), with: .color(colours.service))
+        context.stroke(slab(width, half), with: .color(colours.line), lineWidth: 1)
+        for side: Float in [-1, 1] {
+            line(ground(-width, side * kitchen), ground(width, side * kitchen), colours.line, 1)
+            line(ground(0, side * kitchen), ground(0, side * half), colours.line, 1)
+        }
     }
 
     private func padelFloor(_ colours: CourtPalette) {
@@ -133,10 +147,9 @@ struct CourtPainter {
 
     func net(_ sport: Sport, _ colours: CourtPalette) {
         let pen: CGFloat = 1
-        let padel = sport == .Padel
-        let reach = padel ? PadelCourt.netReach : TennisCourt.netReach
-        let post = padel ? PadelCourt.netPost : TennisCourt.netPost
-        let centre = padel ? PadelCourt.netCentre : TennisCourt.netCentre
+        let reach = ShotGeometry.netReach(sport)
+        let post = ShotGeometry.netHeight(reach, sport)
+        let centre = ShotGeometry.netHeight(0, sport)
         for side: Float in [-1, 1] {
             let foot = ground(side * reach, 0)
             let tip = foot.with(y: post)
@@ -145,7 +158,7 @@ struct CourtPainter {
             line(foot, tip, colours.line, 1.5 * pen)
             line(tip, mid, .white, 1.3 * pen)
         }
-        let strands = padel ? -10...10 : -12...12
+        let strands = -Int(reach * 2)...Int(reach * 2)
         for i in strands {
             let x = Float(i) * 0.5
             line(ground(x, 0), CourtPoint(x: x, y: ShotGeometry.netHeight(x, sport), z: 0), colours.line.opacity(0.32), pen * 0.55)
@@ -411,7 +424,7 @@ struct CustomBagPreviewCourt: View {
         let sport = customBag?.sport ?? bag.sport
         let court = palette.shotCourt(sport)
         let pose = ShotGeometry.bagPose(bag, customBag)
-        let guideLength: Double = sport == .Padel ? 13 : 15
+        let guideLength: Double = sport == .Pickleball ? 9 : (sport == .Padel ? 13 : 15)
         let guideEnd = CourtPoint(x: pose.x + Float(guideLength * sin(pose.yaw)), y: 0.02, z: pose.z + Float(guideLength * cos(pose.yaw)))
         Canvas { context, size in
             let camera = CourtCamera(size, yaw: yaw, tilt: tilt, flights: [], sport: sport)

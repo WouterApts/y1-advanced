@@ -53,7 +53,7 @@ struct TrainingItem: Hashable, Sendable, Identifiable {
     var name: String { drill.map { $0.name.ifBlank("Untitled drill") } ?? preset?.name ?? "" }
     var type: DrillType { drill?.type ?? preset?.drill?.type ?? .Custom }
     var placement: BagPosition { drill?.placement ?? preset?.placement ?? .BASELINE }
-    var customBag: CustomBagPosition? { drill?.customBag }
+    var customBag: CustomBagPosition? { (drill ?? preset?.drill)?.customBag }
     var bagKey: String { customBag.map { "custom:\($0.id)" } ?? "builtin:\(placement.name)" }
     var ballLimit: Int? { entry.balls }
     var bagName: String { customBag?.name ?? placement.shortName }
@@ -91,6 +91,18 @@ enum BuiltInTags {
         "D4": ["Net", "Volley"],
         "D5": ["Net", "Overhead"],
         "D6": ["Groundstroke", "Lob"],
+        "P1": ["Defense", "Glass"],
+        "P2": ["Net", "Volley"],
+        "P3": ["Overhead", "Smash"],
+        "P4": ["Bandeja", "Forehand", "Overhead"],
+        "P5": ["Backhand", "Defense", "Glass"],
+        "P6": ["Defense", "Forehand", "Glass"],
+        "PB1": ["Groundstroke"],
+        "PB2": ["Return"],
+        "PB3": ["Kitchen", "Dink"],
+        "PB4": ["Drop"],
+        "PB5": ["Overhead"],
+        "PB6": ["Drop"],
     ]
 
     static func of(_ presetId: String) -> [String] { tags[presetId] ?? [] }
@@ -115,13 +127,28 @@ enum BuiltInTrainings {
 
     private static let tennis: [Training] = [
         training("basics", "Basics", nil, "D1", "D2", "D4", "D5", "D6").inserting(at: 1, preset: "mini-tennis"),
-        training("advanced", "Advanced", .ForehandMan, "adv-touch-switch", "adv-baseline-fh-bh", "adv-baseline-sweep",
-                 "adv-backhand-squeeze", "adv-forehand-squeeze", "adv-wrong-foot", "adv-inside-out", "adv-defend-strike",
-                 "adv-ambush", "adv-drop-chase", "adv-lob-alarm", "adv-match-chaos"),
+        training("advanced", "Advanced", .ForehandMan, "adv-touch-switch", "adv-baseline-depth", "adv-inside-out",
+                 "adv-wrong-foot", "adv-four-texture", "adv-approach-fh", "adv-approach-bh", "adv-ambush",
+                 "adv-volley-mix", "adv-match-chaos"),
     ]
-    private static let padel: [Training] = [training("padel-basics", "Basics", nil, "P1")]
+    private static let padel: [Training] = [
+        training("padel-basics", "Basics", nil, "P1", "P2", "P3", "P4", "P5", "P6"),
+        training("padel-advanced", "Advanced", .PadelLungeMan, "padel-adv-bandeja", "padel-adv-vibora-smash",
+                 "padel-adv-double-glass", "padel-adv-net-hold", "padel-adv-fh-return", "padel-adv-bh-return"),
+    ]
+    private static let pickleball: [Training] = [
+        training("pickleball-basics", "Basics", nil, "PB1", "PB2", "PB3", "PB4", "PB5", "PB6"),
+        training("pickleball-advanced", "Advanced", .PickleballForehandWoman, "pb-adv-drop-ladder", "pb-adv-shake-bake",
+                 "pb-adv-dink-lob", "pb-adv-hands-battle", "pb-adv-transition"),
+    ]
 
-    static func forSport(_ sport: Sport) -> [Training] { sport == .Tennis ? tennis : padel }
+    static func forSport(_ sport: Sport) -> [Training] {
+        switch sport {
+        case .Tennis: tennis
+        case .Padel: padel
+        case .Pickleball: pickleball
+        }
+    }
 }
 
 private extension Training {

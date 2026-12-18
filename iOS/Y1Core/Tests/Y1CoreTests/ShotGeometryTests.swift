@@ -391,7 +391,7 @@ final class BuiltInDrillsTests: XCTestCase {
         XCTAssertEqual(.T, byName["Mini-Tennis"]!.placement)
         XCTAssertEqual([BasicShot(speed: 10, angle: 30, spin: 1, feed: 8)], byName["Baseline"]!.shots)
         XCTAssertEqual(.M2, byName["Baseline"]!.placement)
-        XCTAssertEqual([BasicShot(speed: 9, angle: 25, spin: 0, feed: 9, runMode: .TWO_LINE, spread: 5)], byName["Volleys"]!.shots)
+        XCTAssertEqual([BasicShot(speed: 9, angle: 25, spin: 0, feed: 10, runMode: .TWO_LINE, spread: 5)], byName["Volleys"]!.shots)
         XCTAssertEqual(.M2, byName["Volleys"]!.placement)
         XCTAssertEqual([BasicShot(speed: 6, angle: 60, spin: 0, feed: 6)], byName["Overhead"]!.shots)
         XCTAssertEqual([BasicShot(speed: 9, angle: 55, spin: 0, feed: 9)], byName["Moonball"]!.shots)
@@ -410,9 +410,9 @@ final class BuiltInDrillsTests: XCTestCase {
         }
     }
 
-    func testAdvancedTrainingPlaysTwelveBuiltInDrills() throws {
+    func testAdvancedTrainingPlaysTenBuiltInDrills() throws {
         let items = MainActor.assumeIsolated { AdvancedStore(prefs: MemoryStore()).itemsOf(BuiltInTrainings.forSport(.Tennis).first { $0.name == "Advanced" }!) }
-        XCTAssertEqual(12, items.count)
+        XCTAssertEqual(10, items.count)
         for item in items {
             let drill = try XCTUnwrap(item.preset?.drill, item.entry.drillId)
             XCTAssertEqual(drill, item.cardDrill)

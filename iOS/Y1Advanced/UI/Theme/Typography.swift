@@ -134,11 +134,12 @@ enum ThemeMode: String, CaseIterable { case System, Light, Dark }
 struct AdvancedTheme: ViewModifier {
     var mode: String = "System"
     var sport: Sport = .Tennis
+    var kitchenStyle: KitchenStyle = .Light
     @Environment(\.colorScheme) private var system
 
     func body(content: Content) -> some View {
         let dark = mode == "Dark" || (mode == "System" && system == .dark)
-        let palette = Palette.of(dark: dark, sport: sport)
+        let palette = Palette.of(dark: dark, sport: sport, kitchenStyle: kitchenStyle)
         content
             .environment(\.palette, palette)
             .tint(palette.primary)
@@ -147,8 +148,8 @@ struct AdvancedTheme: ViewModifier {
 }
 
 extension View {
-    func advancedTheme(mode: String = "System", sport: Sport = .Tennis) -> some View {
-        modifier(AdvancedTheme(mode: mode, sport: sport))
+    func advancedTheme(mode: String = "System", sport: Sport = .Tennis, kitchenStyle: KitchenStyle = .Light) -> some View {
+        modifier(AdvancedTheme(mode: mode, sport: sport, kitchenStyle: kitchenStyle))
     }
 
     /// The background of most pages: plain at the top, a little darker towards the foot.

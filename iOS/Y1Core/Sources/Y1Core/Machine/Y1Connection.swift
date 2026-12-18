@@ -36,6 +36,7 @@ struct LinkState: Hashable, Sendable, Copyable {
     var noBall = false
     var firmware: String? = nil
     var mtu = 23
+    var model: MachineModel? = nil
 }
 
 /// The GATT services and characteristics the app uses, as 16-bit ids on the Bluetooth base UUID.
@@ -220,13 +221,14 @@ final class Y1Connection: Y1TransportEvents {
         switch id {
         case Y1Uuid.model:
             clearReadTimeout()
-            if !ok || Self.text(value) != "Y1" {
+            guard ok, let model = MachineModel(rawValue: Self.text(value)) else {
                 fail("This device did not identify as a Nisplay Y1.")
-            } else {
-                defaults.set(device.id, forKey: "last_y1.verified_address")
-                defaults.set(device.name, forKey: "last_y1.verified_name")
-                read(Y1Uuid.deviceInfo, Y1Uuid.firmware)
+                return
             }
+            state.model = model
+            defaults.set(device.id, forKey: "last_y1.verified_address")
+            defaults.set(device.name, forKey: "last_y1.verified_name")
+            read(Y1Uuid.deviceInfo, Y1Uuid.firmware)
         case Y1Uuid.firmware:
             clearReadTimeout()
             state.firmware = ok ? Self.text(value) : nil
@@ -344,7 +346,16 @@ final class Y1Connection: Y1TransportEvents {
         return started
     }
 
+    func modelLimit(_ program: Y1Program) -> String? {
+        guard let connected = state.model else { return "Y1 playback controls are unavailable on this connection." }
+        guard program.model == connected else {
+            return "This drill is for the \(program.model.label). The connected machine is a \(connected.label)."
+        }
+        return program.valid ? nil : "This drill has values the \(connected.label) can't take."
+    }
+
     func controlLimit(_ program: Y1Program) -> String? {
+        if let limit = modelLimit(program) { return limit }
         if !control.available { return "Y1 playback controls are unavailable on this connection." }
         let maxVisits = ((min(512, state.mtu - 3) - 4) / 20).atLeast(0)
         if maxVisits == 0 { return "Reconnect the Y1 to negotiate a larger Bluetooth packet." }
@@ -386,7 +397,7 @@ final class Y1Connection: Y1TransportEvents {
 
     func sendTestShot(_ program: Y1Program) {
         if !program.testShot || program.entries.count != 1 || program.entries.first?.count != 1
-            || !control.permits(.TestShot, state.feedReport.state, state.noBall) { return }
+            || modelLimit(program) != nil || !control.permits(.TestShot, state.feedReport.state, state.noBall) { return }
         control = control.with { $0.pending = .TestShot; $0.program = program; $0.y1Count = nil }
         advanceControl()
     }
@@ -448,6 +459,13 @@ final class Y1Connection: Y1TransportEvents {
             control = beforeCommand
             advanceControl()
             return
+        }
+        if command == .Apply || command == .TestShot {
+            guard let program = control.program, modelLimit(program) == nil,
+                  program.testShot == (command == .TestShot) else {
+                fail(Self.failure(command), "Program does not match the connected machine.")
+                return
+            }
         }
         let payload = command.payload(control.program)
         let at = monotonicMillis()
@@ -528,6 +546,7 @@ final class Y1Connection: Y1TransportEvents {
         state.noBall = false
         state.firmware = nil
         state.mtu = 23
+        state.model = nil
     }
 
     private func after(_ ms: Int, _ action: @escaping @MainActor () -> Void) -> Task<Void, Never> {

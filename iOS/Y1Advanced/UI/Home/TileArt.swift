@@ -20,7 +20,13 @@ struct TileArtwork: View {
     var body: some View {
         let court = palette.homeTileCourt(sport)
         let padelCourt = ground == .court && sport == .Padel
-        let marks = padelCourt ? "tile_padel_court_marks" : ground.marks
+        let pickleballCourt = ground == .court && sport == .Pickleball
+        let marks = switch (ground, sport) {
+        case (.court, .Padel): "tile_padel_court_marks"
+        case (.court, .Pickleball): "tile_pickleball_court_marks"
+        case (.bounce, .Pickleball): "tile_pickleball_bounce_flight"
+        default: ground.marks
+        }
         Canvas { context, size in
             // The drawings use a 240 × 92 grid, scaled and centred as an aspect fill.
             let s = max(size.width / 240, size.height / 92)
@@ -29,7 +35,10 @@ struct TileArtwork: View {
             func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: left + x * s, y: top + y * s) }
             func y(_ y: CGFloat) -> CGFloat { top + y * s }
             var shape = Path()
-            if padelCourt {
+            if pickleballCourt {
+                shape.move(to: at(68.9, 13.9)); shape.addLine(to: at(171.1, 13.9))
+                shape.addLine(to: at(229.5, 92)); shape.addLine(to: at(10.5, 92))
+            } else if padelCourt {
                 // The padel court's own edges, from its far baseline to past the bottom: without walls, the ground
                 // ends where the court does.
                 shape.move(to: at(63.8, 13.9)); shape.addLine(to: at(176.2, 13.9))
@@ -44,7 +53,7 @@ struct TileArtwork: View {
             }
             shape.closeSubpath()
             let fill: GraphicsContext.Shading
-            if padelCourt {
+            if padelCourt || pickleballCourt {
                 // Faded less than tennis, so the far baseline still reads as the court's end.
                 fill = .linearGradient(Gradient(stops: [.init(color: court.opacity(0.45), location: 0), .init(color: court, location: 0.35)]),
                                        startPoint: CGPoint(x: 0, y: y(13.9)), endPoint: CGPoint(x: 0, y: y(92)))
@@ -55,6 +64,15 @@ struct TileArtwork: View {
                 fill = .color(court)
             }
             context.fill(shape, with: fill)
+            if pickleballCourt {
+                var kitchen = Path()
+                kitchen.move(to: at(57.8, 28.7)); kitchen.addLine(to: at(182.2, 28.7))
+                kitchen.addLine(to: at(198, 49.7)); kitchen.addLine(to: at(42, 49.7)); kitchen.closeSubpath()
+                let tint = palette.homeTileKitchen
+                context.fill(kitchen, with: .linearGradient(
+                    Gradient(stops: [.init(color: tint.opacity(0.6), location: 0), .init(color: tint, location: 0.45)]),
+                    startPoint: at(0, 28.7), endPoint: at(0, 49.7)))
+            }
             context.draw(Image(marks).resizable(), in: CGRect(x: left, y: top, width: 240 * s, height: 92 * s))
         }
         .aspectRatio(2.25, contentMode: .fit)

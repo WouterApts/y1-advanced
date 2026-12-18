@@ -1,0 +1,513 @@
+[
+  {
+    "name": "Baseline FH & BH",
+    "id": "adv-baseline-fh-bh",
+    "steps": [
+      {
+        "target": 12,
+        "id": "adv-baseline-fh-bh-s1",
+        "count": 3,
+        "speed": 12,
+        "angle": 25,
+        "interval": 1,
+        "feed": 8,
+        "spin": 0,
+        "aim": -2.5
+      },
+      {
+        "target": 14,
+        "id": "adv-baseline-fh-bh-s2",
+        "count": 3,
+        "speed": 12,
+        "angle": 25,
+        "interval": 1,
+        "feed": 8,
+        "spin": 0,
+        "aim": 2.5
+      }
+    ],
+    "bagPosition": "M2",
+    "customBag": null,
+    "shot": null,
+    "tags": [
+      "Backhand",
+      "Baseline",
+      "Forehand"
+    ],
+    "updatedAt": 0
+  },
+  {
+    "name": "Baseline Sweep",
+    "id": "adv-baseline-sweep",
+    "steps": [],
+    "bagPosition": "M2",
+    "customBag": null,
+    "shot": {
+      "speed": 12,
+      "angle": 25,
+      "spin": 0,
+      "feed": 8,
+      "runMode": "SWEEP",
+      "recoveryCheck": false,
+      "aim": 0,
+      "spread": null
+    },
+    "tags": [
+      "Baseline",
+      "Footwork"
+    ],
+    "updatedAt": 0
+  },
+  {
+    "name": "Deep BH → Approach FH",
+    "id": "adv-backhand-squeeze",
+    "steps": [
+      {
+        "target": 12,
+        "id": "adv-backhand-squeeze-s1",
+        "count": 1,
+        "speed": 11,
+        "angle": 35,
+        "interval": 1,
+        "feed": 8,
+        "spin": 0,
+        "aim": -2.5
+      },
+      {
+        "target": 12,
+        "id": "adv-backhand-squeeze-s2",
+        "count": 1,
+        "speed": 11,
+        "angle": 35,
+        "interval": 1,
+        "feed": 8,
+        "spin": 0,
+        "aim": -5
+      },
+      {
+        "target": 11,
+        "id": "adv-backhand-squeeze-s3",
+        "count": 1,
+        "speed": 11,
+        "angle": 35,
+        "interval": 1,
+        "feed": 8,
+        "spin": 0,
+        "aim": -7.5
+      },
+      {
+        "target": 8,
+        "id": "adv-backhand-squeeze-s4",
+        "count": 1,
+        "speed": 8,
+        "angle": 30,
+        "interval": 1,
+        "feed": 7,
+        "spin": 0,
+        "aim": 2.5
+      }
+    ],
+    "bagPosition": "BASELINE",
+    "customBag": null,
+    "shot": null,
+    "graph": null,
+    "tags": [
+      "Backhand",
+      "Footwork",
+      "Forehand",
+      "Offense"
+    ],
+    "updatedAt": 0
+  },
+  {
+    "name": "Deep FH → Approach BH",
+    "id": "adv-forehand-squeeze",
+    "steps": [
+      {
+        "target": 14,
+        "id": "adv-forehand-squeeze-s1",
+        "count": 1,
+        "speed": 11,
+        "angle": 35,
+        "interval": 1,
+        "feed": 8,
+        "spin": 0,
+        "aim": 2.5
+      },
+      {
+        "target": 14,
+        "id": "adv-forehand-squeeze-s2",
+        "count": 1,
+        "speed": 11,
+        "angle": 35,
+        "interval": 1,
+        "feed": 8,
+        "spin": 0,
+        "aim": 5
+      },
+      {
+        "target": 15,
+        "id": "adv-forehand-squeeze-s3",
+        "count": 1,
+        "speed": 11,
+        "angle": 35,
+        "interval": 1,
+        "feed": 8,
+        "spin": 0,
+        "aim": 7.5
+      },
+      {
+        "target": 8,
+        "id": "adv-forehand-squeeze-s4",
+        "count": 1,
+        "speed": 8,
+        "angle": 30,
+        "interval": 1,
+        "feed": 7,
+        "spin": 0,
+        "aim": -2.5
+      }
+    ],
+    "bagPosition": "BASELINE",
+    "customBag": null,
+    "shot": null,
+    "graph": null,
+    "tags": [
+      "Backhand",
+      "Footwork",
+      "Forehand",
+      "Offense"
+    ],
+    "updatedAt": 0
+  },
+  {
+    "name": "Wide Defense → Attack",
+    "id": "adv-defend-strike",
+    "steps": [],
+    "bagPosition": "M2",
+    "customBag": null,
+    "shot": null,
+    "graph": {
+      "states": [
+        {
+          "members": [
+            {
+              "target": 11,
+              "id": "adv-defend-strike-n1-s1",
+              "count": 1,
+              "speed": 12,
+              "angle": 30,
+              "interval": 1,
+              "feed": 7,
+              "spin": -1,
+              "aim": -10
+            },
+            {
+              "target": 15,
+              "id": "adv-defend-strike-n1-s2",
+              "count": 1,
+              "speed": 12,
+              "angle": 30,
+              "interval": 1,
+              "feed": 7,
+              "spin": -1,
+              "aim": 10
+            }
+          ],
+          "x": 180.0,
+          "y": 20.0,
+          "id": "adv-defend-strike-n1",
+          "chances": {
+            "adv-defend-strike-n1": 70,
+            "adv-defend-strike-n2": 30
+          },
+          "badgeNumber": 1
+        },
+        {
+          "members": [
+            {
+              "target": 8,
+              "id": "adv-defend-strike-n2-s1",
+              "count": 1,
+              "speed": 7,
+              "angle": 40,
+              "interval": 1,
+              "feed": 8,
+              "spin": 0,
+              "aim": 0
+            }
+          ],
+          "x": 180.0,
+          "y": 200.0,
+          "id": "adv-defend-strike-n2",
+          "chances": {
+            "adv-defend-strike-n1": 100
+          },
+          "badgeNumber": 2
+        }
+      ],
+      "startId": "adv-defend-strike-n1",
+      "length": 25,
+      "balls": null
+    },
+    "tags": [
+      "Baseline",
+      "Defense",
+      "Offense"
+    ],
+    "updatedAt": 0
+  },
+  {
+    "name": "Rally → Drop → Lob",
+    "id": "adv-drop-chase",
+    "steps": [],
+    "bagPosition": "M2",
+    "customBag": null,
+    "shot": null,
+    "graph": {
+      "states": [
+        {
+          "members": [
+            {
+              "target": 12,
+              "id": "adv-drop-chase-n1-s1",
+              "count": 1,
+              "speed": 12,
+              "angle": 25,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": -5
+            },
+            {
+              "target": 14,
+              "id": "adv-drop-chase-n1-s2",
+              "count": 1,
+              "speed": 12,
+              "angle": 25,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": 5
+            }
+          ],
+          "x": 143.81436,
+          "y": 20.0,
+          "id": "adv-drop-chase-n1",
+          "chances": {
+            "adv-drop-chase-n1": 80,
+            "adv-drop-chase-n2": 20
+          },
+          "badgeNumber": 1
+        },
+        {
+          "members": [
+            {
+              "target": 2,
+              "id": "adv-drop-chase-n2-s1",
+              "count": 1,
+              "speed": 5,
+              "angle": 40,
+              "interval": 1,
+              "feed": 8,
+              "spin": 0,
+              "aim": -5
+            },
+            {
+              "target": 4,
+              "id": "adv-drop-chase-n2-s2",
+              "count": 1,
+              "speed": 5,
+              "angle": 40,
+              "interval": 1,
+              "feed": 8,
+              "spin": 0,
+              "aim": 5
+            }
+          ],
+          "x": 60.0,
+          "y": 200.0,
+          "id": "adv-drop-chase-n2",
+          "chances": {
+            "adv-drop-chase-n3": 100
+          },
+          "badgeNumber": 2
+        },
+        {
+          "members": [
+            {
+              "target": 13,
+              "id": "adv-drop-chase-n3-s1",
+              "count": 1,
+              "speed": 8,
+              "angle": 60,
+              "interval": 1,
+              "feed": 7,
+              "spin": 0,
+              "aim": 0
+            }
+          ],
+          "x": 300.0,
+          "y": 200.0,
+          "id": "adv-drop-chase-n3",
+          "chances": {
+            "adv-drop-chase-n4": 100
+          },
+          "badgeNumber": 3
+        },
+        {
+          "members": [
+            {
+              "target": 13,
+              "id": "adv-drop-chase-n4-s1",
+              "count": 1,
+              "speed": 12,
+              "angle": 25,
+              "interval": 1,
+              "feed": 7,
+              "spin": 0,
+              "aim": 0
+            }
+          ],
+          "x": 299.77676,
+          "y": 77.591385,
+          "id": "adv-drop-chase-n4",
+          "chances": {
+            "adv-drop-chase-n1": 100
+          },
+          "badgeNumber": 4
+        }
+      ],
+      "startId": "adv-drop-chase-n1",
+      "length": 25,
+      "balls": null
+    },
+    "tags": [
+      "Defense",
+      "Footwork",
+      "Lob"
+    ],
+    "updatedAt": 0
+  },
+  {
+    "name": "Volleys → Lob",
+    "id": "adv-lob-alarm",
+    "steps": [],
+    "bagPosition": "M2",
+    "customBag": null,
+    "shot": null,
+    "graph": {
+      "states": [
+        {
+          "members": [
+            {
+              "target": 7,
+              "id": "adv-lob-alarm-n1-s1",
+              "count": 1,
+              "speed": 12,
+              "angle": 20,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": -5
+            },
+            {
+              "target": 9,
+              "id": "adv-lob-alarm-n1-s2",
+              "count": 1,
+              "speed": 12,
+              "angle": 20,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": 5
+            }
+          ],
+          "x": 208.10193,
+          "y": 58.38095,
+          "id": "adv-lob-alarm-n1",
+          "chances": {
+            "adv-lob-alarm-n1": 90,
+            "adv-lob-alarm-n2": 10
+          },
+          "badgeNumber": 1
+        },
+        {
+          "members": [
+            {
+              "target": 13,
+              "id": "adv-lob-alarm-n2-s1",
+              "count": 1,
+              "speed": 8,
+              "angle": 60,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": 0
+            }
+          ],
+          "x": 212.19048,
+          "y": 225.84636,
+          "id": "adv-lob-alarm-n2",
+          "chances": {
+            "adv-lob-alarm-n3": 50,
+            "adv-lob-alarm-n4": 50
+          },
+          "badgeNumber": 3
+        },
+        {
+          "members": [
+            {
+              "target": 7,
+              "id": "adv-lob-alarm-n3-s1",
+              "count": 1,
+              "speed": 12,
+              "angle": 20,
+              "interval": 1,
+              "feed": 3,
+              "spin": 0,
+              "aim": -5
+            }
+          ],
+          "x": 97.58594,
+          "y": 194.66455,
+          "id": "adv-lob-alarm-n3",
+          "chances": {
+            "adv-lob-alarm-n1": 100
+          },
+          "badgeNumber": 4
+        },
+        {
+          "members": [
+            {
+              "target": 9,
+              "id": "adv-lob-alarm-n4-s1",
+              "count": 1,
+              "speed": 12,
+              "angle": 20,
+              "interval": 1,
+              "feed": 3,
+              "spin": 0,
+              "aim": 5
+            }
+          ],
+          "x": 322.55576,
+          "y": 194.50053,
+          "id": "adv-lob-alarm-n4",
+          "chances": {
+            "adv-lob-alarm-n1": 100
+          },
+          "badgeNumber": 5
+        }
+      ],
+      "startId": "adv-lob-alarm-n1",
+      "length": 25,
+      "balls": null
+    },
+    "tags": [
+      "Lob",
+      "Volley"
+    ],
+    "updatedAt": 0
+  }
+]

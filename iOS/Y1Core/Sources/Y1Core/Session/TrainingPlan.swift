@@ -12,6 +12,7 @@ struct TrainingPlan: Sendable {
     var nodes: [SessionNode] = []
     /// Maps each generated visit index in drill.steps to its index in nodes.
     var visitNodes: [Int] = []
+    var extraSeconds: [Int] = []
 }
 
 func prepareTraining(_ chosen: Drill?, _ preset: Preset?, seed: Int) -> TrainingPlan {
@@ -41,6 +42,8 @@ func prepareTraining(_ chosen: Drill?, _ preset: Preset?, seed: Int) -> Training
     let route = generated.map(\.step)
     let visitNodes = generated.map { shotIndex[RandomGraph.ShotKey(stateId: $0.stateId, memberId: $0.memberId)]! }
     let sessionDrill = chosen.with { $0.graph = nil; $0.steps = route }
-    return TrainingPlan(drill: sessionDrill, program: machineProgram(sessionDrill, preset, seed: seed), graph: badged,
-                        nodes: nodes, visitNodes: visitNodes)
+    let extras = generated.map(\.extraSeconds)
+    let program = machineProgram(sessionDrill, preset, seed: seed).map { $0.withExtraSeconds(extras) }
+    return TrainingPlan(drill: sessionDrill, program: program, graph: badged,
+                        nodes: nodes, visitNodes: visitNodes, extraSeconds: extras)
 }

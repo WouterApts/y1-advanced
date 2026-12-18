@@ -218,9 +218,9 @@ private struct CourtFrame {
         halfWidth = CGFloat(ShotGeometry.courtHalfWidth(sport))
         half = CGFloat(ShotGeometry.courtHalf(sport))
         // Metres of room beside and behind the receiving half, and behind the machine's back line or glass.
-        let side = padel ? PadelGlassRoom : RunOffSide
-        let behind = padel ? PadelGlassRoom : RunOffBack
-        let behindBag = padel ? PadelGlassRoom : BehindBag
+        let side = padel ? PadelGlassRoom : (sport == .Pickleball ? 1.1 : RunOffSide)
+        let behind = padel ? PadelGlassRoom : (sport == .Pickleball ? 1.6 : RunOffBack)
+        let behindBag = padel ? PadelGlassRoom : (sport == .Pickleball ? 0.6 : BehindBag)
         span = 2 * (halfWidth + side)
         far = half + behindBag
         near = half + behind
@@ -275,13 +275,33 @@ private func circle(_ center: CGPoint, _ r: CGFloat) -> Path {
 }
 
 private func drawWholeCourt(_ context: GraphicsContext, _ size: CGSize, _ view: CourtView, _ colours: CourtPalette, _ pen: CGFloat) {
-    if view.frame.padel { drawPadelCourt(context, size, view, colours, pen) } else { drawTennisCourt(context, size, view, colours, pen) }
+    switch view.frame.sport {
+    case .Tennis: drawTennisCourt(context, size, view, colours, pen)
+    case .Padel: drawPadelCourt(context, size, view, colours, pen)
+    case .Pickleball: drawPickleballCourt(context, size, view, colours, pen)
+    }
     let back = view.pt(0, -view.frame.half)
     let w = max(0.45 * view.scale, 8)
     let d = max(0.6 * view.scale, 11)
     let bag = Path(roundedRect: CGRect(x: back.x - w, y: back.y, width: w * 2, height: d), cornerRadius: w * 0.45)
     context.fill(bag, with: .color(AdvancedRed))
     context.stroke(bag, with: .color(.white.opacity(0.85)), lineWidth: 1.2)
+}
+
+private func drawPickleballCourt(_ context: GraphicsContext, _ size: CGSize, _ view: CourtView,
+                                 _ colours: CourtPalette, _ pen: CGFloat) {
+    let half = CGFloat(PickleballCourt.halfWidth), base = CGFloat(PickleballCourt.half), kitchen = CGFloat(PickleballCourt.kitchen)
+    let court = Path(CGRect(origin: view.pt(-half, -base), size: CGSize(width: 2 * half * view.scale, height: 2 * base * view.scale)))
+    let zone = Path(CGRect(origin: view.pt(-half, -kitchen), size: CGSize(width: 2 * half * view.scale, height: 2 * kitchen * view.scale)))
+    context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(colours.deep))
+    context.fill(court, with: .color(colours.surface))
+    context.fill(zone, with: .color(colours.service))
+    context.stroke(court, with: .color(colours.line), lineWidth: pen)
+    for side: CGFloat in [-1, 1] {
+        line(context, colours.line, view.pt(-half, side * kitchen), view.pt(half, side * kitchen), pen)
+        line(context, colours.line, view.pt(0, side * kitchen), view.pt(0, side * base), pen)
+    }
+    drawNet(context, view, CGFloat(PickleballCourt.netReach), pen)
 }
 
 private func drawTennisCourt(_ context: GraphicsContext, _ size: CGSize, _ view: CourtView, _ colours: CourtPalette, _ pen: CGFloat) {
@@ -491,7 +511,7 @@ private struct CalibrationSummary: View {
         let after = ShotGeometry.calibrationMiss(profile, profile.samples)
         // A middle-court ball, straight: speed 9 at 45° in tennis. In padel that ball reaches the glass, so speed 7.
         let bag = ShotGeometry.calibrationBag(profile.sport)
-        let speed = profile.sport == .Padel ? 7 : 9
+        let speed = profile.sport == .Pickleball ? 6 : (profile.sport == .Padel ? 7 : 9)
         func reach(_ p: CalibrationProfile?) -> Double {
             let end = ShotGeometry.flight(speed, 45, 0, 0, bag, profile: p).points.last!
             return hypot(Double(end.x), Double(end.z - ShotGeometry.bagZ(bag)))
@@ -612,8 +632,8 @@ private struct CheckStroke: Shape {
 
 /// Grows and fades while `progress` runs from 0 to 1; hidden before and after.
 private struct RingPulse: ViewModifier, Animatable {
-    var progress: Double
-    var animatableData: Double {
+    nonisolated var progress: Double
+    nonisolated var animatableData: Double {
         get { progress }
         set { progress = newValue }
     }
@@ -659,11 +679,11 @@ private struct AverageMiss: View {
 
 /// Animatable, so the number counts while it changes.
 private struct MissValue: View, Animatable {
-    var value: Double
+    nonisolated var value: Double
     let label: String
     let tint: Color
     @Environment(\.palette) private var palette
-    var animatableData: Double {
+    nonisolated var animatableData: Double {
         get { value }
         set { value = newValue }
     }

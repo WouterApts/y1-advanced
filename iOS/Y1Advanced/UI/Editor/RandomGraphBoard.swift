@@ -61,7 +61,7 @@ struct RandomGraphBoard: View {
                     let pill = Path(roundedRect: route.pill, cornerRadius: route.pill.height / 2)
                     context.fill(pill, with: .color(palette.surface))
                     context.stroke(pill, with: .color(palette.outlineVariant), lineWidth: 1)
-                    context.draw(Text("\(route.percent)%").textStyle(NumberStyle.chance)
+                    context.draw(Text(route.label).textStyle(NumberStyle.chance)
                         .foregroundColor(route.percent == 0 ? palette.onSurfaceVariant : palette.onSurface),
                                  at: CGPoint(x: route.pill.midX, y: route.pill.midY))
                 }
@@ -224,6 +224,7 @@ struct RandomGraphBoard: View {
     private struct Route {
         let sourceId: String
         let percent: Int
+        let label: String
         let path: Path
         let arrow: Path
         let pill: CGRect
@@ -324,11 +325,13 @@ struct RandomGraphBoard: View {
             arrow.addLine(to: CGPoint(x: tail.x - wing.x, y: tail.y - wing.y))
             arrow.closeSubpath()
         }
-        let labelWidth = textWidth("\(percent)%", NumberStyle.chance)
+        let extra = source.extraTo(target.id)
+        let label = extra > 0 ? "\(percent)% · +\(extra)s" : "\(percent)%"
+        let labelWidth = textWidth(label, NumberStyle.chance)
         let labelHeight = NumberStyle.chance.lineHeight
         let pill = CGRect(x: caption.x - labelWidth / 2 - 7, y: caption.y - labelHeight / 2 - 3,
                           width: labelWidth + 14, height: labelHeight + 6)
-        return Route(sourceId: source.id, percent: percent, path: path, arrow: arrow, pill: pill)
+        return Route(sourceId: source.id, percent: percent, label: label, path: path, arrow: arrow, pill: pill)
     }
 }
 

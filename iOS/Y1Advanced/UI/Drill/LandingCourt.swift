@@ -82,7 +82,12 @@ struct LandingCourt: View {
                 context.stroke(p, with: .color(colours.line.opacity(0.9)), lineWidth: 1)
             }
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(colours.surface))
-            if sport == .Padel {
+            if sport == .Pickleball {
+                let kitchen = CGFloat(PickleballCourt.kitchen)
+                context.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: kitchen * scale)), with: .color(colours.service))
+                line(at(-halfWidth, kitchen), at(halfWidth, kitchen))
+                line(at(0, kitchen), at(0, half))
+            } else if sport == .Padel {
                 let service = CGFloat(PadelCourt.service)
                 context.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: service * scale)), with: .color(colours.service))
                 line(at(-halfWidth, service), at(halfWidth, service))

@@ -103,7 +103,13 @@ private struct SideView {
     func x(_ fraction: CGFloat) -> CGFloat { baseline + (net - baseline) * fraction }
 }
 
-private func tFraction(_ sport: Sport) -> CGFloat { sport == .Padel ? 0.5 : 0.68 }
+private func tFraction(_ sport: Sport) -> CGFloat {
+    switch sport {
+    case .Tennis: 0.68
+    case .Padel: 0.5
+    case .Pickleball: CGFloat((PickleballCourt.half - PickleballCourt.kitchen) / PickleballCourt.half)
+    }
+}
 func centredBagPositions(_ sport: Sport) -> [BagPosition] { sport.bagPositions.filter { $0.x == 0 } }
 private func metreMarks(_ sport: Sport) -> [BagPosition] { Array(centredBagPositions(sport).dropFirst().dropLast()) }
 private func backLabel(_ sport: Sport) -> String { sport == .Padel ? "Glass" : "B" }
@@ -111,22 +117,26 @@ private func backLabel(_ sport: Sport) -> String { sport == .Padel ? "Glass" : "
 private struct SideLabel { let fraction: CGFloat; let text: String }
 
 private func sideLabels(_ sport: Sport) -> [SideLabel] {
-    [SideLabel(fraction: 0, text: backLabel(sport)), SideLabel(fraction: tFraction(sport), text: "T"), SideLabel(fraction: 1, text: "Net")]
+    [SideLabel(fraction: 0, text: backLabel(sport)), SideLabel(fraction: tFraction(sport), text: sport == .Pickleball ? "Kitchen" : "T"), SideLabel(fraction: 1, text: "Net")]
 }
 
 private func sideFraction(_ position: BagPosition) -> CGFloat {
     let t = tFraction(position.sport)
     let padelMetre = t / CGFloat(PadelCourt.half - PadelCourt.service)
+    let pickleballMetre = t / CGFloat(PickleballCourt.half - PickleballCourt.kitchen)
     switch position {
-    case .BASELINE, .GLASS, .PADEL_LEFT, .PADEL_RIGHT: return 0
+    case .BASELINE, .GLASS, .PADEL_LEFT, .PADEL_RIGHT, .PICKLEBALL_BASELINE: return 0
     case .M1: return t * 1 / 5
     case .M2: return t * 2 / 5
     case .M3: return t * 3 / 5
     case .M4: return t * 4 / 5
-    case .T, .PADEL_T: return t
+    case .T, .PADEL_T, .PADEL_SERVICE_LEFT, .PADEL_SERVICE_RIGHT, .PICKLEBALL_KITCHEN: return t
     case .CLOSE: return 1
     case .PADEL_M1: return padelMetre
     case .PADEL_M2: return padelMetre * 2
+    case .PICKLEBALL_M1: return pickleballMetre
+    case .PICKLEBALL_M2: return pickleballMetre * 2
+    case .PICKLEBALL_M3: return pickleballMetre * 3
     }
 }
 
@@ -436,7 +446,13 @@ struct TopDownBagCourt: View {
             let rect = CGRect(x: left, y: top, width: courtW, height: courtH)
             context.fill(Path(rect), with: .color(ink.opacity(0.08)))
             context.stroke(Path(rect), with: .color(ink.opacity(0.6)), lineWidth: pen)
-            if sport == .Padel {
+            if sport == .Pickleball {
+                let kitchenY = mapY(-PickleballCourt.kitchen)
+                context.fill(Path(CGRect(x: left, y: kitchenY, width: courtW, height: top + courtH - kitchenY)),
+                             with: .color(ink.opacity(0.07)))
+                line(CGPoint(x: left, y: kitchenY), CGPoint(x: left + courtW, y: kitchenY), ink.opacity(0.5), pen * 0.85)
+                line(CGPoint(x: mapX(0), y: top), CGPoint(x: mapX(0), y: kitchenY), ink.opacity(0.5), pen * 0.85)
+            } else if sport == .Padel {
                 let serviceY = mapY(-PadelCourt.service)
                 let centreTop = mapY(-(PadelCourt.service + PadelCourt.centreLinePast))
                 line(CGPoint(x: left, y: serviceY), CGPoint(x: left + courtW, y: serviceY), ink.opacity(0.5), pen * 0.85)
@@ -757,7 +773,7 @@ private struct CustomBagPositionSheet: View {
 
     var body: some View {
         let sport = initial.sport
-        let fallback: BagPosition = sport == .Padel ? .GLASS : .BASELINE
+        let fallback = sport.backPosition
         let maxX = customBagMaxX(sport), maxDepth = customBagMaxDepth(sport)
         let trimmed = name.trimmed
         let draft = CustomBagPosition(id: initial.id, name: trimmed.isEmpty ? initial.name : trimmed, x: x, fromBack: fromBack,

@@ -1,0 +1,500 @@
+[
+  {
+    "name": "Bandeja to Net Lockdown",
+    "id": "padel-adv-bandeja",
+    "steps": [
+      {
+        "target": 9,
+        "id": "padel-adv-bandeja-s1",
+        "count": 1,
+        "speed": 7,
+        "angle": 60,
+        "interval": 1,
+        "feed": 7,
+        "spin": 0,
+        "aim": 5
+      },
+      {
+        "target": 13,
+        "id": "padel-adv-bandeja-s2",
+        "count": 1,
+        "speed": 11,
+        "angle": 30,
+        "interval": 1,
+        "feed": 9,
+        "spin": 2,
+        "aim": 0
+      },
+      {
+        "target": 8,
+        "id": "padel-adv-bandeja-s3",
+        "count": 1,
+        "speed": 12,
+        "angle": 15,
+        "interval": 1,
+        "feed": 9,
+        "spin": 0,
+        "aim": 0
+      },
+      {
+        "target": 8,
+        "id": "padel-adv-bandeja-s4",
+        "count": 1,
+        "speed": 6,
+        "angle": 40,
+        "interval": 1,
+        "feed": 10,
+        "spin": 0,
+        "aim": 0
+      }
+    ],
+    "bagPosition": "GLASS",
+    "customBag": null,
+    "shot": null,
+    "graph": null,
+    "tags": [
+      "Footwork",
+      "Net",
+      "Overhead",
+      "Volley"
+    ],
+    "updatedAt": 0,
+    "note": "Start at the net.\n\nBack up for the lob and play a controlled slice bandeja, then move straight back in.\n\nVolley the low drive, block the fast ball at your body, and put the floater away."
+  },
+  {
+    "name": "Vibora & Smash Out",
+    "id": "padel-adv-vibora-smash",
+    "steps": [
+      {
+        "target": 12,
+        "id": "padel-adv-vibora-smash-s1",
+        "count": 1,
+        "speed": 9,
+        "angle": 55,
+        "interval": 1,
+        "feed": 7,
+        "spin": -1,
+        "aim": -7.5
+      },
+      {
+        "target": 8,
+        "id": "padel-adv-vibora-smash-s2",
+        "count": 1,
+        "speed": 6,
+        "angle": 60,
+        "interval": 1,
+        "feed": 8,
+        "spin": 0,
+        "aim": 0
+      },
+      {
+        "target": 14,
+        "id": "padel-adv-vibora-smash-s3",
+        "count": 1,
+        "speed": 9,
+        "angle": 55,
+        "interval": 1,
+        "feed": 7,
+        "spin": -1,
+        "aim": 7.5
+      },
+      {
+        "target": 8,
+        "id": "padel-adv-vibora-smash-s4",
+        "count": 1,
+        "speed": 6,
+        "angle": 60,
+        "interval": 1,
+        "feed": 8,
+        "spin": 0,
+        "aim": 0
+      }
+    ],
+    "bagPosition": "GLASS",
+    "customBag": null,
+    "shot": null,
+    "graph": null,
+    "tags": [
+      "Footwork",
+      "Overhead",
+      "Smash"
+    ],
+    "updatedAt": 0,
+    "note": "Start at the net.\n\nBack up for the deep lob and cut a vibora into the side glass. Then move in and smash the short lob hard enough to bounce out of the court.\n\nThe deep lobs alternate left and right."
+  },
+  {
+    "name": "Double-Glass Footwork",
+    "id": "padel-adv-double-glass",
+    "steps": [
+      {
+        "target": 15,
+        "id": "padel-adv-double-glass-s1",
+        "count": 1,
+        "speed": 11,
+        "angle": 40,
+        "interval": 1,
+        "feed": 8,
+        "spin": -2,
+        "aim": 10
+      },
+      {
+        "target": 13,
+        "id": "padel-adv-double-glass-s2",
+        "count": 1,
+        "speed": 11,
+        "angle": 25,
+        "interval": 1,
+        "feed": 8,
+        "spin": 0,
+        "aim": 0
+      },
+      {
+        "target": 11,
+        "id": "padel-adv-double-glass-s3",
+        "count": 1,
+        "speed": 11,
+        "angle": 40,
+        "interval": 1,
+        "feed": 8,
+        "spin": -2,
+        "aim": -10
+      },
+      {
+        "target": 13,
+        "id": "padel-adv-double-glass-s4",
+        "count": 1,
+        "speed": 11,
+        "angle": 25,
+        "interval": 1,
+        "feed": 8,
+        "spin": 0,
+        "aim": 0
+      }
+    ],
+    "bagPosition": "GLASS",
+    "customBag": null,
+    "shot": null,
+    "graph": null,
+    "tags": [
+      "Defense",
+      "Footwork",
+      "Glass"
+    ],
+    "updatedAt": 0,
+    "note": "Start at the back of the court, in the middle.\n\nTurn early and let each corner ball bounce off both the side and back glass before you hit it.\n\nRecover to the middle between corners for the straight drive."
+  },
+  {
+    "name": "Net Hold Simulator",
+    "id": "padel-adv-net-hold",
+    "steps": [],
+    "bagPosition": "GLASS",
+    "customBag": null,
+    "shot": null,
+    "graph": {
+      "states": [
+        {
+          "members": [
+            {
+              "target": 8,
+              "id": "padel-adv-net-hold-n1-s1",
+              "count": 1,
+              "speed": 9,
+              "angle": 20,
+              "interval": 1,
+              "feed": 10,
+              "spin": 0,
+              "aim": 0
+            }
+          ],
+          "x": 314.0,
+          "y": 151.0,
+          "id": "padel-adv-net-hold-n1",
+          "chances": {
+            "padel-adv-net-hold-n2": 40,
+            "padel-adv-net-hold-n3": 30,
+            "padel-adv-net-hold-n1": 30
+          },
+          "badgeNumber": 1
+        },
+        {
+          "members": [
+            {
+              "target": 8,
+              "id": "padel-adv-net-hold-n2-s1",
+              "count": 1,
+              "speed": 12,
+              "angle": 15,
+              "interval": 1,
+              "feed": 10,
+              "spin": 0,
+              "aim": 0
+            }
+          ],
+          "x": 39.0,
+          "y": 145.0,
+          "id": "padel-adv-net-hold-n2",
+          "chances": {
+            "padel-adv-net-hold-n3": 30,
+            "padel-adv-net-hold-n1": 35,
+            "padel-adv-net-hold-n4": 35
+          },
+          "badgeNumber": 2
+        },
+        {
+          "members": [
+            {
+              "target": 12,
+              "id": "padel-adv-net-hold-n3-s1",
+              "count": 1,
+              "speed": 8,
+              "angle": 55,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": -5
+            },
+            {
+              "target": 14,
+              "id": "padel-adv-net-hold-n3-s2",
+              "count": 1,
+              "speed": 8,
+              "angle": 55,
+              "interval": 1,
+              "feed": 9,
+              "spin": 0,
+              "aim": 5
+            }
+          ],
+          "x": 180.0,
+          "y": -69.0,
+          "id": "padel-adv-net-hold-n3",
+          "chances": {
+            "padel-adv-net-hold-n2": 50,
+            "padel-adv-net-hold-n1": 50
+          },
+          "badgeNumber": 3,
+          "extraSeconds": {
+            "padel-adv-net-hold-n1": 3,
+            "padel-adv-net-hold-n2": 3
+          }
+        },
+        {
+          "members": [
+            {
+              "target": 8,
+              "id": "padel-adv-net-hold-n4-s1",
+              "count": 1,
+              "speed": 6,
+              "angle": 40,
+              "interval": 1,
+              "feed": 10,
+              "spin": 0,
+              "aim": 0
+            }
+          ],
+          "x": 181.0,
+          "y": 68.0,
+          "id": "padel-adv-net-hold-n4",
+          "chances": {
+            "padel-adv-net-hold-n1": 60,
+            "padel-adv-net-hold-n3": 40
+          },
+          "badgeNumber": 4
+        }
+      ],
+      "startId": "padel-adv-net-hold-n1"
+    },
+    "tags": [
+      "Lob",
+      "Match play",
+      "Net",
+      "Volley"
+    ],
+    "updatedAt": 0,
+    "note": "Start at the net and work to hold your position.\n\nLow volleys, body shots, floaters, and deep lobs come in a random order.\n\nAfter a lob, hit your bandeja or vibora and get straight back to the net."
+  },
+  {
+    "name": "Forehand Serve Return",
+    "id": "padel-adv-fh-return",
+    "steps": [],
+    "bagPosition": "PADEL_SERVICE_LEFT",
+    "customBag": null,
+    "shot": null,
+    "graph": {
+      "states": [
+        {
+          "members": [
+            {
+              "target": 10,
+              "id": "padel-adv-fh-return-n1-s1",
+              "count": 1,
+              "speed": 10,
+              "angle": 20,
+              "interval": 1,
+              "feed": 8,
+              "spin": -1,
+              "aim": 2.5
+            }
+          ],
+          "x": 179.0,
+          "y": 117.0,
+          "id": "padel-adv-fh-return-n1",
+          "chances": {
+            "padel-adv-fh-return-n1": 30,
+            "padel-adv-fh-return-n2": 35,
+            "padel-adv-fh-return-n3": 35
+          },
+          "badgeNumber": 1
+        },
+        {
+          "members": [
+            {
+              "target": 10,
+              "id": "padel-adv-fh-return-n2-s1",
+              "count": 1,
+              "speed": 10,
+              "angle": 20,
+              "interval": 1,
+              "feed": 8,
+              "spin": -1,
+              "aim": 5
+            }
+          ],
+          "x": 47.0,
+          "y": 270.0,
+          "id": "padel-adv-fh-return-n2",
+          "chances": {
+            "padel-adv-fh-return-n1": 35,
+            "padel-adv-fh-return-n2": 30,
+            "padel-adv-fh-return-n3": 35
+          },
+          "badgeNumber": 2
+        },
+        {
+          "members": [
+            {
+              "target": 10,
+              "id": "padel-adv-fh-return-n3-s1",
+              "count": 1,
+              "speed": 10,
+              "angle": 20,
+              "interval": 1,
+              "feed": 8,
+              "spin": -1,
+              "aim": 7.5
+            }
+          ],
+          "x": 315.0,
+          "y": 273.0,
+          "id": "padel-adv-fh-return-n3",
+          "chances": {
+            "padel-adv-fh-return-n1": 35,
+            "padel-adv-fh-return-n2": 35,
+            "padel-adv-fh-return-n3": 30
+          },
+          "badgeNumber": 3
+        }
+      ],
+      "startId": "padel-adv-fh-return-n2"
+    },
+    "tags": [
+      "Forehand",
+      "Glass",
+      "Return"
+    ],
+    "updatedAt": 0,
+    "note": "Stand on the right side as if returning a serve.\n\nEvery serve looks the same off the machine, but it can hit the back glass, the corner, or the side glass first.\n\nRead the bounce early and return with your forehand."
+  },
+  {
+    "name": "Backhand Serve Return",
+    "id": "padel-adv-bh-return",
+    "steps": [],
+    "bagPosition": "PADEL_SERVICE_RIGHT",
+    "customBag": null,
+    "shot": null,
+    "graph": {
+      "states": [
+        {
+          "members": [
+            {
+              "target": 6,
+              "id": "padel-adv-bh-return-n1-s1",
+              "count": 1,
+              "speed": 10,
+              "angle": 20,
+              "interval": 1,
+              "feed": 8,
+              "spin": -1,
+              "aim": -2.5
+            }
+          ],
+          "x": 179.0,
+          "y": 117.0,
+          "id": "padel-adv-bh-return-n1",
+          "chances": {
+            "padel-adv-bh-return-n1": 30,
+            "padel-adv-bh-return-n2": 35,
+            "padel-adv-bh-return-n3": 35
+          },
+          "badgeNumber": 1
+        },
+        {
+          "members": [
+            {
+              "target": 6,
+              "id": "padel-adv-bh-return-n2-s1",
+              "count": 1,
+              "speed": 10,
+              "angle": 20,
+              "interval": 1,
+              "feed": 8,
+              "spin": -1,
+              "aim": -5
+            }
+          ],
+          "x": 47.0,
+          "y": 270.0,
+          "id": "padel-adv-bh-return-n2",
+          "chances": {
+            "padel-adv-bh-return-n1": 35,
+            "padel-adv-bh-return-n2": 30,
+            "padel-adv-bh-return-n3": 35
+          },
+          "badgeNumber": 2
+        },
+        {
+          "members": [
+            {
+              "target": 6,
+              "id": "padel-adv-bh-return-n3-s1",
+              "count": 1,
+              "speed": 10,
+              "angle": 20,
+              "interval": 1,
+              "feed": 8,
+              "spin": -1,
+              "aim": -7.5
+            }
+          ],
+          "x": 315.0,
+          "y": 273.0,
+          "id": "padel-adv-bh-return-n3",
+          "chances": {
+            "padel-adv-bh-return-n1": 35,
+            "padel-adv-bh-return-n2": 35,
+            "padel-adv-bh-return-n3": 30
+          },
+          "badgeNumber": 3
+        }
+      ],
+      "startId": "padel-adv-bh-return-n2"
+    },
+    "tags": [
+      "Backhand",
+      "Glass",
+      "Return"
+    ],
+    "updatedAt": 0,
+    "note": "Stand on the left side as if returning a serve.\n\nEvery serve looks the same off the machine, but it can hit the back glass, the corner, or the side glass first.\n\nRead the bounce early and return with your backhand."
+  }
+]

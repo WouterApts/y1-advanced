@@ -114,13 +114,23 @@ private let PadelAspect = (PadelWidth + 2 * PadelRunOff) / (CGFloat(PadelCourt.h
 // Columns are 2 m apart, and the outer ones are 1 m from the side glass.
 private let PadelColumnFractions = (0..<CourtPosition.columns).map { 0.1 + CGFloat($0) * 0.2 }
 
-func courtAspect(_ sport: Sport) -> CGFloat { sport == .Padel ? PadelAspect : CourtAspect }
+private let PickleballWidth = 2 * CGFloat(PickleballCourt.halfWidth)
+private let PickleballRunOff: CGFloat = 0.35
+private let PickleballAspect = (PickleballWidth + 2 * PickleballRunOff) / (CGFloat(PickleballCourt.half) + PickleballRunOff)
+
+func courtAspect(_ sport: Sport) -> CGFloat {
+    switch sport {
+    case .Tennis: CourtAspect
+    case .Padel: PadelAspect
+    case .Pickleball: PickleballAspect
+    }
+}
 
 /// Where the editor draws `target`: x is the fraction of the court's width from the left sideline, and y is metres
 /// from the net.
 func targetSpot(_ target: Int, _ sport: Sport) -> CGPoint {
     let position = CourtPosition.all[min(max(target, 1), CourtPosition.all.count) - 1]
-    let columns = sport == .Padel ? PadelColumnFractions : ColumnFractions
+    let columns = sport == .Tennis ? ColumnFractions : PadelColumnFractions
     return CGPoint(x: columns[position.column], y: CGFloat(position.depthCentre(sport)))
 }
 
@@ -143,11 +153,12 @@ struct TargetCourt: View {
     var body: some View {
         let padel = sport == .Padel
         let colours = palette.shotCourt(sport)
-        let width = padel ? PadelWidth : CourtWidth
-        let depth = CGFloat(padel ? PadelCourt.half : TennisCourt.half)
-        let runOffSide = padel ? PadelRunOff : RunOffSide
-        let runOffBack = padel ? PadelRunOff : RunOffBack
-        let columns = padel ? PadelColumnFractions : ColumnFractions
+        let pickleball = sport == .Pickleball
+        let width = pickleball ? PickleballWidth : (padel ? PadelWidth : CourtWidth)
+        let depth = CGFloat(ShotGeometry.courtHalf(sport))
+        let runOffSide = pickleball ? PickleballRunOff : (padel ? PadelRunOff : RunOffSide)
+        let runOffBack = pickleball ? PickleballRunOff : (padel ? PadelRunOff : RunOffBack)
+        let columns = sport == .Tennis ? ColumnFractions : PadelColumnFractions
         let bounds = CourtPosition.bounds(sport).map { CGFloat($0) }
         let rowCentres = CourtPosition.all.filter { $0.column == 0 }.map { CGFloat($0.depthCentre(sport)) }
         GeometryReader { geo in
@@ -168,7 +179,15 @@ struct TargetCourt: View {
                     let left = x(0), right = x(width), base = y(depth)
                     context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(colours.deep))
                     let court = CGRect(x: left, y: 0, width: right - left, height: base)
-                    if padel {
+                    if pickleball {
+                        let kitchen = y(CGFloat(PickleballCourt.kitchen))
+                        let centre = x(width / 2)
+                        context.fill(Path(court), with: .color(colours.surface))
+                        context.fill(Path(CGRect(x: left, y: 0, width: right - left, height: kitchen)), with: .color(colours.service))
+                        context.stroke(Path(court), with: .color(colours.line), lineWidth: pen)
+                        line(colours.line, CGPoint(x: left, y: kitchen), CGPoint(x: right, y: kitchen), pen)
+                        line(colours.line, CGPoint(x: centre, y: kitchen), CGPoint(x: centre, y: base), pen)
+                    } else if padel {
                         let service = y(CGFloat(PadelCourt.service))
                         let centre = x(width / 2)
                         context.fill(Path(court), with: .color(colours.surface))
@@ -291,16 +310,18 @@ let StepHandleWidth: CGFloat = 48
 struct StepStats: View {
     let step: Step
     @Environment(\.palette) private var palette
+    @Environment(\.feedSeconds) private var feedSeconds
 
     var body: some View {
         let style = NumberStyle.medium
+        let feedLabel = feedSeconds ? "\(ProgramLevels.seconds(step.feed))s" : "\(step.feed)"
         let spin = step.spin < 0 ? "−\(-step.spin)" : "\(step.spin)"
         let count = Text("\(step.count)").textStyle(style)
             + Text("×").font(.system(size: style.size * NumberStyle.suffixScale, weight: style.weight))
                 .foregroundColor(palette.onSurfaceVariant)
         let values: [(Text, String)] = [(count, "\(step.count)×"), (Text("\(step.speed)").textStyle(style), "\(step.speed)"),
                                         (Text("\(step.angle)°").textStyle(style), "\(step.angle)°"),
-                                        (Text(spin).textStyle(style), spin), (Text("\(step.feed)").textStyle(style), "\(step.feed)")]
+                                        (Text(spin).textStyle(style), spin), (Text(feedLabel).textStyle(style), feedLabel)]
         HStack(spacing: 0) {
             ForEach(values.indices, id: \.self) { i in
                 values[i].0.foregroundColor(palette.onSurface).lineLimit(1)

@@ -38,11 +38,44 @@ func builtInPreset(_ drill: Drill, category: String) -> Preset {
                   visits: visits, placement: drill.placement, shots: drill.shot.map { [$0] } ?? [], drill: drill)
 }
 
-func padelTestPreset() -> Preset {
-    let shot = BasicShot(speed: 11, angle: 25, spin: 0, feed: 3)
-    return Preset(id: "P1", name: "Test shot", category: "Test",
-                  details: [Detail("Position", BagPosition.GLASS.label)] + shot.detailList,
-                  visits: [SessionVisit(shot.feed)], placement: .GLASS, shots: [shot])
+private func basicPreset(_ id: String, _ name: String, _ bag: BagPosition, _ shot: BasicShot,
+                         showAim: Bool = false) -> Preset {
+    Preset(id: id, name: name, category: "Basic",
+           details: [Detail("Position", bag.label)] + (showAim ? shotStats([shot]) : shot.detailList),
+           visits: [SessionVisit(shot.feed)], placement: bag, shots: [shot])
+}
+
+func loadPadelPresets() throws -> [Preset] {
+    [
+        basicPreset("P1", "Back Glass", .GLASS, BasicShot(speed: 11, angle: 25, feed: 7), showAim: true),
+        basicPreset("P2", "Left-Right Volleys", .GLASS,
+                    BasicShot(speed: 9, angle: 25, feed: 10, runMode: .TWO_LINE, spread: 5), showAim: true),
+        basicPreset("P3", "Smash", .GLASS, BasicShot(speed: 6, angle: 60, feed: 7), showAim: true),
+        basicPreset("P4", "Deep Forehand Bandeja", .GLASS,
+                    BasicShot(speed: 8, angle: 55, feed: 6, aim: 7.5), showAim: true),
+        basicPreset("P5", "Left Side Glass", .PADEL_SERVICE_RIGHT,
+                    BasicShot(speed: 8, angle: 25, feed: 7, aim: -5), showAim: true),
+        basicPreset("P6", "Right Side Glass", .PADEL_SERVICE_LEFT,
+                    BasicShot(speed: 8, angle: 25, feed: 7, aim: 5), showAim: true),
+    ] + (try loadAdvancedPresets("y1_padel_advanced_drills"))
+}
+
+func loadPickleballPresets() throws -> [Preset] {
+    let kitchen = BagPosition.PICKLEBALL_KITCHEN
+    let baseline = BagPosition.PICKLEBALL_BASELINE
+    func basic(_ id: String, _ name: String, _ bag: BagPosition, _ neoSpeed: Int, _ angle: Int, _ spin: Int, _ feed: Int)
+        -> Preset {
+        let speed = MachineModel.Y1PB.tables.levelForNeo(neoSpeed)
+        return basicPreset(id, name, bag, BasicShot(speed: speed, angle: angle, spin: spin, feed: feed))
+    }
+    return [
+        basic("PB1", "Baseline Drive", kitchen, 5, 35, 1, 6),
+        basic("PB2", "Serve Return", baseline, 7, 5, 0, 6),
+        basic("PB3", "Cross Dink", kitchen, 1, 50, 0, 5),
+        basic("PB4", "Drop Shot", baseline, 4, 40, 0, 3),
+        basic("PB5", "Overhead", baseline, 5, 60, 0, 6),
+        basic("PB6", "Drip Shot", baseline, 5, 30, 0, 5),
+    ] + (try loadAdvancedPresets("y1_pickleball_advanced_drills"))
 }
 
 private struct PresetRow: Decodable {
@@ -99,9 +132,13 @@ func loadTennisPresets() throws -> [Preset] {
         return Preset(id: r.id, name: r.name, category: r.category, details: details, visits: visits,
                       placement: placement, shots: shots)
     }
-    let advanced = try JSONDecoder().decode([Drill].self, from: CoreResources.data("y1_advanced_drills"))
-        .map { builtInPreset($0, category: "Advanced") }
-    return basics + advanced
+    return basics + (try loadAdvancedPresets("y1_advanced_drills"))
+}
+
+func loadAdvancedPresets(_ name: String) throws -> [Preset] {
+    let data = try CoreResources.data(name)
+    let drills = try JSONDecoder().decode([Drill].self, from: data)
+    return drills.map { builtInPreset($0, category: "Advanced") }
 }
 
 extension Preset {

@@ -4,7 +4,7 @@ import SwiftUI
 /// SF Symbols lacks, are drawn as paths.
 enum AppIcon: Hashable {
     case check, play, close, add, shuffle, flag, flagOutlined, bluetooth, bluetoothConnected, bluetoothDisabled,
-         bluetoothSearching, copy, dropDown, workspaces, tennis, padel, pause, edit, chevronRight, chevronLeft,
+         bluetoothSearching, copy, dropDown, workspaces, tennis, padel, pickleball, pause, edit, chevronRight, chevronLeft,
          bookmarkAdd, info, playlistPlay, playlistAdd, warning, tune, search, replay, myLocation, undo, redo,
          arrowBack, arrowForward, ball, ballOutlined, skipNext, skipPrevious, restart, remove, moreVert, share, history,
          numberedList, fileUpload, fileDownload, dragIndicator, checkCircle, tag, description, noteAdd, visibility,
@@ -24,6 +24,7 @@ enum AppIcon: Hashable {
         case .dropDown: "arrowtriangle.down.fill"
         case .workspaces: "circle.grid.2x1.fill"
         case .tennis: "tennis.racket"
+        case .pickleball: "figure.pickleball"
         case .pause: "pause.fill"
         case .edit: "pencil"
         case .chevronRight: "chevron.right"
@@ -132,7 +133,13 @@ struct Icon: View {
 }
 
 extension Sport {
-    var icon: AppIcon { self == .Padel ? .padel : .tennis }
+    var icon: AppIcon {
+        switch self {
+        case .Tennis: .tennis
+        case .Padel: .padel
+        case .Pickleball: .pickleball
+        }
+    }
 }
 
 /// Material's Bluetooth rune on its 24 point grid.

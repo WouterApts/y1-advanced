@@ -74,6 +74,7 @@ enum AppDialog: Hashable, Identifiable {
     case confirmTestShot(Step)
     case confirmCalibrationShot(MachineVisit)
     case testShot(message: String)
+    case machineMismatch(machine: String, model: MachineModel)
     case connect(promptMachine: String? = nil)
     case reconnect
     case connectToStart(SessionRequest)

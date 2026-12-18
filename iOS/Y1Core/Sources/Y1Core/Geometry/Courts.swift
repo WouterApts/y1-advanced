@@ -25,7 +25,17 @@ enum PadelCourt {
     static let centreLinePast: Float = 0.2
     /// 1.5 m inside the side glass.
     static let cornerX: Float = 3.5
+    static let serviceSideX: Float = 2.5
     static let netCentre: Float = 0.88
     static let netPost: Float = 0.92
     static let netReach: Float = halfWidth
+}
+
+enum PickleballCourt {
+    static let half: Float = 6.706
+    static let halfWidth: Float = 3.048
+    static let kitchen: Float = 2.134
+    static let netCentre: Float = 0.864
+    static let netPost: Float = 0.914
+    static let netReach: Float = halfWidth + 0.305
 }

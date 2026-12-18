@@ -26,7 +26,7 @@ struct WelcomeDialog: View {
     }
 }
 
-/// The welcome's two sport buttons on their own, opened from the top of Home. Outside keeps `current`.
+/// The welcome's sport buttons on their own, opened from the top of Home. Outside keeps `current`.
 struct SportDialog: View {
     let current: Sport
     let choose: (Sport) -> Void
@@ -48,7 +48,7 @@ private struct SportChoices: View {
     let choose: (Sport) -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        VStack(spacing: 12) {
             ForEach(Sport.allCases, id: \.self) { sport in
                 SportChoice(sport: sport, current: sport == current) { choose(sport) }
             }
@@ -67,17 +67,21 @@ private struct SportChoice: View {
         let accent = palette.sportAccent(sport)
         let shape = RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
         Button(action: choose) {
-            ZStack(alignment: .topTrailing) {
-                VStack(spacing: 10) {
-                    Icon(sport.icon, size: 44).foregroundStyle(accent)
-                    Text(sport.label).textStyle(Typo.titleMedium).foregroundStyle(palette.onSurface)
+            HStack(spacing: 12) {
+                ZStack(alignment: .bottomTrailing) {
+                    Circle().fill(accent.opacity(0.13)).frame(width: 44, height: 44)
+                    Icon(sport.icon, size: 25).foregroundStyle(accent).frame(width: 44, height: 44)
+                    if current {
+                        Icon(.checkCircle, size: 16).foregroundStyle(accent).accessibilityHidden(true)
+                    }
                 }
-                .frame(maxWidth: .infinity, minHeight: 112)
-                .padding(.vertical, 18)
-                if current {
-                    Icon(.checkCircle, size: 20).foregroundStyle(accent).padding(8).accessibilityHidden(true)
-                }
+                Text(sport.label).italic().textStyle(Typo.titleLarge).foregroundStyle(accent)
+                Spacer(minLength: 0)
+                TileArtwork(ground: .court, sport: sport).frame(width: 126)
+                    .mask(LinearGradient(colors: [.clear, .white, .white], startPoint: .leading, endPoint: .trailing))
             }
+            .padding(.leading, 14)
+            .frame(minHeight: 68)
             .background(shape.fill(accent.opacity(current ? 0.14 : 0.08)))
             .overlay(shape.strokeBorder(current ? accent : accent.opacity(0.45), lineWidth: current ? 2.5 : 1.5))
             .contentShape(shape)

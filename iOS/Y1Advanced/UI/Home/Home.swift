@@ -360,7 +360,7 @@ struct BatteryGauge: View {
 
     var body: some View {
         let frame = palette.onSurface
-        let charge = percent.map { $0 < 20 } == true ? palette.error : sport == .Padel ? palette.bluetooth : palette.success
+        let charge = percent.map { $0 < 20 } == true ? palette.error : palette.sportStatus(sport)
         Canvas { context, size in
             let w = size.width, h = size.height
             let top = h * 0.09, line = w * 0.07, halfLine = line / 2
@@ -396,7 +396,7 @@ private struct LinkPill: View {
         let connected = link.connected != nil
         let (label, content): (String, Color) = connected ? ("Connected", palette.onSurface)
             : link.pending != nil ? ("Connecting…", palette.bluetooth) : ("Disconnected", palette.onSurfaceVariant)
-        let iconTint = sport == .Padel ? palette.bluetooth : palette.success
+        let iconTint = palette.sportStatus(sport)
         FrostedPill {
             // An invisible copy of the Connected content sets the size, so the pill is the same size in every state.
             ZStack {

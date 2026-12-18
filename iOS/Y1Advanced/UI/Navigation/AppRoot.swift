@@ -130,7 +130,7 @@ private struct HomeDestination: View {
         let selected = store.selected
         let drill = selected == CUSTOM_ID ? store.custom : store.drills.first { $0.id == selected }
         let training = drill == nil ? store.training(selected) : nil
-        let preset = drill == nil && training == nil ? store.presets.first { $0.id == selected } ?? store.presets.first : nil
+        let preset = drill == nil && training == nil ? store.preset(selected) ?? store.presets.first : nil
         let selection: Selection? = training.map { training in
             let items = store.itemsOf(training)
             return trainingSelection(training, items, store.placeIn(training, items)?.current)
@@ -155,7 +155,7 @@ private struct HomeDestination: View {
                            else { app.startOuting(training, store.placeIn(training)?.current ?? 0) }
                        } else { app.start(app.request(drill, presetId: preset?.id)) }
                    },
-                   sport: store.sport, onSport: store.chooseSport, welcome: store.welcome, onWelcome: store.advanceWelcome)
+                   sport: store.sport, onSport: app.switchSport, welcome: store.welcome, onWelcome: store.advanceWelcome)
     }
 }
 
@@ -299,7 +299,7 @@ private struct SummaryDestination: View {
         if let record {
             let source = record.training ? nil : record.sourceId
             let drill = app.drill(source)
-            let preset = drill == nil ? source.flatMap { id in store.presets.first { $0.id == id } } : nil
+            let preset = drill == nil ? source.flatMap(store.preset) : nil
             TrainingSummaryScreen(record: record, sport: store.sport, fresh: fresh, done: app.back,
                                   delete: { store.removeRecord(record.id); app.back() },
                                   trainings: fresh ? [] : store.shownHistory.trainingsFor(record),

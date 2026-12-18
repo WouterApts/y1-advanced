@@ -200,7 +200,11 @@ struct CourtCamera: Sendable {
     private let origin: ScreenPoint
 
     static func corners(_ sport: Sport) -> [CourtPoint] {
-        let (x, z): (Float, Float) = sport == .Padel ? (PadelCourt.halfWidth + 0.8, PadelCourt.half + 0.8) : (6.8, 13.25)
+        let (x, z): (Float, Float) = switch sport {
+        case .Tennis: (6.8, 13.25)
+        case .Padel: (PadelCourt.halfWidth + 0.8, PadelCourt.half + 0.8)
+        case .Pickleball: (PickleballCourt.halfWidth + 0.7, PickleballCourt.half + 0.7)
+        }
         return [-1, 1].flatMap { sx in [-1, 1].map { sz in CourtPoint(x: sx * x, y: 0, z: sz * z) } }
     }
 

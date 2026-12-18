@@ -1,5 +1,5 @@
 enum CoverArt: String, CaseIterable, Sendable {
-    case ForehandMan, ForehandWoman, BackhandMan, BackhandWoman
+    case ForehandMan, ForehandWoman, BackhandMan, BackhandWoman, PadelLungeMan, PickleballForehandWoman
 
     var id: String {
         switch self {
@@ -7,6 +7,8 @@ enum CoverArt: String, CaseIterable, Sendable {
         case .ForehandWoman: "forehand-woman"
         case .BackhandMan: "backhand-man"
         case .BackhandWoman: "backhand-woman"
+        case .PadelLungeMan: "padel-lunge-man"
+        case .PickleballForehandWoman: "pickleball-forehand-woman"
         }
     }
 
@@ -19,6 +21,8 @@ enum CoverArt: String, CaseIterable, Sendable {
         case .ForehandWoman: "Forehand, woman"
         case .BackhandMan: "Backhand, man"
         case .BackhandWoman: "Backhand, woman"
+        case .PadelLungeMan: "Padel lunge, man"
+        case .PickleballForehandWoman: "Pickleball forehand, woman"
         }
     }
 
@@ -26,7 +30,7 @@ enum CoverArt: String, CaseIterable, Sendable {
     var zoom: Double {
         switch self {
         case .ForehandMan, .ForehandWoman: 1.3
-        case .BackhandMan: 1
+        case .BackhandMan, .PadelLungeMan, .PickleballForehandWoman: 1
         // Leave room above the raised racket and below both shoes.
         case .BackhandWoman: 1.2
         }
@@ -34,6 +38,14 @@ enum CoverArt: String, CaseIterable, Sendable {
 
     /// Compose's BiasAlignment: −1 is the left or top edge, 1 the right or bottom edge.
     var bias: (x: Double, y: Double) { self == .BackhandWoman ? (0.35, -0.25) : (0, 0) }
+
+    var sport: Sport {
+        switch self {
+        case .PadelLungeMan: .Padel
+        case .PickleballForehandWoman: .Pickleball
+        default: .Tennis
+        }
+    }
 
     var key: String { "art:\(id)" }
 }

@@ -301,6 +301,26 @@ private func levelLabel(_ value: Float, _ unit: String, _ style: TextStyle) -> T
 private let LabelWidth: CGFloat = 84
 
 /// A scale of levels that scrolls under a highlighted slot; the level in the slot is the value.
+private struct FeedSecondsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var feedSeconds: Bool {
+        get { self[FeedSecondsKey.self] }
+        set { self[FeedSecondsKey.self] = newValue }
+    }
+}
+
+extension Detail {
+    func showingFeedSeconds(_ enabled: Bool) -> Detail {
+        guard enabled, name == "Feed" else { return self }
+        let amounts = value.split(separator: "–").map { Int($0) }
+        guard !amounts.isEmpty, amounts.allSatisfy({ $0 != nil }) else { return self }
+        return Detail(name, span(amounts.compactMap { $0 }.map(ProgramLevels.seconds)) + "s")
+    }
+}
+
 struct LevelSlider: View {
     let label: String
     let value: Float
@@ -312,6 +332,7 @@ struct LevelSlider: View {
     @State private var centred: Int?
     @State private var scrolling = false
     @Environment(\.palette) private var palette
+    @Environment(\.feedSeconds) private var feedSeconds
 
     init(label: String, value: Float, values: [Float], unit: String = "", enabled: Bool = true,
          onSliding: @escaping (Bool) -> Void = { _ in }, change: @escaping (Float) -> Void) {
@@ -331,6 +352,10 @@ struct LevelSlider: View {
         values.firstIndex(of: value) ?? values.indices.min { abs(values[$0] - value) < abs(values[$1] - value) } ?? 0
     }
 
+    private var showsSeconds: Bool { feedSeconds && label == "Feed" }
+
+    private func shown(_ raw: Float) -> Float { showsSeconds ? Float(ProgramLevels.seconds(Int(raw))) : raw }
+
     var body: some View {
         HStack(spacing: 0) {
             Text(label).textStyle(Typo.titleMedium).lineLimit(2).frame(width: LabelWidth - 6, alignment: .leading).padding(.trailing, 6)
@@ -344,7 +369,7 @@ struct LevelSlider: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: 0) {
                             ForEach(values.indices, id: \.self) { i in
-                                levelLabel(values[i], unit, NumberStyle.large).textStyle(NumberStyle.large)
+                                levelLabel(shown(values[i]), showsSeconds ? "s" : unit, NumberStyle.large).textStyle(NumberStyle.large)
                                     .foregroundStyle(i == (centred ?? index) ? palette.onPrimaryContainer : palette.onSurfaceVariant)
                                     .lineLimit(1).fixedSize()
                                     .frame(width: slot, height: 56)
@@ -389,7 +414,7 @@ struct LevelSlider: View {
         .onDisappear { onSliding(false) }
         .accessibilityElement()
         .accessibilityLabel(label)
-        .accessibilityValue(levelText(value, unit))
+        .accessibilityValue(levelText(shown(value), showsSeconds ? "s" : unit))
         .accessibilityAdjustableAction { direction in
             guard enabled else { return }
             let next = direction == .increment ? index + 1 : index - 1

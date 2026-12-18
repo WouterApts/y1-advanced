@@ -52,7 +52,7 @@ struct AppearanceScreen: View {
 
 /// A setting on one line: its title over a small preview of the current choice, and the choices side by side in a
 /// segmented control on the right.
-private struct ChoiceRow<Option: Hashable, Preview: View>: View {
+struct ChoiceRow<Option: Hashable, Preview: View>: View {
     let title: String
     let options: [Option]
     let selected: Option

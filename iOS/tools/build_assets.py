@@ -17,8 +17,10 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 RES = os.path.join(REPO, "app", "src", "main", "res")
 OUT = os.path.join(REPO, "iOS", "Y1Advanced", "Resources", "Assets.xcassets")
 
-VECTORS = ["ball_mark", "tile_bounce_flight", "tile_court_marks", "tile_padel_court_marks", "tile_sequence", "tile_sliders"]
-PICTURES = ["cover_backhand_man", "cover_backhand_woman", "cover_forehand_man", "cover_forehand_woman", "y1_machine"]
+VECTORS = ["ball_mark", "ball_mark_pickleball", "tile_bounce_flight", "tile_court_marks", "tile_padel_court_marks",
+           "tile_pickleball_bounce_flight", "tile_pickleball_court_marks", "tile_sequence", "tile_sliders"]
+PICTURES = ["cover_backhand_man", "cover_backhand_woman", "cover_forehand_man", "cover_forehand_woman",
+            "cover_padel_lunge_man", "cover_pickleball_forehand_woman", "y1_machine"]
 INFO = {"author": "xcode", "version": 1}
 
 

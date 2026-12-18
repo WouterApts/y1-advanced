@@ -121,7 +121,7 @@ struct PlaylistScreen: View {
             }
         }
         .materialDialog(item: $customizing) { id in
-            if let preset = store.presets.first(where: { $0.id == id }) {
+            if let preset = store.preset(id) {
                 AlertDialog(title: "Customize a copy?", text: {
                     Text("Built-in drills can’t be edited directly. This opens an editable copy of “\(preset.name)” that you can save to My Drills.")
                 }) {

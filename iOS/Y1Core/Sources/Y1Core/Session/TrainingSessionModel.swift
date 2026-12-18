@@ -10,7 +10,10 @@ extension TrainingPlan {
         if let drill, let shot = drill.shot {
             original = [SessionVisit(shot.feed.clamped(to: ProgramLevels.feed))]
         } else if let drill {
-            original = drill.steps.map { SessionVisit($0.feed.clamped(to: ProgramLevels.feed), $0.count.atLeast(1)) }
+            original = drill.steps.enumerated().map { index, step in
+                SessionVisit(step.feed.clamped(to: ProgramLevels.feed), step.count.clamped(to: ProgramLevels.count),
+                             extraSeconds: extraSeconds.at(index) ?? 0)
+            }
         } else {
             let visits = preset?.visits ?? []
             original = visits.isEmpty ? [SessionVisit(BasicShot().feed)] : visits
@@ -208,7 +211,7 @@ struct SessionState: Codable, Hashable, Sendable, Copyable {
 
     func visitsOf(_ original: [SessionVisit]) -> [SessionVisit] {
         original.enumerated().map { i, visit in
-            SessionVisit(feeds.indices.contains(i) ? feeds[i] : visit.feed, counts.indices.contains(i) ? counts[i] : visit.count)
+            SessionVisit(feeds.at(i) ?? visit.feed, counts.at(i) ?? visit.count, extraSeconds: visit.extraSeconds)
         }
     }
 
@@ -221,7 +224,7 @@ struct SessionState: Codable, Hashable, Sendable, Copyable {
 func sessionFingerprint(_ drill: Drill?, _ preset: Preset?, _ original: [SessionVisit], _ dynamicNodes: [SessionNode]?,
                         _ visitNodes: [Int]) -> String {
     var out = (drill?.id ?? "") + "|" + (preset?.id ?? "") + "|"
-    out += original.map { "\($0.feed)x\($0.count)" }.joined(separator: ",")
+    out += original.map { "\($0.feed)x\($0.count)" + ($0.extraSeconds > 0 ? "+\($0.extraSeconds)" : "") }.joined(separator: ",")
     out += "|"
     out += (dynamicNodes ?? []).map { "\($0.id):\($0.feed)" }.joined(separator: ",")
     out += "|"

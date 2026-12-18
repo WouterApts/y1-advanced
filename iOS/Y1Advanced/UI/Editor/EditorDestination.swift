@@ -39,7 +39,7 @@ struct EditorDestination: View {
             return
         }
         let store = app.store
-        let builtIn = presetId.flatMap { id in store.presets.first { $0.id == id }?.drill }
+        let builtIn = presetId.flatMap { store.preset($0)?.drill }
         let original = builtIn.map { $0.duplicate(store.suggestName(Drill($0.name, id: ""))).with { $0.id = drillId } }
             ?? app.drill(drillId)
             ?? Drill(dynamic ? "New dynamic drill" : "New drill", id: drillId, bagPosition: store.sport.newDrillBag,
@@ -106,7 +106,7 @@ struct CustomDestination: View {
             return
         }
         let store = app.store
-        let preset = presetId.flatMap { id in store.presets.first { $0.id == id } }
+        let preset = presetId.flatMap(store.preset)
         let original: Drill
         if let preset, let shot = preset.shots.first {
             original = Drill(store.suggestName(Drill(preset.name, id: "")), id: drillId, bagPosition: preset.placement, shot: shot,

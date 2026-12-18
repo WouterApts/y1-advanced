@@ -10,13 +10,13 @@ private func signed(_ v: Float) -> String {
     return v < 0 ? "−\(whole)" : "+\(whole)"
 }
 
-private func calibrationShot(_ index: Int, _ speed: Int, _ angle: Int, spin: Int = 0, aim: Float = 0) -> CalibrationStep {
-    let wheels = wheelPair(speed, spin)
+private func calibrationShot(_ index: Int, _ speed: Int, _ angle: Int, spin: Int = 0, aim: Float = 0, model: MachineModel = .Y1) -> CalibrationStep {
+    let wheels = model.tables.wheelPair(speed, spin)
     let label = ["Speed \(speed)", "\(angle)°", spin != 0 ? "Spin \(signed(Float(spin)))" : nil,
                  aim != 0 ? "Aim \(signed(aim))°" : nil].compactMap { $0 }.joined(separator: " · ")
     return CalibrationStep(label: label,
-                           visit: MachineVisit(wheelA: wheels.a, wheelB: wheels.b, pan: try! ShotGeometry.pan(aim),
-                                               elevation: elevationRaw[angle / 5 - 1], count: 2, timing: 6, recovery: false,
+                           visit: MachineVisit(wheelA: wheels.a, wheelB: wheels.b, pan: try! ShotGeometry.pan(aim, model: model),
+                                               elevation: model.tables.elevation(angle), count: 2, timing: 6, recovery: false,
                                                selectionIndex: index),
                            aim: aim)
 }
@@ -78,5 +78,24 @@ enum TrajectoryCalibration {
         calibrationShot(9, 10, 30, spin: -2),
     ]
 
-    static func steps(_ sport: Sport) -> [CalibrationStep] { sport == .Padel ? padelSteps : steps }
+    static let pickleballSteps = [
+        calibrationShot(0, 6, 30, model: .Y1PB),
+        calibrationShot(1, 9, 20, model: .Y1PB),
+        calibrationShot(2, 8, 25, aim: -7.5, model: .Y1PB),
+        calibrationShot(3, 8, 25, aim: 7.5, model: .Y1PB),
+        calibrationShot(4, 7, 30, aim: -7.5, model: .Y1PB),
+        calibrationShot(5, 7, 30, aim: 7.5, model: .Y1PB),
+        calibrationShot(6, 6, 60, aim: -7.5, model: .Y1PB),
+        calibrationShot(7, 6, 60, aim: 7.5, model: .Y1PB),
+        calibrationShot(8, 9, 35, spin: 2, model: .Y1PB),
+        calibrationShot(9, 9, 35, spin: -2, model: .Y1PB),
+    ]
+
+    static func steps(_ sport: Sport) -> [CalibrationStep] {
+        switch sport {
+        case .Tennis: steps
+        case .Padel: padelSteps
+        case .Pickleball: pickleballSteps
+        }
+    }
 }

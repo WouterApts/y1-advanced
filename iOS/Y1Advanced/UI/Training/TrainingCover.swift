@@ -111,13 +111,19 @@ struct CourtCover: View {
         let court = palette.shotCourt(sport)
         let scene = palette.coverScene(sport)
         let padel = sport == .Padel
+        let pickleball = sport == .Pickleball
         Canvas { context, size in
             let w = size.width, h = size.height
-            let camera = padel
-                ? SceneCamera(eye: ScenePoint(x: 6.2, y: -6.5, z: 4.2), target: ScenePoint(x: -0.8, y: 9.8), focal: 1.48 * h,
-                              anchor: CGPoint(x: w * 0.5, y: h * 0.67))
-                : SceneCamera(eye: ScenePoint(x: 6.8, y: -7.2, z: 4.6), target: ScenePoint(x: -0.8, y: 11.2), focal: 1.48 * h,
-                              anchor: CGPoint(x: w * 0.5, y: h * 0.67))
+            let anchor = CGPoint(x: w * 0.5, y: h * 0.67)
+            let camera: SceneCamera
+            if padel || pickleball {
+                let scale = pickleball ? CGFloat(PickleballCourt.half / PadelCourt.half) : 1
+                camera = SceneCamera(eye: ScenePoint(x: 6.2 * scale, y: -6.5 * scale, z: 4.2 * scale),
+                                     target: ScenePoint(x: -0.8 * scale, y: 9.8 * scale), focal: 1.48 * h, anchor: anchor)
+            } else {
+                camera = SceneCamera(eye: ScenePoint(x: 6.8, y: -7.2, z: 4.6), target: ScenePoint(x: -0.8, y: 11.2),
+                                     focal: 1.48 * h, anchor: anchor)
+            }
             var farHill = Path()
             farHill.move(to: CGPoint(x: 0, y: h)); farHill.addLine(to: CGPoint(x: 0, y: h * 0.26))
             farHill.addCurve(to: CGPoint(x: w * 0.62, y: h * 0.35), control1: CGPoint(x: w * 0.18, y: h * 0.15), control2: CGPoint(x: w * 0.38, y: h * 0.18))
@@ -133,7 +139,21 @@ struct CourtCover: View {
             let lines: [Path], glassWalls: [Path]
             let netY: CGFloat, post: CGFloat, postHeight: CGFloat, centreHeight: CGFloat
             let near: CGFloat = -3.5, lw: CGFloat = 0.16
-            if padel {
+            if pickleball {
+                let half = CGFloat(PickleballCourt.half), length = 2 * half, side = CGFloat(PickleballCourt.halfWidth)
+                let kitchen = CGFloat(PickleballCourt.kitchen), near: CGFloat = -2.35, lw: CGFloat = 0.11
+                apron = camera.path(sceneRect(-side - 2, -6.7, side + 10.7, length + 2.3))
+                surface = camera.path(sceneRect(-side, near, side, length))
+                service = camera.path(sceneRect(-side, half - kitchen, side, half + kitchen))
+                lines = [sceneRect(-side, length - lw, side, length), sceneRect(-side, near, -side + lw, length),
+                         sceneRect(side - lw, near, side, length), sceneRect(-side, half - kitchen, side, half - kitchen + lw),
+                         sceneRect(-side, half + kitchen - lw, side, half + kitchen),
+                         sceneRect(-lw / 2, near, lw / 2, half - kitchen),
+                         sceneRect(-lw / 2, half + kitchen, lw / 2, length)].compactMap(camera.path)
+                glassWalls = []
+                netY = half; post = CGFloat(PickleballCourt.netReach)
+                postHeight = CGFloat(PickleballCourt.netPost); centreHeight = CGFloat(PickleballCourt.netCentre)
+            } else if padel {
                 let half = CGFloat(PadelCourt.half), length = 2 * half, side = CGFloat(PadelCourt.halfWidth)
                 let serv = CGFloat(PadelCourt.service), past = CGFloat(PadelCourt.centreLinePast), glass = CGFloat(PadelCourt.glassHeight)
                 apron = camera.path(sceneRect(-side - 3, -10, side + 16, length + 3.5))
@@ -213,7 +233,7 @@ struct CoverSheet: View {
         let shown = coverOf(training.cover)
         var options: [Cover] = []
         if case .photo = shown { options.append(shown) }
-        options += CoverArt.allCases.map(Cover.art)
+        options += CoverArt.allCases.filter { $0.sport == sport }.map(Cover.art)
         options.append(.court)
         // A copy: the picker's label is a Sendable closure, which may not read main-actor state.
         let busy = importing

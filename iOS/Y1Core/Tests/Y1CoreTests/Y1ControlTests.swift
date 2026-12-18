@@ -52,14 +52,14 @@ final class Y1ControlTests: XCTestCase {
         let captured = "1801221218930120930128b41030a113380140074800" +
             "221218930120930128ba0e30a113380140074800" +
             "221218930120930128b41030a1133803400748002800"
-        XCTAssertEqual(captured, hex(repeated.payload()))
+        XCTAssertEqual(captured, hex(repeated.payload(compensateCount: false)))
     }
 
     func testTwoTargetProgramMatchesTheNeoCapture() {
         let captured = "1801221218930120930128b41030a113380140074800" +
             "2212189a01209a0128ba0e30a1133802400748002800"
         let program = compileNeo([neoStep(3, 1), neoStep(4, 2, count: 2)])
-        XCTAssertEqual(captured, hex(Y1Command.Apply.payload(program)))
+        XCTAssertEqual(captured, hex(program.payload(compensateCount: false)))
     }
 
     func testEditedAndRepeatedVisitsKeepTheirOrderAndSettings() throws {

@@ -83,6 +83,14 @@ struct SettingsScreen: View {
                         }
                         SettingsGroup(title: "Appearance") {
                             SettingsRow(icon: .court, tint: palette.onSurfaceVariant, title: "Drill cards", action: onAppearance)
+                            SettingsDivider(start: 20)
+                            SettingsSwitchRow(title: "Feed in seconds", isOn: store.feedSeconds, change: store.changeFeedSeconds,
+                                              detail: "Show Feed as the whole seconds between balls")
+                            if sport == .Pickleball {
+                                SettingsDivider(start: 20)
+                                ChoiceRow(title: "Kitchen Color", options: KitchenStyle.allCases, selected: store.kitchenStyle,
+                                          change: store.changeKitchenStyle, label: \.rawValue) { _ in EmptyView() }
+                            }
                         }
                         SettingsGroup(title: "Library · \(sport.label)") {
                             SettingsRow(icon: .fileUpload, tint: palette.onSurfaceVariant, title: "Export",
