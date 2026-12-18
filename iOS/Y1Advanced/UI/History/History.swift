@@ -776,10 +776,17 @@ struct RecordCover: View {
 
     var body: some View {
         if coverOf(cover).key == nil {
-            ZStack(alignment: .bottom) {
-                palette.coverScene(sport).sky
-                CourtCover(sport: sport).aspectRatio(CoverAspect, contentMode: .fit)
+            GeometryReader { geo in
+                let width = max(geo.size.width, geo.size.height * CoverAspect)
+                let height = width / CoverAspect
+                ZStack(alignment: .bottom) {
+                    palette.coverScene(sport).sky
+                    CourtCover(sport: sport)
+                        .frame(width: width, height: height)
+                }
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
             }
+            .clipped()
         } else {
             TrainingCoverImage(cover: cover, sport: sport)
         }

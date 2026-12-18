@@ -482,13 +482,17 @@ private struct StatSize {
     let gap: CGFloat
 }
 
-// From the full size down to 11 pt labels, which still read easily.
+// From the full size down to compact sizes so all five quick-shot parameters stay on one line even on narrow phones.
 private let StatSizes = [
     StatSize(label: Typo.labelMedium, value: NumberStyle.small, gap: 14),
     StatSize(label: Typo.labelMedium.with { $0.size = 12; $0.lineHeight = 15 },
              value: NumberStyle.small.with { $0.size = 15; $0.lineHeight = 19 }, gap: 12),
     StatSize(label: Typo.labelMedium.with { $0.size = 11; $0.lineHeight = 14 },
              value: NumberStyle.small.with { $0.size = 14; $0.lineHeight = 18 }, gap: 10),
+    StatSize(label: Typo.labelMedium.with { $0.size = 10; $0.lineHeight = 13 },
+             value: NumberStyle.small.with { $0.size = 13; $0.lineHeight = 16 }, gap: 7),
+    StatSize(label: Typo.labelMedium.with { $0.size = 9.5; $0.lineHeight = 12 },
+             value: NumberStyle.small.with { $0.size = 12; $0.lineHeight = 15 }, gap: 5),
 ]
 /// Two rows read better a step under the full size.
 private let StatGridSize = 1

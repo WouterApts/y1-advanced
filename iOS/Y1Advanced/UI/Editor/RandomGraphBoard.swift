@@ -7,6 +7,12 @@ private let MemberGap: CGFloat = 4
 
 func stateHeight(_ state: DrillState) -> CGFloat { state.members.count == 1 ? NodeSize : NodeSize + GroupPadding * 2 }
 
+/// Scales the dynamic drill board down smoothly on compact screens so more nodes and links stay visible at once.
+func graphBoardScale(for width: CGFloat) -> CGFloat {
+    guard width > 0 else { return 1 }
+    return (0.80 + (width - 375) / (430 - 375) * 0.20).clamped(0.78, 1.0)
+}
+
 func stateWidth(_ state: DrillState) -> CGFloat {
     let count = min(state.members.count, 4)
     return count == 1 ? NodeSize : NodeSize * CGFloat(count) + MemberGap * CGFloat(count - 1) + GroupPadding * 2
@@ -27,6 +33,7 @@ private struct BoardTouchOverlay: UIViewRepresentable {
         let centres: [String: CGPoint]
         let routePills: [(pill: CGRect, sourceId: String)]
         let grouping: Bool
+        let scale: CGFloat
         let onLinkBegan: (DrillState, CGPoint) -> Void
         let onLinkChanged: (CGPoint) -> Void
         let onLinkEnded: (DrillState, CGPoint) -> Void
@@ -113,6 +120,12 @@ private final class BoardTouchUIView: UIView {
         }
     }
 
+    private func boardPoint(of touch: UITouch) -> CGPoint {
+        let p = touch.location(in: self)
+        let s = max(snapshot?.scale ?? 1, 0.01)
+        return CGPoint(x: p.x / s, y: p.y / s)
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let snap = snapshot else { return }
         if activeTouch != nil || (event?.allTouches?.filter { $0.phase != .ended && $0.phase != .cancelled }.count ?? 0) > 1 {
@@ -120,7 +133,7 @@ private final class BoardTouchUIView: UIView {
             return
         }
         guard let touch = touches.first else { return }
-        let point = touch.location(in: self)
+        let point = boardPoint(of: touch)
         activeTouch = touch
         if let source = hitNode(point) {
             let member = hitMember(in: source, at: point)
@@ -145,10 +158,11 @@ private final class BoardTouchUIView: UIView {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let activeTouch, touches.contains(activeTouch), let snap = snapshot else { return }
-        let point = activeTouch.location(in: self)
+        let point = boardPoint(of: activeTouch)
+        let invScale = 1 / max(snap.scale, 0.01)
         switch mode {
         case let .pendingNode(source, _, down):
-            if !snap.grouping && hypot(point.x - down.x, point.y - down.y) >= Self.nodeTouchSlop {
+            if !snap.grouping && hypot(point.x - down.x, point.y - down.y) >= Self.nodeTouchSlop * invScale {
                 longPressTask?.cancel()
                 longPressTask = nil
                 singleTapTask?.cancel()
@@ -158,7 +172,7 @@ private final class BoardTouchUIView: UIView {
                 snap.onMoveChanged(point)
             }
         case let .pendingBackground(down):
-            if hypot(point.x - down.x, point.y - down.y) >= Self.panTouchSlop {
+            if hypot(point.x - down.x, point.y - down.y) >= Self.panTouchSlop * invScale {
                 singleTapTask?.cancel()
                 singleTapTask = nil
                 mode = .panning(last: point)
@@ -178,7 +192,7 @@ private final class BoardTouchUIView: UIView {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let activeTouch, touches.contains(activeTouch) else { return }
-        let point = activeTouch.location(in: self)
+        let point = boardPoint(of: activeTouch)
         let tapCount = activeTouch.tapCount
         longPressTask?.cancel()
         longPressTask = nil
@@ -259,112 +273,125 @@ struct RandomGraphBoard: View {
         let centres = centres()
         let hover = linking.flatMap { sourceId in hit(onBoard(finger), centres, excluding: sourceId, padding: 6)?.id }
         let routes = routeShapes(centres)
-        ZStack(alignment: .topLeading) {
-            Canvas { context, size in
-                let grid: CGFloat = 20
-                var x = pan.x.truncatingRemainder(dividingBy: grid)
-                while x < size.width {
-                    var y = pan.y.truncatingRemainder(dividingBy: grid)
-                    while y < size.height {
-                        context.fill(Path(ellipseIn: CGRect(x: x - 1, y: y - 1, width: 2, height: 2)), with: .color(palette.outlineVariant))
-                        y += grid
+        GeometryReader { geo in
+            let scale = graphBoardScale(for: geo.size.width)
+            let logicalSize = CGSize(width: geo.size.width / scale, height: geo.size.height / scale)
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    Canvas { context, size in
+                        let grid: CGFloat = 20
+                        var x = pan.x.truncatingRemainder(dividingBy: grid)
+                        while x < size.width {
+                            var y = pan.y.truncatingRemainder(dividingBy: grid)
+                            while y < size.height {
+                                context.fill(Path(ellipseIn: CGRect(x: x - 1, y: y - 1, width: 2, height: 2)), with: .color(palette.outlineVariant))
+                                y += grid
+                            }
+                            x += grid
+                        }
+                        for route in routes {
+                            let ink = linking != nil || route.percent == 0 ? palette.outline : palette.onSurfaceVariant
+                            context.stroke(route.path, with: .color(ink),
+                                           style: StrokeStyle(lineWidth: 1.5, dash: route.percent == 0 ? [4, 3] : []))
+                            context.fill(route.arrow, with: .color(ink))
+                            let pill = Path(roundedRect: route.pill, cornerRadius: route.pill.height / 2)
+                            context.fill(pill, with: .color(palette.surface))
+                            context.stroke(pill, with: .color(palette.outlineVariant), lineWidth: 1)
+                            context.draw(Text(route.label).textStyle(NumberStyle.chance)
+                                .foregroundColor(route.percent == 0 ? palette.onSurfaceVariant : palette.onSurface),
+                                         at: CGPoint(x: route.pill.midX, y: route.pill.midY))
+                        }
+                        if let linking, let from = centres[linking] {
+                            let end = hover.flatMap { centres[$0] } ?? onBoard(finger)
+                            var line = Path(); line.move(to: from); line.addLine(to: end)
+                            context.stroke(line, with: .color(palette.secondary), lineWidth: 3)
+                            context.fill(Path(ellipseIn: CGRect(x: end.x - 5, y: end.y - 5, width: 10, height: 10)), with: .color(palette.secondary))
+                        }
                     }
-                    x += grid
-                }
-                for route in routes {
-                    let ink = linking != nil || route.percent == 0 ? palette.outline : palette.onSurfaceVariant
-                    context.stroke(route.path, with: .color(ink),
-                                   style: StrokeStyle(lineWidth: 1.5, dash: route.percent == 0 ? [4, 3] : []))
-                    context.fill(route.arrow, with: .color(ink))
-                    let pill = Path(roundedRect: route.pill, cornerRadius: route.pill.height / 2)
-                    context.fill(pill, with: .color(palette.surface))
-                    context.stroke(pill, with: .color(palette.outlineVariant), lineWidth: 1)
-                    context.draw(Text(route.label).textStyle(NumberStyle.chance)
-                        .foregroundColor(route.percent == 0 ? palette.onSurfaceVariant : palette.onSurface),
-                                 at: CGPoint(x: route.pill.midX, y: route.pill.midY))
-                }
-                if let linking, let from = centres[linking] {
-                    let end = hover.flatMap { centres[$0] } ?? onBoard(finger)
-                    var line = Path(); line.move(to: from); line.addLine(to: end)
-                    context.stroke(line, with: .color(palette.secondary), lineWidth: 3)
-                    context.fill(Path(ellipseIn: CGRect(x: end.x - 5, y: end.y - 5, width: 10, height: 10)), with: .color(palette.secondary))
-                }
-            }
-            .accessibilityLabel("Drill pattern board")
-            .accessibilityAction(named: "Center on starting shot") { centerOnStart() }
+                    .accessibilityLabel("Drill pattern board")
+                    .accessibilityAction(named: "Center on starting shot") { centerOnStart() }
 
-            if graph.states.isEmpty {
-                Caption("Add a target from the court.").frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if !grouping, linking == nil, graph.states.count > 1,
-                      centres.values.allSatisfy({ $0.y < boardSize.height - 96 }), let hint = boardHint {
-                Caption(hint).padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(palette.sequencePanel)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .allowsHitTesting(false)
-            }
-            ForEach(graph.states) { state in
-                let centre = centres[state.id] ?? .zero
-                let active = selected.contains(state.id) || state.id == linking || state.id == hover
-                StateNode(graph: graph, state: state, active: active, selected: selected.contains(state.id),
-                          starting: state.id == graph.start?.id,
-                          tap: { member in pick(state, member) })
-                    .frame(width: stateWidth(state), height: stateHeight(state))
-                    .position(centre)
-            }
-            BoardTouchOverlay(snapshot: BoardTouchOverlay.Snapshot(
-                states: graph.states,
-                centres: centres,
-                routePills: routes.map { ($0.pill, $0.sourceId) },
-                grouping: grouping,
-                onLinkBegan: { source, point in
-                    origin = point
-                    finger = point
-                    initialPan = pan
-                    linking = source.id
-                    confirmHaptic()
-                },
-                onLinkChanged: { point in
-                    finger = point
-                },
-                onLinkEnded: { source, point in
-                    let destination = hit(onBoard(point), self.centres(), excluding: source.id, padding: 6)
-                    linking = nil
-                    if let destination {
-                        connect(source, destination)
+                    ForEach(graph.states) { state in
+                        let centre = centres[state.id] ?? .zero
+                        let active = selected.contains(state.id) || state.id == linking || state.id == hover
+                        StateNode(graph: graph, state: state, active: active, selected: selected.contains(state.id),
+                                  starting: state.id == graph.start?.id,
+                                  tap: { member in pick(state, member) })
+                            .frame(width: stateWidth(state), height: stateHeight(state))
+                            .position(centre)
                     }
-                },
-                onLinkCancelled: {
-                    linking = nil
-                },
-                onMoveBegan: { source, point in
-                    moving = source.id
-                    origin = point
-                    finger = point
-                    initialPan = pan
-                },
-                onMoveChanged: { point in
-                    finger = point
-                },
-                onMoveEnded: { source, point in
-                    if moving == source.id {
-                        move(source, CGPoint(x: point.x - origin.x - (pan.x - initialPan.x),
-                                             y: point.y - origin.y - (pan.y - initialPan.y)))
+                }
+                .frame(width: logicalSize.width, height: logicalSize.height, alignment: .topLeading)
+                .scaleEffect(scale, anchor: .topLeading)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+
+                if graph.states.isEmpty {
+                    Caption("Add a target from the court.").frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if !grouping, linking == nil, graph.states.count > 1,
+                          centres.values.allSatisfy({ $0.y < logicalSize.height - 96 }), let hint = boardHint {
+                    Caption(hint).padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(palette.sequencePanel)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .allowsHitTesting(false)
+                }
+
+                BoardTouchOverlay(snapshot: BoardTouchOverlay.Snapshot(
+                    states: graph.states,
+                    centres: centres,
+                    routePills: routes.map { ($0.pill, $0.sourceId) },
+                    grouping: grouping,
+                    scale: scale,
+                    onLinkBegan: { source, point in
+                        origin = point
+                        finger = point
+                        initialPan = pan
+                        linking = source.id
+                        confirmHaptic()
+                    },
+                    onLinkChanged: { point in
+                        finger = point
+                    },
+                    onLinkEnded: { source, point in
+                        let destination = hit(onBoard(point), self.centres(), excluding: source.id, padding: 6)
+                        linking = nil
+                        if let destination {
+                            connect(source, destination)
+                        }
+                    },
+                    onLinkCancelled: {
+                        linking = nil
+                    },
+                    onMoveBegan: { source, point in
+                        moving = source.id
+                        origin = point
+                        finger = point
+                        initialPan = pan
+                    },
+                    onMoveChanged: { point in
+                        finger = point
+                    },
+                    onMoveEnded: { source, point in
+                        if moving == source.id {
+                            move(source, CGPoint(x: point.x - origin.x - (pan.x - initialPan.x),
+                                                 y: point.y - origin.y - (pan.y - initialPan.y)))
+                            moving = nil
+                        }
+                    },
+                    onMoveCancelled: {
                         moving = nil
-                    }
-                },
-                onMoveCancelled: {
-                    moving = nil
-                },
-                onPanBy: panBy,
-                onPick: pick,
-                onOpenConnections: openConnections,
-                onDoubleTap: centerOnStart
-            ))
-            .accessibilityHidden(true)
+                    },
+                    onPanBy: panBy,
+                    onPick: pick,
+                    onOpenConnections: openConnections,
+                    onDoubleTap: centerOnStart
+                ))
+                .accessibilityHidden(true)
+            }
+            .onAppear { boardSize = logicalSize }
+            .onChange(of: logicalSize) { _, next in boardSize = next }
         }
         .clipped()
         .background(palette.sequencePanel)
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { boardSize = $0 }
         .task(id: edgeSpeed != .zero) {
             // Near an edge, a dragged node or link pans the board towards that edge.
             var previous = Date()

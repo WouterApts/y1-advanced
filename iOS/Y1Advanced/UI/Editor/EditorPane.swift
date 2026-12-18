@@ -258,12 +258,17 @@ struct TargetCourt: View {
                         .offset(y: metre * metres - 18)
                         .accessibilityHidden(true)
                 }
-                let hit = min(max(courtSpan / 6, 48), 62)
+                let minColDist = zip(columns, columns.dropFirst()).map { ($1 - $0) * courtWidth }.min() ?? 56
+                let minRowDist = zip(rowCentres, rowCentres.dropFirst()).map { ($1 - $0) * metre }.min() ?? 56
+                let spacing = min(minColDist, minRowDist)
+                let discSize = min(48, max(34, spacing - 7))
+                let hit = min(max(courtSpan / 6, discSize), min(spacing, 62))
                 ForEach(Array(rowCentres.enumerated()), id: \.offset) { row, rowDepth in
                     ForEach(0..<CourtPosition.columns, id: \.self) { col in
                         let target = row * CourtPosition.columns + col + 1
                         TargetButton(target: target, visits: steps.filter { $0.target == target }.count,
-                                     available: reachable.contains(target), colours: colours, size: hit, drag: drag) { add(target) }
+                                     available: reachable.contains(target), colours: colours,
+                                     discSize: discSize, size: hit, drag: drag) { add(target) }
                             .position(x: courtLeft + metre * (columns[col] * width), y: metre * rowDepth)
                     }
                 }
@@ -277,15 +282,18 @@ private struct TargetButton: View {
     let visits: Int
     let available: Bool
     let colours: CourtPalette
+    let discSize: CGFloat
     let size: CGFloat
     let drag: TargetDrag?
     let add: () -> Void
 
     var body: some View {
         let used = visits > 0
-        let disc = Text("\(target)").textStyle(NumberStyle.pillLarge)
+        let scale = discSize / 48
+        let labelStyle = scale < 0.99 ? NumberStyle.pillLarge.scaled(scale) : NumberStyle.pillLarge
+        let disc = Text("\(target)").textStyle(labelStyle)
             .foregroundStyle(Color.white.opacity(used || available ? 1 : 0.45))
-            .frame(width: 48, height: 48)
+            .frame(width: discSize, height: discSize)
             .background(Circle().fill(used ? AdvancedRed : colours.idleColor.opacity(available ? 1 : 0.32)))
             .overlay(Circle().strokeBorder(Color.white.opacity(used ? 1 : available ? 0.9 : 0.32), lineWidth: used ? 2 : 1.5))
             .frame(width: size, height: size)
@@ -303,10 +311,11 @@ private struct TargetButton: View {
             }
             if visits > 1 {
                 Text("\(visits)×").textStyle(Typo.labelSmall.with { $0.weight = .black }).foregroundStyle(AdvancedRed)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .padding(.horizontal, 5).padding(.vertical, 1.5)
                     .background(RoundedRectangle(cornerRadius: Radius.extraSmall, style: .continuous).fill(.white)
                         .shadow(color: .black.opacity(0.2), radius: 1, y: 0.5))
-                    .offset(x: -17, y: 17)
+                    .scaleEffect(scale < 0.95 ? max(0.86, scale) : 1)
+                    .offset(x: -17 * scale, y: 17 * scale)
                     .allowsHitTesting(false)
             }
         }

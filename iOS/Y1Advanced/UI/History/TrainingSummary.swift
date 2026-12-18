@@ -1,7 +1,8 @@
 import SwiftUI
 
-private let PictureHeight: CGFloat = 300
-private let SummaryPreviewHeight: CGFloat = 230
+private let TrainingPictureHeight: CGFloat = 250
+private let DrillPictureHeight: CGFloat = 215
+private let SummaryPreviewHeight: CGFloat = 220
 private let StatusSize: CGFloat = 60
 
 /// The summary after a training or a drill, also opened from the history.
@@ -24,41 +25,54 @@ struct TrainingSummaryScreen: View {
     @State private var scrolled = false
 
     var body: some View {
+        let showsDrillPreview = !record.training && drill != nil
+        let pictureHeight = showsDrillPreview ? DrillPictureHeight : TrainingPictureHeight
         VStack(spacing: 0) {
             GeometryReader { outer in
                 let statusHeight = outer.safeAreaInsets.top
+                let pageHeight = outer.size.height + statusHeight
                 ZStack(alignment: .top) {
                     ScrollView {
                         VStack(spacing: 0) {
                             SummaryPicture(record: record, sport: sport)
-                                .frame(height: PictureHeight + statusHeight)
-                            HStack(alignment: .top, spacing: 8) {
-                                SummaryStat(value: Text(record.balls.formatted()), label: "Balls")
-                                SummaryStat(value: timeValue(record.ms, NumberStyle.largeLong), label: "Play time")
-                                SummaryStat(value: timeValue(record.totalMs, NumberStyle.largeLong), label: "Total time")
+                                .frame(height: pictureHeight + statusHeight)
+                            if showsDrillPreview {
+                                Spacer(minLength: 24)
                             }
-                            .padding(.horizontal, 24).padding(.top, 22)
-                            Text(dayText(record.startedAt))
-                                .textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity)
-                                .padding(.horizontal, 24).padding(.top, 12)
-                            if !record.tags.isEmpty {
-                                FlowLayout(spacing: 6, lineSpacing: 6, alignment: .center) {
-                                    ForEach(sortedTags(record.tags), id: \.self) { TagPill(tag: $0, large: true) }
+                            VStack(spacing: 0) {
+                                HStack(alignment: .top, spacing: 8) {
+                                    SummaryStat(value: Text(record.balls.formatted()), label: "Balls")
+                                    SummaryStat(value: timeValue(record.ms, NumberStyle.largeLong), label: "Play time")
+                                    SummaryStat(value: timeValue(record.totalMs, NumberStyle.largeLong), label: "Total time")
                                 }
-                                .frame(maxWidth: .infinity)
-                                .padding(.horizontal, 24).padding(.top, 18)
+                                .padding(.horizontal, 24).padding(.top, showsDrillPreview ? 0 : 22)
+                                Text(dayText(record.startedAt))
+                                    .textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
+                                    .multilineTextAlignment(.center)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.horizontal, 24).padding(.top, 12)
+                                if !record.tags.isEmpty {
+                                    FlowLayout(spacing: 6, lineSpacing: 6, alignment: .center) {
+                                        ForEach(sortedTags(record.tags), id: \.self) { TagPill(tag: $0, large: true) }
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.horizontal, 24).padding(.top, 18)
+                                }
                             }
-                            if !record.training, let drill {
+                            if showsDrillPreview, let drill {
+                                Spacer(minLength: 24)
                                 DrillPreviewPanel(drill: drill, preset: preset, inlinePreview: inlinePreview,
                                                   previewHeight: SummaryPreviewHeight, alignment: .center)
                                     .frame(maxWidth: .infinity)
-                                    .padding(.horizontal, 16).padding(.top, 22)
+                                    .padding(.horizontal, 16)
+                                Spacer().frame(height: 20)
+                            } else {
+                                if !record.drills.isEmpty { DrillsPlayed(record: record) }
+                                Spacer().frame(height: 24)
                             }
-                            if !record.drills.isEmpty { DrillsPlayed(record: record) }
-                            Spacer().frame(height: 24)
                         }
+                        .frame(minHeight: showsDrillPreview ? pageHeight : 0, alignment: .top)
+                        .padding(.top, -statusHeight)
                     }
                     .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, value in
                         scrolled = value

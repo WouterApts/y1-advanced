@@ -258,12 +258,7 @@ private struct ConnectionChances: View {
                         }
                     }
                     .frame(minHeight: 48)
-                    Slider(value: Binding(get: { Double(percent) },
-                                          set: { set(destination.id, Int(($0 / Double(ChanceIncrement)).rounded()) * ChanceIncrement) }),
-                           in: 0...100, step: Double(ChanceIncrement))
-                        .tint(palette.secondary)
-                        .blocksContentSwipeBack()
-                        .accessibilityLabel("Chance for \(name)")
+                    ChanceSlider(value: percent, label: "Chance for \(name)") { set(destination.id, $0) }
                     if visible && !destination.members.isEmpty {
                         ExtraTime(destination: destination, name: name, seconds: seconds) { setExtra(destination.id, $0) }
                             .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.12).delay(0.04)),
@@ -327,5 +322,72 @@ private struct ExtraTime: View {
             .disabled(seconds >= most)
         }
         .padding(.bottom, 4)
+    }
+}
+
+/// Connection chance slider (0–100% in 5% steps). Slightly inset from the horizontal margins so 0% and 100% stay
+/// clear of phone cases and bezel gestures, while its full-width tap-and-drag track snaps immediately to the finger.
+private struct ChanceSlider: View {
+    let value: Int
+    let label: String
+    let change: (Int) -> Void
+    @Environment(\.palette) private var palette
+    @GestureState private var dragging = false
+
+    private static let trackInset: CGFloat = 10
+    private static let thumbWidth: CGFloat = 34
+    private static let thumbHeight: CGFloat = 26
+    private static let trackHeight: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { geo in
+            let inset = Self.trackInset + Self.thumbWidth / 2
+            let span = max(1, geo.size.width - 2 * inset)
+            let fraction = CGFloat(value.clamped(0, 100)) / 100
+            let thumbX = inset + span * fraction
+            let trackWidth = max(0, geo.size.width - 2 * Self.trackInset)
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(palette.surfaceContainerHighest)
+                    .frame(width: trackWidth, height: Self.trackHeight)
+                    .offset(x: Self.trackInset)
+                Capsule()
+                    .fill(palette.secondary)
+                    .frame(width: max(0, thumbX - Self.trackInset), height: Self.trackHeight)
+                    .offset(x: Self.trackInset)
+                Capsule()
+                    .fill(.white)
+                    .overlay(Capsule().strokeBorder(palette.outlineVariant.opacity(0.65), lineWidth: 0.75))
+                    .shadow(color: .black.opacity(dragging ? 0.22 : 0.16), radius: dragging ? 4 : 3, y: 1.5)
+                    .frame(width: Self.thumbWidth, height: Self.thumbHeight)
+                    .scaleEffect(dragging ? 1.07 : 1)
+                    .animation(.easeOut(duration: 0.1), value: dragging)
+                    .position(x: thumbX, y: geo.size.height / 2)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .updating($dragging) { _, state, _ in state = true }
+                .onChanged { drag in
+                    let pct = ((drag.location.x - inset) / span).clamped(0, 1) * 100
+                    let snapped = (Int((pct / Double(ChanceIncrement)).rounded()) * ChanceIncrement).clamped(0, 100)
+                    if snapped != value {
+                        tickHaptic()
+                        change(snapped)
+                    }
+                })
+        }
+        .frame(height: 44)
+        .blocksContentSwipeBack()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue("\(value)%")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: change(min(100, value + ChanceIncrement))
+            case .decrement: change(max(0, value - ChanceIncrement))
+            @unknown default: break
+            }
+        }
     }
 }

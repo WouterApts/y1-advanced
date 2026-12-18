@@ -286,12 +286,19 @@ struct RandomDrillEditor: View {
         shotOpenedWith = nil
     }
 
+    private var boardScale: CGFloat { graphBoardScale(for: board.width) }
+    private var logicalBoard: CGSize {
+        let s = boardScale
+        return CGSize(width: board.width / s, height: board.height / s)
+    }
+
     private func copyShot(_ source: DrillState, _ step: Step) {
         let graph = graph
-        let marginX = min(50, board.width / 2)
-        let marginY = min(48, board.height / 2)
-        let visible = CGRect(x: marginX - pan.x, y: marginY - pan.y, width: max(board.width - 2 * marginX, 0),
-                             height: max(board.height - 2 * marginY, 0))
+        let size = logicalBoard
+        let marginX = min(50, size.width / 2)
+        let marginY = min(48, size.height / 2)
+        let visible = CGRect(x: marginX - pan.x, y: marginY - pan.y, width: max(size.width - 2 * marginX, 0),
+                             height: max(size.height - 2 * marginY, 0))
         let point = copyPosition(source, graph.states, visible)
         let nearest = nearestPoint(visible, point)
         pan.x += nearest.x - point.x
@@ -305,30 +312,34 @@ struct RandomDrillEditor: View {
 
     private func centerOnStart() {
         guard let start = graph.start else { return }
-        pan = CGPoint(x: board.width / 2 - CGFloat(start.x), y: board.height / 2 - CGFloat(start.y))
+        let size = logicalBoard
+        pan = CGPoint(x: size.width / 2 - CGFloat(start.x), y: size.height / 2 - CGFloat(start.y))
     }
 
     /// Centres the middle of the box around every shot, so the whole drill is in view when it opens.
     private func centerOnGraph() {
         let states = graph.states
         guard !states.isEmpty else { return }
+        let size = logicalBoard
         let left = states.map { CGFloat($0.x) - stateWidth($0) / 2 }.min()!
         let right = states.map { CGFloat($0.x) + stateWidth($0) / 2 }.max()!
         let top = states.map { CGFloat($0.y) - stateHeight($0) / 2 }.min()!
         let bottom = states.map { CGFloat($0.y) + stateHeight($0) / 2 }.max()!
-        pan = CGPoint(x: board.width / 2 - (left + right) / 2, y: board.height / 2 - (top + bottom) / 2)
+        pan = CGPoint(x: size.width / 2 - (left + right) / 2, y: size.height / 2 - (top + bottom) / 2)
     }
 
     private func boardChanged(_ bounds: CGRect) {
         guard bounds.width > 0, bounds.height > 0 else { return }
         let previous = board
+        let prevScale = graphBoardScale(for: previous.width)
         board = bounds
+        let nextScale = graphBoardScale(for: bounds.width)
         if centerOnOpen {
             centerOnGraph()
             centerOnOpen = false
         } else if previous.width > 0 && previous.size != bounds.size {
-            pan.x += (bounds.width - previous.width) / 2
-            pan.y += (bounds.height - previous.height) / 2
+            pan.x += (bounds.width / nextScale - previous.width / prevScale) / 2
+            pan.y += (bounds.height / nextScale - previous.height / prevScale) / 2
         }
     }
 
@@ -377,7 +388,7 @@ struct RandomDrillEditor: View {
         let next = graph.group(selected)
         guard let group = next.states.first(where: { $0.id == selected.first }) else { return }
         let halfWidth = stateWidth(group) / 2 + 10
-        let room = board.width
+        let room = logicalBoard.width
         if room >= 2 * halfWidth {
             pan.x = min(max(CGFloat(group.x) + pan.x, halfWidth), room - halfWidth) - CGFloat(group.x)
         }
@@ -387,7 +398,8 @@ struct RandomDrillEditor: View {
 
     private func tapTarget(_ target: Int) {
         let graph = graph
-        let width = board.width
+        let size = logicalBoard
+        let width = size.width
         let columns = min(max(Int(width / 100), 1), 5)
         var n = 0
         var point = CGPoint.zero
@@ -400,13 +412,14 @@ struct RandomDrillEditor: View {
             if free { break }
             n += 1
         }
-        if point.y + pan.y + 32 > board.height { pan.y = board.height - 48 - point.y }
+        if point.y + pan.y + 32 > size.height { pan.y = size.height - 48 - point.y }
         add(target, point)
     }
 
     private func drop(_ target: Int) {
         if board.contains(finger) {
-            add(target, CGPoint(x: finger.x - board.minX - pan.x, y: finger.y - board.minY - pan.y))
+            let scale = boardScale
+            add(target, CGPoint(x: (finger.x - board.minX) / scale - pan.x, y: (finger.y - board.minY) / scale - pan.y))
         }
         dragged = nil
     }

@@ -18,6 +18,7 @@ struct WelcomeDialog: View {
             Spacer().frame(height: 16)
             Text("Switch any time by tapping the sport name at the top.").textStyle(Typo.bodySmall)
                 .foregroundStyle(palette.onSurfaceVariant).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 24).padding(.vertical, 28)
         .background(RoundedRectangle(cornerRadius: Radius.extraLarge, style: .continuous).fill(palette.surfaceContainerLow))
@@ -94,14 +95,21 @@ struct SportChoice: View {
             .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 10)
             .frame(minHeight: 80)
             .background {
-                // The court fills the height, 2.25 times as wide, and runs 10 points past the right edge.
+                // Standard size fills the height (2.25× wide, 10 pt past the right edge). On narrower screens, shrink
+                // proportionally so the court stays clear of the widest sport label ("Pickleball").
                 GeometryReader { geo in
-                    let width = geo.size.height * 2.25
+                    let defaultWidth = geo.size.height * 2.25
+                    let maxLabel = Sport.allCases.map { textWidth($0.label, SportNameStyle) }.max() ?? 108
+                    let textEnd: CGFloat = 14 + 50 + 14 + maxLabel
+                    let available = max(72, geo.size.width + 10 - (textEnd + 10))
+                    let width = min(defaultWidth, available)
+                    let height = width / 2.25
+                    let fadeEnd: CGFloat = width < defaultWidth ? 0.30 : 0.5
                     TileArtwork(ground: .court, sport: sport)
-                        .frame(width: width, height: geo.size.height)
-                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white, location: 0.5)],
+                        .frame(width: width, height: height)
+                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white, location: fadeEnd)],
                                              startPoint: .leading, endPoint: .trailing))
-                        .position(x: geo.size.width + 10 - width / 2, y: geo.size.height / 2)
+                        .position(x: geo.size.width + 10 - width / 2, y: geo.size.height - height / 2)
                 }
                 .accessibilityHidden(true)
             }
