@@ -565,7 +565,6 @@ private struct BallsChart<Details: View>: View {
     let points: [BallsPoint]
     let today: Day
     @ViewBuilder let details: () -> Details
-    @Environment(\.activeSport) private var sport
     @Environment(\.palette) private var palette
     @State private var width: CGFloat = 0
     @State private var reveal: CGFloat = 0
@@ -678,6 +677,7 @@ private struct ChartPlot: View, Animatable {
     let tickTexts: [String]
     let startText: String
     let scrubbed: BallsPoint?
+    @Environment(\.activeSport) private var sport
     @Environment(\.palette) private var palette
 
     nonisolated var animatableData: CGFloat {
@@ -688,6 +688,7 @@ private struct ChartPlot: View, Animatable {
     var body: some View {
         // A copy: Canvas draws outside the main actor, where the environment property may not be read.
         let palette = self.palette
+        let ballMark = sport == .Pickleball ? "ball_mark_pickleball" : "ball_mark"
         Canvas { context, size in
             guard let frame else { return }
             // A local function, not a closure: a closure may not capture the inout context.
@@ -729,7 +730,7 @@ private struct ChartPlot: View, Animatable {
             let ring = BallSize / 2 + 2
             context.fill(Path(ellipseIn: CGRect(x: head.x - ring, y: head.y - ring, width: ring * 2, height: ring * 2)),
                          with: .color(palette.surface))
-            context.draw(Image(sport == .Pickleball ? "ball_mark_pickleball" : "ball_mark"), in: CGRect(x: head.x - BallSize / 2, y: head.y - BallSize / 2,
+            context.draw(Image(ballMark), in: CGRect(x: head.x - BallSize / 2, y: head.y - BallSize / 2,
                                                        width: BallSize, height: BallSize))
         }
     }
