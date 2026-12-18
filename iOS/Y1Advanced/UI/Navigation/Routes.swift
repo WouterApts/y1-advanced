@@ -3,7 +3,8 @@ import Foundation
 /// The screens. A `NavigationStack` path holds these, as Android's NavHost holds its serializable routes.
 enum Route: Hashable, Codable {
     case drills(focusId: String? = nil, created: Bool = false)
-    case trainings(presetId: String? = nil, arrivingId: String? = nil)
+    case trainings(arrivingId: String? = nil)
+    case presetDetail(presetId: String)
     case settings
     case appearance
     case history
@@ -40,7 +41,7 @@ enum Route: Hashable, Codable {
     /// Screens drawn on the plain background rather than the warm wash.
     var plainBackground: Bool {
         switch self {
-        case .custom, .calibration, .summary: true
+        case .custom, .calibration, .summary, .presetDetail: true
         default: false
         }
     }
@@ -49,6 +50,22 @@ enum Route: Hashable, Codable {
     var ignoresKeyboard: Bool {
         switch self {
         case .drills, .trainings: true
+        default: false
+        }
+    }
+
+    /// Screens that must never pop natively without running their own exit sequence (e.g. stopping the Y1).
+    var blocksNativePop: Bool {
+        switch self {
+        case .session: true
+        default: false
+        }
+    }
+
+    /// Allow-list for iOS 26+'s content-area right-swipe back: only screens with no horizontal gestures.
+    var allowsContentSwipe: Bool {
+        switch self {
+        case .trainings, .settings, .appearance, .tags, .about, .licence: true
         default: false
         }
     }

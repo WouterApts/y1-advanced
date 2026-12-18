@@ -239,6 +239,7 @@ struct TrainingSessionScreen: View {
             }
         }
         .onChange(of: running, initial: true) { _, on in if on { model.markPlayed() } }
+        .backHandler(enabled: active) { leaveThen(.Back) }
         .actionPanel(isPresented: limitPanel && ballLimit != nil, dismiss: { limitPanel = false }) {
             if let ballLimit {
                 let close = { limitPanel = false }

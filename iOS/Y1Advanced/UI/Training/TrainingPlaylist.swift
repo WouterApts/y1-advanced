@@ -84,6 +84,7 @@ struct PlaylistScreen: View {
             bottomBar(items: items, marked: marked, isEditing: isEditing)
         }
         .onAppear { if editing == nil { editing = editable && mode != .View; adding = editable && mode == .New } }
+        .backHandler(enabled: isEditing && !items.isEmpty) { editing = false }
         .sheet(isPresented: $adding) {
             AddDrillsSheet(store: store, training: training, dismiss: { adding = false }) { ids in
                 adding = false

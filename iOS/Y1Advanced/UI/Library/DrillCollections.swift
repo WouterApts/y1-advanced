@@ -60,6 +60,9 @@ struct CollectionLibrary<Actions: View, Content: View>: View {
         }
         .coordinateSpace(.named("collections"))
         .animation(.easeOut(duration: 0.15), value: menu)
+        .backHandler(enabled: menu || showsTip) {
+            if menu { menu = false } else { store.markCollectionTipSeen() }
+        }
         .materialDialog(isPresented: Binding(get: { adding || editing }, set: { if !$0 { adding = false; editing = false } })) {
             CollectionEditor(store: store, original: editing ? selected : nil, close: { adding = false; editing = false },
                              selected: choose)

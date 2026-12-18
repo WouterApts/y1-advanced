@@ -51,7 +51,6 @@ struct RandomDrillEditor: View {
     let start: (Int) -> Void
     let discard: () -> Void
     let back: () -> Void
-    var blockSwipeBack: (Bool) -> Void = { _ in }
 
     @Environment(\.palette) private var palette
     @State private var tool = GraphTool.edit
@@ -75,14 +74,13 @@ struct RandomDrillEditor: View {
     init(drill: Drill, isDraft: Bool, change: @escaping (Drill) -> Void, save: @escaping (Drill) -> Void, suggestedName: String,
          nameTaken: @escaping (String) -> Bool, tagLibrary: TagLibrary = FixedTagLibrary([]), showGuideOnOpen: Bool,
          onGuidePreferenceChange: @escaping (Bool) -> Void, onTestShot: @escaping (Step) -> Void = { _ in },
-         testingShot: Bool = false, existing: Bool? = nil, hasChanges: Bool = false, start: @escaping (Int) -> Void, discard: @escaping () -> Void, back: @escaping () -> Void,
-         blockSwipeBack: @escaping (Bool) -> Void = { _ in }) {
+         testingShot: Bool = false, existing: Bool? = nil, hasChanges: Bool = false, start: @escaping (Int) -> Void, discard: @escaping () -> Void, back: @escaping () -> Void) {
         self.drill = drill; self.isDraft = isDraft; self.change = change; self.save = save; self.suggestedName = suggestedName
         self.nameTaken = nameTaken; self.tagLibrary = tagLibrary; self.showGuideOnOpen = showGuideOnOpen
         self.onGuidePreferenceChange = onGuidePreferenceChange; self.onTestShot = onTestShot
         self.testingShot = testingShot
         self.existing = existing ?? !isDraft; self.hasChanges = hasChanges
-        self.start = start; self.discard = discard; self.back = back; self.blockSwipeBack = blockSwipeBack
+        self.start = start; self.discard = discard; self.back = back
         _dialog = State(initialValue: showGuideOnOpen ? .info : nil)
         _centerOnOpen = State(initialValue: !isDraft)
     }
@@ -162,8 +160,9 @@ struct RandomDrillEditor: View {
             }
         }
         .coordinateSpace(name: EditorSpace)
-        .onChange(of: needsQuestion, initial: true) { _, block in blockSwipeBack(block) }
-        .onDisappear { blockSwipeBack(false) }
+        .backHandler(enabled: needsBackIntercept) {
+            if memberId != nil { finishShot(drill) } else { leave() }
+        }
         .materialDialog(item: $dialog) { which in
             dialogView(which, graph)
         }
@@ -174,7 +173,9 @@ struct RandomDrillEditor: View {
         let step: Step
     }
 
-    private var needsQuestion: Bool { tool != .edit || expanded || isDraft || hasChanges }
+    private var needsBackIntercept: Bool {
+        memberId != nil || tool != .edit || expanded || (isDraft && !graph.states.isEmpty) || (!isDraft && hasChanges)
+    }
 
     @ViewBuilder private func panelActions(_ graph: RandomGraph) -> some View {
         let grouping = tool == .group

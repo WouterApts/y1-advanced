@@ -1,9 +1,6 @@
 import SwiftUI
 
 /// The Sequence drill editor: the numbered court and the list of steps.
-///
-/// `blockSwipeBack` gets whether leaving needs a question (a draft, changes, or an open panel), so the screen's swipe
-/// back stays off and Back runs `leave` instead.
 struct SequenceEditor: View {
     let drill: Drill
     let isDraft: Bool
@@ -23,7 +20,6 @@ struct SequenceEditor: View {
     let discard: () -> Void
     let back: () -> Void
     let finish: () -> Void
-    var blockSwipeBack: (Bool) -> Void = { _ in }
     /// The drill as it is now. An undo runs seconds after its row went, when this view's `drill` may be old.
     var latest: (() -> Drill)? = nil
 
@@ -110,8 +106,9 @@ struct SequenceEditor: View {
                     .background(palette.background)
             }
         }
-        .onChange(of: needsQuestion, initial: true) { _, block in blockSwipeBack(block) }
-        .onDisappear { blockSwipeBack(false) }
+        .backHandler(enabled: needsBackIntercept) {
+            if editing != nil { editing = nil } else { leave() }
+        }
         .materialDialog(isPresented: $naming) {
             if isExisting {
                 SaveDrillDialog(drill: drill, suggested: drill.name, taken: nameTaken, showPosition: false, tagLibrary: tagLibrary,
@@ -156,7 +153,9 @@ struct SequenceEditor: View {
         }
     }
 
-    private var needsQuestion: Bool { expanded || isDraft || hasChanges }
+    private var needsBackIntercept: Bool {
+        editing != nil || expanded || (isDraft && !drill.steps.isEmpty) || (!isDraft && hasChanges)
+    }
 
     private func leave() {
         if expanded {

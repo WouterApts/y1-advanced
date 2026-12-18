@@ -81,6 +81,7 @@ struct SlideUpOverlay<Item, Content: View>: View {
                     .contentShape(Rectangle())
                     .onTapGesture {}
                     .allowsHitTesting(item != nil)
+                    .accessibilityAddTraits(.isModal)
                     .modifier(SlideFraction(fraction: visible ? 0 : 1 / 6, opacity: visible ? 1 : 0))
             }
         }

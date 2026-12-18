@@ -33,11 +33,6 @@ private struct AppContent: View {
     @SceneStorage("navigationSnapshot") private var savedNavigation: String?
     @State private var restored = false
 
-    private var swipeBlocked: Bool {
-        if case .session = model.navigation.path.last { return true }
-        return model.navigation.blockSwipeBack
-    }
-
     var body: some View {
         let store = model.store
         AppRoot(app: model.navigation)
@@ -52,8 +47,6 @@ private struct AppContent: View {
             // Android draws the app in its light theme only.
             .advancedTheme(mode: "Light", sport: store.sport, kitchenStyle: store.kitchenStyle)
             .preferredColorScheme(.light)
-            // A session leaves through its own Back, which waits for the Y1 to go idle, so it takes no swipe back.
-            .onChange(of: swipeBlocked, initial: true) { _, blocked in SwipeBack.blocked = blocked }
             .onChange(of: model.navigation.snapshot) { _, snapshot in
                 guard restored, let data = try? JSONEncoder().encode(snapshot) else { return }
                 savedNavigation = String(decoding: data, as: UTF8.self)

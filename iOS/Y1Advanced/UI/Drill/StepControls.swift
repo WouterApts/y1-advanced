@@ -217,7 +217,7 @@ struct CountButton: View {
     var size: CGFloat = 48
     var iconSize: CGFloat = 24
     let click: () -> Void
-    @State private var pressed = false
+    @GestureState private var pressed = false
     @State private var repeater: Task<Void, Never>?
     @Environment(\.palette) private var palette
 
@@ -227,30 +227,42 @@ struct CountButton: View {
             .foregroundStyle(enabled ? palette.onPrimaryContainer : palette.onSurface.opacity(0.38))
             .frame(width: size, height: size)
             .background(shape.fill(enabled ? palette.primaryContainer : palette.onSurface.opacity(0.12)))
-            .scaleEffect(pressed ? 1.08 : 1)
+            .scaleEffect(pressed && enabled ? 1.08 : 1)
             .animation(.easeOut(duration: pressed ? 0.065 : 0.1), value: pressed)
             .contentShape(shape)
+            // @GestureState resets automatically if a UIKit edge swipe or system gesture cancels touches.
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    guard !pressed, enabled else { return }
-                    pressed = true
+                .updating($pressed) { _, state, _ in state = true })
+            .onChange(of: pressed) { _, down in
+                if down {
+                    guard enabled else { return }
                     click()
+                    repeater?.cancel()
                     repeater = Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(CountHoldMillis))
                         var gap = CountRepeatMillis
-                        while !Task.isCancelled && pressed {
+                        while !Task.isCancelled && enabled {
                             click()
                             tickHaptic()
                             try? await Task.sleep(for: .milliseconds(gap))
                             gap = max(CountFastestMillis, gap * 85 / 100)
                         }
                     }
-                }
-                .onEnded { _ in
-                    pressed = false
+                } else {
                     repeater?.cancel()
                     repeater = nil
-                })
+                }
+            }
+            .onChange(of: enabled) { _, ok in
+                if !ok {
+                    repeater?.cancel()
+                    repeater = nil
+                }
+            }
+            .onDisappear {
+                repeater?.cancel()
+                repeater = nil
+            }
             .accessibilityElement()
             .accessibilityLabel(description ?? (increase ? "Increase Count" : "Decrease Count"))
             .accessibilityAddTraits(.isButton)

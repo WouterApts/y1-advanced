@@ -11,14 +11,10 @@ private let BookmarkHeight: CGFloat = 60
 struct TrainingsScreen: View {
     let store: AdvancedStore
     let selected: String
-    let detail: String?
     let arrivingId: String?
-    let closeDetail: () -> Void
     let back: () -> Void
     let open: (Training) -> Void
     let create: (String) -> Void
-    let start: (Preset) -> Void
-    let customize: (Preset) -> Void
     let history: () -> Void
     @State private var naming = false
     @State private var copyingId: String?
@@ -36,75 +32,63 @@ struct TrainingsScreen: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let detailPreset = store.presets.first { $0.id == detail }
         let needle = query.trimmingCharacters(in: .whitespaces)
         let matches = { (t: Training) in needle.isEmpty || t.name.localizedCaseInsensitiveContains(needle) }
         let own = store.trainings.filter(matches)
         let builtIn = store.builtInTrainings.filter(matches)
         // Card names are measured once from the grid width, so each row has its final height from the first frame.
         let titleWidth = max(1, (gridWidth - 32 - CardGap) / 2 - 24)
-        ZStack {
-            VStack(spacing: 0) {
-                PageTitle(title: "Training", back: { dismissKeyboard(); back() }) {
-                    SearchField(text: $query, description: "Search trainings") { searchOpen = $0 }
-                    HistoryButton(compact: searchOpen, open: history)
-                }
-                .headerBand(showDivider: scrolled)
-                ZStack(alignment: .bottom) {
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: CardGap), GridItem(.flexible(), spacing: CardGap)],
-                                      alignment: .leading, spacing: CardGap) {
-                                Section { cards(builtIn, titleWidth: titleWidth) }
-                                // The user's own trainings follow the built-ins and a line between them.
-                                Section {
-                                    cards(own, titleWidth: titleWidth)
-                                } header: {
-                                    VStack(spacing: 0) {
-                                        if !builtIn.isEmpty && (needle.isEmpty || !own.isEmpty) {
-                                            Divider().overlay(palette.outlineVariant).padding(.horizontal, 4).padding(.vertical, 2)
-                                        }
-                                        if !needle.isEmpty && own.isEmpty && builtIn.isEmpty { EmptyLine(text: "No trainings match") }
+        VStack(spacing: 0) {
+            PageTitle(title: "Training", back: { dismissKeyboard(); back() }) {
+                SearchField(text: $query, description: "Search trainings") { searchOpen = $0 }
+                HistoryButton(compact: searchOpen, open: history)
+            }
+            .headerBand(showDivider: scrolled)
+            ZStack(alignment: .bottom) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: CardGap), GridItem(.flexible(), spacing: CardGap)],
+                                  alignment: .leading, spacing: CardGap) {
+                            Section { cards(builtIn, titleWidth: titleWidth) }
+                            // The user's own trainings follow the built-ins and a line between them.
+                            Section {
+                                cards(own, titleWidth: titleWidth)
+                            } header: {
+                                VStack(spacing: 0) {
+                                    if !builtIn.isEmpty && (needle.isEmpty || !own.isEmpty) {
+                                        Divider().overlay(palette.outlineVariant).padding(.horizontal, 4).padding(.vertical, 2)
                                     }
+                                    if !needle.isEmpty && own.isEmpty && builtIn.isEmpty { EmptyLine(text: "No trainings match") }
                                 }
                             }
-                            .padding(EdgeInsets(top: 8, leading: 16, bottom: 16 + max(barHeight, keyboardHeight), trailing: 16))
                         }
-                        .scrollDismissesKeyboard(.interactively)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
-                        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, now in
-                            scrolled = now
-                        }
-                        .onAppear {
-                            guard !loaded else { return }
-                            loaded = true
-                            arriving = arrivingId
-                        }
-                        .task(id: arriving) {
-                            guard let id = arriving else { return }
-                            withAnimation { proxy.scrollTo(id) }
-                            // Clear it once it has played, so coming back to this screen does not play it again.
-                            try? await Task.sleep(for: .milliseconds(DrillArrivalMillis))
-                            arriving = nil
-                        }
+                        .padding(EdgeInsets(top: 8, leading: 16, bottom: 16 + max(barHeight, keyboardHeight), trailing: 16))
                     }
-                    FloatingBottomAction(onHeight: { barHeight = $0 }) {
-                        CreateButton(label: "Create training", action: { naming = true }, large: true, icon: .add)
+                    .scrollDismissesKeyboard(.interactively)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
+                    .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, now in
+                        scrolled = now
+                    }
+                    .onAppear {
+                        guard !loaded else { return }
+                        loaded = true
+                        arriving = arrivingId
+                    }
+                    .task(id: arriving) {
+                        guard let id = arriving else { return }
+                        withAnimation { proxy.scrollTo(id) }
+                        // Clear it once it has played, so coming back to this screen does not play it again.
+                        try? await Task.sleep(for: .milliseconds(DrillArrivalMillis))
+                        arriving = nil
                     }
                 }
-                .frame(maxHeight: .infinity)
+                FloatingBottomAction(onHeight: { barHeight = $0 }) {
+                    CreateButton(label: "Create training", action: { naming = true }, large: true, icon: .add)
+                }
             }
-            .modifier(KeyboardHeightObserver(height: $keyboardHeight))
-            SlideUpOverlay(item: detailPreset) { preset, active in
-                PresetDetail(preset: preset, selected: preset.id == selected, close: closeDetail,
-                             customize: { if active { customize(preset) } },
-                             start: {
-                                 guard active else { return }
-                                 closeDetail()
-                                 start(preset)
-                             })
-            }
+            .frame(maxHeight: .infinity)
         }
+        .modifier(KeyboardHeightObserver(height: $keyboardHeight))
         .materialDialog(isPresented: $naming) {
             TrainingNameDialog(title: "New training", confirmLabel: "Create", suggested: store.suggestTrainingName(),
                                taken: { store.trainingNameTaken($0, exceptId: "") }, close: { naming = false }) { name in

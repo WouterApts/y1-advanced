@@ -91,6 +91,7 @@ final class AppNavigation {
     let connection: Y1Connection
     var path: [Route] = [] {
         didSet {
+            backHandlers.sync(path: path)
             dropClosedSessions()
             let open = Set(path.compactMap(\.editorId))
             editorModels = editorModels.filter { open.contains($0.key) }
@@ -101,10 +102,8 @@ final class AppNavigation {
     var historyNotice: HistoryNotice?
     /// Counts calibration shots sent, so the calibration screen can mark its current shot as launched.
     private(set) var calibrationShotSent = 0
-    /// The built-in drill whose detail My Trainings shows. After its session, Back reopens it.
-    var presetDetail: String?
-    /// True while the current screen has changes that a swipe back would lose; the screen then asks first.
-    var blockSwipeBack = false
+    /// Route-scoped back handlers consulted by the navigation controller's swipe-back delegates.
+    @ObservationIgnored let backHandlers = BackHandlers()
     @ObservationIgnored private var sessions: [String: SessionDetails] = [:]
     private var editorModels: [String: EditorModel] = [:]
     private var restoredEditors: [String: EditorSnapshot] = [:]
@@ -309,7 +308,6 @@ final class AppNavigation {
         if let trainingId = request.trainingId, !replace {
             if case .playlist = path.last {} else { path.append(.playlist(trainingId: trainingId)) }
         }
-        let fromTrainings: Bool = if case .trainings = path.last { true } else { false }
         let route = SessionRoute(drillId: request.drillId, presetId: request.presetId, seed: request.seed, live: live,
                                  trainingId: request.trainingId, entryId: request.entryId, turn: turn)
         let details = makeSession(route, inline: request.inlineDrill)
@@ -320,8 +318,6 @@ final class AppNavigation {
             path.append(.session(route))
         }
         if live, case let .success(program) = details.plan.program { connection.apply(program) }
-        // After its session, Back reopens the built-in's detail. Cancelling the prompt leaves the detail closed.
-        if fromTrainings { presetDetail = request.presetId }
     }
 
     private func makeSession(_ route: SessionRoute, inline: Drill?) -> SessionDetails {

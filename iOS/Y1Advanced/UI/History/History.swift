@@ -102,7 +102,7 @@ struct HistoryScreen: View {
             .animation(.easeInOut(duration: 0.25), value: selecting)
             SnackbarView(host: messages)
         }
-        // Back while choosing sessions stops choosing; the swipe back still leaves.
+        .backHandler(enabled: selecting) { endSelection() }
         .onChange(of: playedDays) { _, days in
             if let chosen, !days.contains(chosen) { self.chosen = nil }
         }
@@ -572,7 +572,7 @@ private struct BallsChart<Details: View>: View {
     @Environment(\.palette) private var palette
     @State private var width: CGFloat = 0
     @State private var reveal: CGFloat = 0
-    @State private var scrub: CGFloat?
+    @GestureState private var scrub: CGFloat? = nil
     @State private var counted: CGFloat = 0
     @State private var heat: CGFloat = 0
 
@@ -604,13 +604,12 @@ private struct BallsChart<Details: View>: View {
                 .frame(maxWidth: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .accessibilityHidden(true)
-                // Simultaneous, so a vertical drag from the chart still scrolls the page.
+                // Simultaneous, so a vertical drag from the chart still scrolls the page; @GestureState resets cleanly on cancel.
                 .simultaneousGesture(DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        if reveal < 1 { finishReveal(total) }
-                        scrub = value.location.x
-                    }
-                    .onEnded { _ in scrub = nil })
+                    .updating($scrub) { value, state, _ in state = value.location.x })
+                .onChange(of: scrub != nil) { _, active in
+                    if active && reveal < 1 { finishReveal(total) }
+                }
                 .padding(.horizontal, 16)
         }
         .padding(.top, 22).padding(.bottom, 12)

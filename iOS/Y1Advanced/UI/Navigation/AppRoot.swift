@@ -14,11 +14,13 @@ struct AppRoot: View {
                 .screen(wash: false, ignoresKeyboard: true)
                 .navigationDestination(for: Route.self) { route in
                     destination(route)
+                        .environment(\.currentRoute, route)
                         .screen(wash: !route.plainBackground, ignoresKeyboard: route.ignoresKeyboard)
                         // The screen on top while it slides away takes no taps, as Android blocks a leaving screen.
                         .allowsHitTesting(app.path.contains(route))
                 }
         }
+        .environment(\.backHandlers, app.backHandlers)
         .appDialogs(app)
     }
 
@@ -31,20 +33,26 @@ struct AppRoot: View {
                              store.select(chosen.id)
                              app.start(app.request(chosen, seed: seed))
                          })
-        case let .trainings(presetId, arrivingId):
-            TrainingsScreen(store: store, selected: store.selected, detail: app.presetDetail ?? presetId, arrivingId: arrivingId,
-                            closeDetail: { app.presetDetail = nil }, back: app.back,
+        case let .trainings(arrivingId):
+            TrainingsScreen(store: store, selected: store.selected, arrivingId: arrivingId, back: app.back,
                             open: { app.navigate(.playlist(trainingId: $0.id)) },
                             create: { name in
                                 let made = Training(name)
                                 store.saveTraining(made)
                                 app.navigate(.playlist(trainingId: made.id, mode: .New))
                             },
-                            start: { preset in
-                                store.select(preset.id)
-                                app.start(app.request(nil, presetId: preset.id))
-                            },
-                            customize: app.customize, history: { app.navigate(.history) })
+                            history: { app.navigate(.history) })
+        case let .presetDetail(presetId):
+            if let preset = store.preset(presetId) {
+                PresetDetail(preset: preset, selected: preset.id == store.selected, close: app.back,
+                             customize: { app.customize(preset) },
+                             start: {
+                                 store.select(preset.id)
+                                 app.start(app.request(nil, presetId: preset.id))
+                             })
+            } else {
+                Color.clear.onAppear { if case .presetDetail(presetId) = app.path.last { app.back() } }
+            }
         case let .playlist(trainingId, mode):
             PlaylistDestination(app: app, trainingId: trainingId, mode: mode)
         case .editor:
@@ -97,32 +105,17 @@ private struct ScreenChrome: ViewModifier {
     let wash: Bool
     var ignoresKeyboard = false
     @Environment(\.palette) private var palette
+    @Environment(\.backHandlers) private var backHandlers
 
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(NavigationBackAnchor(handlers: backHandlers).allowsHitTesting(false))
             .warmNeutralWash(palette, enabled: wash)
             .ignoresSafeArea(ignoresKeyboard ? .keyboard : [], edges: .bottom)
             .toolbar(.hidden, for: .navigationBar)
     }
 }
-
-/// Hiding the navigation bar also turns off the edge swipe back. Turn it on again, except while a screen asks to
-/// confirm before it closes (`AppNavigation.blockSwipeBack`).
-extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
-    override open func viewDidLoad() {
-        super.viewDidLoad()
-        interactivePopGestureRecognizer?.delegate = self
-    }
-
-    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        viewControllers.count > 1 && !SwipeBack.blocked
-    }
-}
-
-/// Set by the root from `AppNavigation.blockSwipeBack`, which UIKit cannot observe.
-@MainActor
-enum SwipeBack { static var blocked = false }
 
 // MARK: - Destinations
 
@@ -148,7 +141,7 @@ private struct HomeDestination: View {
                        if let drill, drill.id == CUSTOM_ID { app.navigate(.custom(drillId: CUSTOM_ID)) }
                        else if let drill { app.library(focusId: drill.id) }
                        else if let training { app.navigate(.playlist(trainingId: training.id)) }
-                       else if let preset { app.navigate(.trainings(presetId: preset.id)) }
+                       else if let preset { app.path = [.trainings(), .presetDetail(presetId: preset.id)] }
                    },
                    onTrainings: { app.navigate(.trainings()) }, onDrills: { app.navigate(.drills()) },
                    onProgram: { app.dialog = .createDrill }, onQuick: { app.navigate(.custom(drillId: CUSTOM_ID)) },

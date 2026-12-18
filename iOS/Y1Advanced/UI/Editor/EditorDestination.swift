@@ -74,20 +74,19 @@ struct EditorDestination: View {
             let testingShot = testing()
             let test: (Step) -> Void = { if !testing() && app.dialog == nil { app.dialog = .confirmTestShot($0) } }
             let discard = { if isDraft { draft(nil) } }
-            let block: (Bool) -> Void = { app.blockSwipeBack = $0 }
             if dynamic {
                 RandomDrillEditor(drill: current, isDraft: isDraft, change: change, save: { save($0); finish() },
                                   suggestedName: suggested, nameTaken: { store.nameTaken($0, exceptId: current.id) },
                                   tagLibrary: store.tagLibrary, showGuideOnOpen: store.showDynamicGuideOnOpen,
                                   onGuidePreferenceChange: store.showDynamicGuideOnEntry, onTestShot: test, testingShot: testingShot,
-                                  existing: existing, hasChanges: model.hasChanges, start: start, discard: discard, back: close, blockSwipeBack: block)
+                                  existing: existing, hasChanges: model.hasChanges, start: start, discard: discard, back: close)
             } else {
                 SequenceEditor(drill: current, isDraft: isDraft, onChange: change, onSave: save, suggestedName: suggested,
                                nameTaken: { store.nameTaken($0, exceptId: current.id) }, tagLibrary: store.tagLibrary,
                                onTestShot: test, testingShot: testingShot, existing: existing, hasChanges: model.hasChanges,
                                swipeHint: !store.stepSwipeHintSeen,
                                onSwipeHintShown: store.markStepSwipeHintSeen, start: start, discard: discard, back: close,
-                               finish: finish, blockSwipeBack: block, latest: latest)
+                               finish: finish, latest: latest)
                 // A session started from this editor can overwrite the saved sequence.
                 .onChange(of: saved, initial: true) { _, saved in
                     if let saved, saved != model.original { model.acceptSaved(saved) }
@@ -159,7 +158,6 @@ struct CustomDestination: View {
                 },
                 sectionLabel: template ? "Customize built-in" : "Quick Shot",
                 showStart: scratch || template,
-                blockSwipeBack: { app.blockSwipeBack = $0 },
                 save: { chosen in
                     let kept = chosen.with { $0.id = newId() }
                     store.save(kept)

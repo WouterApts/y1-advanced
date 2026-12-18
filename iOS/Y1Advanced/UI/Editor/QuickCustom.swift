@@ -14,7 +14,6 @@ struct CustomShotScreen: View {
     var onSave: (Drill) -> Void = { _ in }
     var sectionLabel = "Quick Shot"
     var showStart: Bool
-    var blockSwipeBack: (Bool) -> Void = { _ in }
     let save: (Drill) -> Void
 
     @Environment(\.palette) private var palette
@@ -127,8 +126,7 @@ struct CustomShotScreen: View {
                 .padding(16)
             }
         }
-        .onChange(of: saved && hasChanges, initial: true) { _, block in blockSwipeBack(block) }
-        .onDisappear { blockSwipeBack(false) }
+        .backHandler(enabled: saved && hasChanges) { leave() }
         .materialDialog(isPresented: $naming) {
             if saved && !showStart {
                 SaveDrillDialog(drill: drill, suggested: drill.name, taken: nameTaken, showPosition: false, tagLibrary: tagLibrary,
