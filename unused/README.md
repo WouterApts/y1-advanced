@@ -38,3 +38,21 @@ internal val homeDetail: String get() = when {
     } ?: kind
 }
 ```
+
+## legacy-logo
+
+The first logo, replaced on 2026-12-22: a red Y in two pieces, with a small left arm and a wide rising bar, beside a
+black 1.
+
+- `android/` holds the four launcher icon drawables. To bring the logo back, copy them over the ones in
+  `app/src/main/res/drawable/`.
+- `Y1Mark.kt` and `Y1Mark.swift` are the logo in the Home header and on the welcome screen.
+- `ios/` holds the app icon and the About icons. `iOS/tools/build_assets.py` drew them from these shapes:
+
+```python
+ICON_SHAPES = [
+    ("#CC3045", [(27, 36), (28.8, 36), (41.1, 45), (37.5, 54)]),
+    ("#CC3045", [(33, 72), (47.4, 36), (54.6, 36), (54.6, 72)]),
+    ("#111111", [(57.9, 36), (65.1, 36), (79.5, 72), (57.9, 72)]),
+]
+```

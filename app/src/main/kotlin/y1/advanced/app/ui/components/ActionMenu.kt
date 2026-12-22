@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,9 +84,11 @@ internal fun AboveButtonMenu(expanded: Boolean, onDismiss: () -> Unit, content: 
     if (!visible.currentState && !expanded) return
 
     val colors = MaterialTheme.colorScheme
-    val position = remember { AboveButtonPosition() }
+    val margin = with(LocalDensity.current) { ShadowRoom.roundToPx() }
+    val position = remember(margin) { AboveButtonPosition(margin) }
+    // The window may reach past the screen edge by the shadow's room, so the menu itself stays where it belongs.
     Popup(popupPositionProvider = position, onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true)) {
+        properties = PopupProperties(focusable = true, clippingEnabled = false)) {
         // Match Material 3's DropdownMenu, including holding the full size while it fades out.
         val transition = rememberTransition(visible, label = "Drill actions")
         val scale by transition.animateFloat(transitionSpec = {
@@ -92,38 +97,48 @@ internal fun AboveButtonMenu(expanded: Boolean, onDismiss: () -> Unit, content: 
         val opacity by transition.animateFloat(transitionSpec = {
             tween(if (targetState) 30 else 75)
         }, label = "Opacity") { if (it) 1f else 0f }
-        Surface(Modifier.graphicsLayer {
-            transformOrigin = position.origin
-            scaleX = scale
-            scaleY = scale
-            alpha = opacity
-        }, shape = MaterialTheme.shapes.medium, color = colors.surface,
-            shadowElevation = MenuShadow, border = BorderStroke(1.dp, colors.outlineVariant)) {
-            Column(Modifier.width(IntrinsicSize.Max).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
-                content = content)
+        // A popup window cuts off whatever is drawn outside it, so it leaves clear room around the menu for its whole
+        // shadow. A tap in that room closes the menu, as a tap outside the window would.
+        Box(Modifier.pointerInput(onDismiss) { detectTapGestures { onDismiss() } }.padding(ShadowRoom)) {
+            Surface(Modifier.graphicsLayer {
+                transformOrigin = position.origin
+                scaleX = scale
+                scaleY = scale
+                alpha = opacity
+            }, shape = MaterialTheme.shapes.medium, color = colors.surface,
+                shadowElevation = MenuShadow, border = BorderStroke(1.dp, colors.outlineVariant)) {
+                Column(Modifier.width(IntrinsicSize.Max).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                    content = content)
+            }
         }
     }
 }
 
-private class AboveButtonPosition : PopupPositionProvider {
+/** Places the menu above its button, or below it when there is no room. [margin] is the shadow's room around it. */
+private class AboveButtonPosition(private val margin: Int) : PopupPositionProvider {
     var origin by mutableStateOf(TransformOrigin.Center)
         private set
 
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection,
         popupContentSize: IntSize): IntOffset {
-        val x = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.left else anchorBounds.right - popupContentSize.width
-        val above = anchorBounds.top - popupContentSize.height
-        val maxY = (windowSize.height - popupContentSize.height).coerceAtLeast(0)
+        val menu = IntSize((popupContentSize.width - 2 * margin).coerceAtLeast(1),
+            (popupContentSize.height - 2 * margin).coerceAtLeast(1))
+        val x = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.left else anchorBounds.right - menu.width
+        val above = anchorBounds.top - menu.height
+        val maxY = (windowSize.height - menu.height).coerceAtLeast(0)
         val y = if (above >= 0) above else anchorBounds.bottom
-        val offset = IntOffset(x.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)), y.coerceIn(0, maxY))
+        val offset = IntOffset(x.coerceIn(0, (windowSize.width - menu.width).coerceAtLeast(0)), y.coerceIn(0, maxY))
         val button = anchorBounds.center - offset
         origin = TransformOrigin(
-            (button.x.toFloat() / popupContentSize.width.coerceAtLeast(1)).coerceIn(0f, 1f),
-            (button.y.toFloat() / popupContentSize.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+            (button.x.toFloat() / menu.width).coerceIn(0f, 1f),
+            (button.y.toFloat() / menu.height).coerceIn(0f, 1f)
         )
-        return offset
+        return offset - IntOffset(margin, margin)
     }
 }
+
+/** Clear room around the menu inside its window, more than its shadow reaches. */
+private val ShadowRoom = 24.dp
 
 @Composable
 internal fun ActionMenuItem(label: String, icon: ImageVector, onClick: () -> Unit, destructive: Boolean = false) {
@@ -137,5 +152,4 @@ internal fun ActionMenuItem(label: String, icon: ImageVector, onClick: () -> Uni
 @Composable
 internal fun ActionMenuDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-/** Compose's popup window has room for a shadow up to 8 dp deep. It cuts off a deeper shadow. */
 private val MenuShadow = 8.dp

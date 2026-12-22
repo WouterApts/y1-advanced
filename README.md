@@ -2,7 +2,7 @@
 
 # Y1 Advanced
 
-Android app for the Nisplay Y1 and Y1 Pickleball ball machines.
+Android and iOS app for the Nisplay Y1 and Y1 Pickleball ball machines.
 
 Build drills as a sequence of targets, or as dynamic patterns where chance picks the next shot. See every shot's flight on a 3D court and run whole trainings from your phone. Works for tennis, padel and pickleball.
 
@@ -21,6 +21,8 @@ Build drills as a sequence of targets, or as dynamic patterns where chance picks
 Y1 Advanced is an independent app. It is not made, endorsed or supported by Nisplay. Nisplay and Y1 are trademarks of their owner.
 
 ## Build it yourself
+
+### Android
 
 You need JDK 17 and the Android SDK with platform 36 and build tools 35.0.0. (Android Studio should install both.)
 
@@ -47,6 +49,22 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 To sign with your own key, set `y1.release.storeFile`, `y1.release.storePassword`, `y1.release.keyAlias` and `y1.release.keyPassword` in `~/.gradle/gradle.properties`. Never put a key or its passwords in the repository.
 
 Debug builds have a Developer section in Settings (shot recorder, feed timing test and invented history sessions). On the emulator, **P** cycles through the machine popups and **L** shows the column bands on the editor court.
+
+### iOS
+
+The SwiftUI port in `iOS/` targets iOS 18 and matches the Android app's layout, sports and drills. You need a Mac with Xcode to build it:
+
+```sh
+iOS/tools/build_ipa.sh            # Release .ipa in iOS/build/Y1Advanced.ipa
+```
+
+To open the project in Xcode, run `xcodegen generate` in `iOS/` and open `Y1Advanced.xcodeproj`. The core tests also run on Linux:
+
+```sh
+cd iOS/Y1Core && swift test
+```
+
+See [iOS/README.md](iOS/README.md) for device signing, USB installs from Linux, remote Mac builds and asset generation.
 
 ## Contributing
 

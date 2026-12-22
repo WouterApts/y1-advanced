@@ -180,6 +180,7 @@ private struct MemberChip: View {
             HStack(spacing: 6) {
                 if chosen { Icon(.check, size: 16).foregroundStyle(palette.secondary) }
                 Text(label).textStyle(Typo.labelLarge.with { $0.size = 14; $0.weight = .medium })
+                    .oneLineButtonText()
                     .foregroundStyle(chosen ? palette.onSecondaryContainer : palette.onSurfaceVariant)
             }
             .padding(.leading, chosen ? 8 : 16).padding(.trailing, 16)

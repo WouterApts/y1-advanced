@@ -156,8 +156,6 @@ val ColorScheme.onHomeConnect get() = surface
 
 val ColorScheme.homeConnectSheen get() = lerp(homeConnect, Color.White, .13f)
 
-val ColorScheme.homeConnectRim get() = Color.White.copy(alpha = if (isLight) .55f else .3f)
-
 val ColorScheme.coverBadge get() = Ink.copy(alpha = .92f)
 
 val ColorScheme.onCoverBadge get() = Color.White

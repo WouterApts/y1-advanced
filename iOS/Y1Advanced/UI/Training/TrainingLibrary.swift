@@ -39,7 +39,7 @@ struct TrainingsScreen: View {
         // Card names are measured once from the grid width, so each row has its final height from the first frame.
         let titleWidth = max(1, (gridWidth - 32 - CardGap) / 2 - 24)
         VStack(spacing: 0) {
-            PageTitle(title: "Training", back: { dismissKeyboard(); back() }) {
+            PageTitle(title: "Training", back: { dismissKeyboard(); back() }, actionGap: 8, fixedTitle: true) {
                 SearchField(text: $query, description: "Search trainings") { searchOpen = $0 }
                 HistoryButton(compact: searchOpen, open: history)
             }
@@ -62,8 +62,12 @@ struct TrainingsScreen: View {
                                 }
                             }
                         }
-                        .padding(EdgeInsets(top: 8, leading: 16, bottom: 16 + max(barHeight, keyboardHeight), trailing: 16))
+                        .padding(.top, 8)
                     }
+                    // Margins rather than padding in the content, so scrolling to a card stops above the floating button and
+                    // does not move the list sideways.
+                    .contentMargins(.horizontal, 16, for: .scrollContent)
+                    .contentMargins(.bottom, 16 + max(barHeight, keyboardHeight), for: .scrollContent)
                     .scrollDismissesKeyboard(.interactively)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
                     .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, now in
@@ -153,6 +157,8 @@ struct TrainingsScreen: View {
     }
 
     private func fitName(_ name: String, _ width: CGFloat) -> (style: TextStyle, lines: Int) {
+        // Before the grid has a width there is nothing to fit to.
+        guard gridWidth > 0 else { return (Typo.drillNames.last!, 2) }
         let style = Typo.drillNames.first { !measureText(name, $0, width: width, maxLines: 2).overflow } ?? Typo.drillNames.last!
         return (style, measureText(name, style, width: width, maxLines: 2).lineCount.clamped(1, 2))
     }
@@ -173,12 +179,16 @@ private struct HistoryButton: View {
             .foregroundStyle(palette.onSurface)
             .padding(.horizontal, compact ? 10 : 14)
             .frame(height: 44)
+            .fixedSize(horizontal: true, vertical: false)
+            // The label leaves inside the outline, as Android's does, instead of sliding out over the edge.
+            .clipShape(Capsule())
             .overlay(Capsule().strokeBorder(palette.outlineVariant, lineWidth: 1))
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
         .padding(.horizontal, 4)
-        .animation(.easeInOut(duration: 0.22), value: compact)
+        // The same movement as the search field beside it.
+        .animation(.easeOut(duration: 0.22), value: compact)
         .accessibilityLabel("History")
     }
 }
@@ -280,8 +290,6 @@ private struct TrainingCard: View {
         .modifier(ArrivalEffect(arriving: arriving, shape: shape))
         .contentShape(.contextMenuPreview, shape)
         .contextMenu {
-            ActionMenuItem(label: "Open", icon: .folderOpen, action: open)
-            if rename != nil || cover != nil || copy != nil { Divider() }
             if let rename { ActionMenuItem(label: "Rename", icon: .edit, action: rename) }
             if let cover { ActionMenuItem(label: "Cover", icon: .image, action: cover) }
             if let copy { ActionMenuItem(label: "Copy", icon: .copy, action: copy) }

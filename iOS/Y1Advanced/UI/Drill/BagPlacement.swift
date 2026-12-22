@@ -773,6 +773,7 @@ struct FilterChip<Leading: View>: View {
             HStack(spacing: 8) {
                 if selected { Icon(.check, size: 16).foregroundStyle(palette.secondary) } else { leading() }
                 Text(label).textStyle(Typo.labelLarge.with { $0.size = 14; $0.weight = .medium })
+                    .oneLineButtonText()
                     .foregroundStyle(selected ? palette.onSecondaryContainer : palette.onSurfaceVariant)
             }
             .padding(.leading, 8).padding(.trailing, 16)
@@ -815,7 +816,7 @@ private struct CustomBagPositionSheet: View {
                 Text(editing ? "Edit bag position" : "New bag position").textStyle(Typo.headlineSmall)
                     .accessibilityAddTraits(.isHeader).frame(maxWidth: .infinity, alignment: .leading)
                 if onDelete != nil {
-                    IconButton(.trash, "Delete \(initial.name)", tint: palette.onSurfaceVariant) { confirmDelete = true }
+                    IconButton(.trash, "Delete \(initial.name)", tint: palette.primary) { confirmDelete = true }
                 }
                 IconButton(.close, "Close", action: close)
             }

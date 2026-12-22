@@ -1,5 +1,7 @@
 package y1.advanced.app.ui.drill
 
+import y1.advanced.app.ui.theme.easedHorizontalGradient
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.BallLimit
 import y1.advanced.app.data.CustomBagPosition
@@ -162,7 +164,7 @@ internal fun ShotActionRow(removeLabel: String, remove: () -> Unit, copyLabel: S
         val roomy = copy == null || maxWidth >= 400.dp
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton(remove) { Icon(AdvancedIcons.Trash, removeLabel, tint = colors.onSurfaceVariant) }
+            IconButton(remove) { Icon(AdvancedIcons.Trash, removeLabel, tint = colors.primary) }
             copy?.let { IconButton(it) { Icon(Icons.Rounded.ContentCopy, copyLabel, tint = colors.onSurfaceVariant) } }
             SecondaryButton(if (testingShot) "Testing…" else "Test shot", test, Modifier.weight(1f),
                 enabled = !testingShot, minHeight = 56.dp,
@@ -176,7 +178,7 @@ internal fun ShotActionRow(removeLabel: String, remove: () -> Unit, copyLabel: S
                 Modifier.weight(1f).heightIn(min = 56.dp), contentPadding = PaddingValues(6.dp)) {
                 Icon(Icons.Rounded.Check, null)
                 Spacer(Modifier.width(6.dp))
-                Text("Done", style = MaterialTheme.typography.labelLarge)
+                ButtonLabel("Done", style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -392,7 +394,7 @@ private val LabelWidth = 84.dp
             LazyRow(Modifier.fillMaxSize()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithCache {
-                    val fade = Brush.horizontalGradient(0f to Color.Transparent, .2f to Color.Black,
+                    val fade = Brush.easedHorizontalGradient(0f to Color.Transparent, .2f to Color.Black,
                         .8f to Color.Black, 1f to Color.Transparent)
                     onDrawWithContent {
                         drawContent()

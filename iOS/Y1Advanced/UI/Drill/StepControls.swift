@@ -122,7 +122,7 @@ struct ShotActionRow: View {
         // Keep "Test shot" on one line. Narrow phones drop its icon.
         let roomy = copy == nil || UIScreenWidth.value >= 400
         HStack(spacing: 8) {
-            IconButton(.trash, removeLabel, tint: palette.onSurfaceVariant, action: remove)
+            IconButton(.trash, removeLabel, tint: palette.primary, action: remove)
             if let copy { IconButton(.copy, copyLabel, tint: palette.onSurfaceVariant, action: copy) }
             SecondaryButton(label: testingShot ? "Testing…" : "Test shot", action: test, enabled: !testingShot, minHeight: 56,
                             padding: EdgeInsets(top: 0, leading: testingShot ? 6 : 12, bottom: 0, trailing: testingShot ? 6 : 12),
@@ -397,16 +397,7 @@ struct LevelSlider: View {
                             // has 19 levels.
                             HStack(spacing: 0) {
                                 ForEach(values.indices, id: \.self) { i in
-                                    levelLabel(shown(values[i]), showsSeconds ? "s" : unit, sliderNumber).textStyle(sliderNumber)
-                                        .foregroundStyle(i == centred ? palette.onPrimaryContainer : palette.onSurfaceVariant)
-                                        .lineLimit(1).fixedSize()
-                                        .frame(width: slot, height: 56)
-                                        .contentShape(Rectangle())
-                                        .onTapGesture { pick(i, proxy) }
-                                        // As Android: full size in the middle, 0.6 from one slot away, fading with distance.
-                                        .scaleEffect(1 - 0.4 * min(1, abs(CGFloat(i) - at)))
-                                        .opacity(max(0.25, 1 - 0.22 * abs(CGFloat(i) - at)))
-                                        .id(i)
+                                    levelItem(i, at: at, slot: slot, proxy: proxy).id(i)
                                 }
                             }
                             .scrollTargetLayout()
@@ -446,7 +437,7 @@ struct LevelSlider: View {
                         // Follow outside changes.
                         .onChange(of: value) { _, _ in if !scrolling && centred != index { move(proxy, to: index) } }
                         .onChange(of: geo.size.width) { _, _ in proxy.scrollTo(index, anchor: .center) }
-                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2),
+                        .mask(LinearGradient(easedStops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2),
                                                      .init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
                                              startPoint: .leading, endPoint: .trailing))
                     }
@@ -467,6 +458,24 @@ struct LevelSlider: View {
             let next = direction == .increment ? index + 1 : index - 1
             if values.indices.contains(next) { change(values[next]) }
         }
+    }
+
+    /// One level on the scale. It is a separate function because the compiler cannot type-check the body in time with
+    /// this inline.
+    private func levelItem(_ i: Int, at: CGFloat, slot: CGFloat, proxy: ScrollViewProxy) -> some View {
+        // As Android: full size in the middle, 0.6 from one slot away, fading with distance.
+        let distance: CGFloat = abs(CGFloat(i) - at)
+        let scale: CGFloat = 1 - 0.4 * min(1, distance)
+        let fade: Double = Double(max(0.25, 1 - 0.22 * distance))
+        let color: Color = i == centred ? palette.onPrimaryContainer : palette.onSurfaceVariant
+        return levelLabel(shown(values[i]), showsSeconds ? "s" : unit, sliderNumber).textStyle(sliderNumber)
+            .foregroundStyle(color)
+            .lineLimit(1).fixedSize()
+            .frame(width: slot, height: 56)
+            .contentShape(Rectangle())
+            .onTapGesture { pick(i, proxy) }
+            .scaleEffect(scale)
+            .opacity(fade)
     }
 
     private func move(_ proxy: ScrollViewProxy, to i: Int) {

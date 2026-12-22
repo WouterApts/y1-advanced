@@ -38,7 +38,7 @@ struct SupportButton: View {
                 }
                 .aspectRatio(161.0 / 130.0, contentMode: .fit)
                 .frame(width: 28, height: 22).accessibilityHidden(true)
-                Text(title).textStyle(Typo.labelLarge).foregroundStyle(palette.primary)
+                Text(title).textStyle(Typo.labelLarge).oneLineButtonText().foregroundStyle(palette.primary)
             }
             .padding(.horizontal, 14)
             .frame(maxWidth: fillWidth ? .infinity : nil, minHeight: 44)
@@ -64,7 +64,7 @@ struct SupportSheet: View {
                 Caption("This won't pop up again!")
                 SupportButton(title: "Buy me a coffee", fillWidth: true, beforeOpening: dismiss)
                 Button(action: dismiss) {
-                    Text("No thanks").textStyle(Typo.labelLarge).foregroundStyle(palette.onSurfaceVariant)
+                    Text("No thanks").textStyle(Typo.labelLarge).oneLineButtonText().foregroundStyle(palette.onSurfaceVariant)
                         .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

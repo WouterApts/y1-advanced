@@ -69,9 +69,9 @@ private fun AppearanceContent(
 ) {
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
-        PageTitle("Appearance", back, modifier = Modifier.headerBand(scroll.canScrollBackward))
+        PageTitle("Drill cards", back, modifier = Modifier.headerBand(scroll.canScrollBackward))
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(bottom = 24.dp)) {
-            SettingsGroup("Drill cards") {
+            SettingsGroup(null) {
                 SettingsSwitchRow("3D preview on open", inlineDrillPreview, onInlineDrillPreviewChange,
                     detail = "Opening a drill card plays its shots in 3D")
                 SettingsDivider(start = 20.dp)

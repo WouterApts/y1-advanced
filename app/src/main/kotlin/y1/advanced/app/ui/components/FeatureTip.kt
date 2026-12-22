@@ -75,7 +75,7 @@ internal fun FeatureTip(target: Rect, title: String, message: String, action: St
                         Text(message,
                             Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant)
-                        TextButton(done, Modifier.align(Alignment.End)) { Text("Got it") }
+                        TextButton(done, Modifier.align(Alignment.End)) { ButtonLabel("Got it") }
                     }
                 }
             }

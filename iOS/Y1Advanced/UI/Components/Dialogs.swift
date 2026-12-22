@@ -113,6 +113,7 @@ struct FilledButton: View {
     var body: some View {
         Button(action: action) {
             Text(label).textStyle(Typo.labelLarge.with { $0.size = 14; $0.weight = .medium })
+                .oneLineButtonText()
                 .padding(.horizontal, 24)
                 .frame(minHeight: 40)
                 .foregroundStyle(enabled ? palette.onPrimary : palette.onSurface.opacity(0.38))
@@ -126,6 +127,9 @@ struct FilledButton: View {
 
 /// A Material outlined text field: a 4 point outline whose label floats into the border once the field has focus or
 /// text. When `selectAllOnFocus` is set, focusing the field selects its text, as the Android dialogs preselect names.
+/// How many characters before the limit the count appears.
+private let CountFrom = 10
+
 struct OutlinedTextField: View {
     let label: String
     @Binding var text: String
@@ -138,6 +142,8 @@ struct OutlinedTextField: View {
     var leading: AppIcon? = nil
     var onSubmit: () -> Void = {}
     var maxLength: Int? = nil
+    /// Shows "length / maxLength" under the field once the text is near the limit, unless `supporting` takes the line.
+    var showsCount = false
     @FocusState private var focused: Bool
     @Environment(\.palette) private var palette
 
@@ -155,8 +161,11 @@ struct OutlinedTextField: View {
                     .focused($focused)
                     .onSubmit(onSubmit)
                     .tint(isError ? palette.error : palette.primary)
-                    .onChange(of: text) { _, new in
-                        if let maxLength, new.count > maxLength { text = String(new.prefix(maxLength)) }
+                    .onChange(of: text) { old, new in
+                        // An older text that is already longer can still be shortened.
+                        if let maxLength, new.count > maxLength, new.count > old.count {
+                            text = old.count > maxLength ? old : String(new.prefix(maxLength))
+                        }
                     }
                 if !text.isEmpty && leading == .search {
                     Button { text = "" } label: { Icon(.close) }
@@ -187,6 +196,11 @@ struct OutlinedTextField: View {
             if let supporting {
                 Text(supporting).textStyle(Typo.bodySmall.with { $0.size = 12 })
                     .foregroundStyle(isError ? palette.error : palette.onSurfaceVariant)
+                    .padding(.horizontal, 16)
+            } else if showsCount, let maxLength, text.count >= maxLength - CountFrom {
+                Text("\(text.count) / \(maxLength)").textStyle(Typo.bodySmall.with { $0.size = 12 })
+                    .foregroundStyle(palette.onSurfaceVariant)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.horizontal, 16)
             }
         }

@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// A page's title row with its back button. A `section` page shows the section above a title that shrinks to fit two
-/// lines; `titleScale` shrinks it further, and `actionGap` keeps it clear of `action`.
+/// lines; `titleScale` shrinks it further, and `actionGap` keeps it clear of `action`. A `fixedTitle` keeps its size and
+/// leaves the actions what remains, for a page whose search field opens beside it.
 struct PageTitle<Badge: View, Action: View>: View {
     let title: String
     let back: () -> Void
@@ -9,6 +10,7 @@ struct PageTitle<Badge: View, Action: View>: View {
     var onTitleClick: (() -> Void)? = nil
     var titleScale: CGFloat = 1
     var actionGap: CGFloat = 0
+    var fixedTitle = false
     @ViewBuilder var titleBadge: () -> Badge
     @ViewBuilder var action: () -> Action
     @Environment(\.palette) private var palette
@@ -37,7 +39,8 @@ struct PageTitle<Badge: View, Action: View>: View {
                 Text(title)
                     .textStyle(Typo.headlineSmall)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.65)
+                    .fixedSize(horizontal: fixedTitle, vertical: false)
+                    .minimumScaleFactor(fixedTitle ? 1 : 0.65)
                     .truncationMode(.tail)
             } else {
                 FittedTitle(title: title, scale: titleScale)
@@ -56,9 +59,10 @@ struct PageTitle<Badge: View, Action: View>: View {
 
 extension PageTitle where Badge == EmptyView {
     init(title: String, back: @escaping () -> Void, section: String? = nil, onTitleClick: (() -> Void)? = nil,
-         titleScale: CGFloat = 1, actionGap: CGFloat = 0, @ViewBuilder action: @escaping () -> Action) {
+         titleScale: CGFloat = 1, actionGap: CGFloat = 0, fixedTitle: Bool = false,
+         @ViewBuilder action: @escaping () -> Action) {
         self.init(title: title, back: back, section: section, onTitleClick: onTitleClick, titleScale: titleScale,
-                  actionGap: actionGap, titleBadge: { EmptyView() }, action: action)
+                  actionGap: actionGap, fixedTitle: fixedTitle, titleBadge: { EmptyView() }, action: action)
     }
 }
 
@@ -68,20 +72,30 @@ extension PageTitle where Badge == EmptyView, Action == EmptyView {
     }
 }
 
-/// The largest of the page title sizes that fits in two lines; lines sit a little closer when it wraps.
+/// One line where the title fits at full or a slightly smaller size, so it does not wrap for a few points. Otherwise
+/// the largest of the page title sizes that fits in two lines.
 struct FittedTitle: View {
     let title: String
     var scale: CGFloat = 1
+    @State private var width: CGFloat = 0
 
     var body: some View {
         let styles = Typo.pageTitles.map { $0.scaled(scale) }
-        ViewThatFits(in: .vertical) {
-            ForEach(styles.indices, id: \.self) { i in
-                Text(title).textStyle(styles[i]).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            }
-            Text(title).textStyle(styles.last!).lineLimit(2).truncationMode(.tail)
+        ViewThatFits(in: .horizontal) {
+            Text(title).textStyle(styles[0]).lineLimit(1)
+            Text(title).textStyle(styles[0].scaled(0.92)).lineLimit(1)
+            Text(title).textStyle(styles[0].scaled(0.85)).lineLimit(1)
+            Text(title).textStyle(twoLineStyle(styles)).lineLimit(2).truncationMode(.tail)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         }
-        .frame(maxHeight: (styles.first?.lineHeight ?? 28) * 2 + 4)
+    }
+
+    private func twoLineStyle(_ styles: [TextStyle]) -> TextStyle {
+        guard width > 0 else { return styles[0] }
+        return styles.first { !measureText(title, $0, width: width, maxLines: 2).overflow } ?? styles[styles.count - 1]
     }
 }
 

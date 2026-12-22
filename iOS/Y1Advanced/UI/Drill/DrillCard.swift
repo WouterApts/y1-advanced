@@ -141,6 +141,8 @@ struct DrillCard<Actions: View>: View {
     @State private var lift: CGFloat = 0
     @State private var arrived = false
     @State private var retainDetails = false
+    /// Whether the targets are wider than their row.
+    @State private var trailScrolls = false
     @State private var press = CardPressState()
     @Environment(\.palette) private var palette
     @Environment(\.cardSettings) private var settings
@@ -184,8 +186,10 @@ struct DrillCard<Actions: View>: View {
                         if showTargets || previewShown {
                             VStack(spacing: SectionGap) {
                                 if showTargets {
-                                    WithDrillNote(name: name, note: drill.note, separator: true) {
-                                        TargetTrail(targets: targets, dynamic: dynamic, active: active, popIn: true)
+                                    // A line before the note only when targets are cut off there and the row scrolls.
+                                    WithDrillNote(name: name, note: drill.note, separator: trailScrolls) {
+                                        TargetTrail(targets: targets, dynamic: dynamic, active: active, popIn: true,
+                                                    onScrollable: { trailScrolls = $0 })
                                     }
                                     .frame(maxWidth: .infinity, alignment: previewShown ? .leading : .center)
                                 }

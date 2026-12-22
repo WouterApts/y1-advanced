@@ -504,9 +504,6 @@ internal fun FlightCourt(speed: Int, angle: Int, aim: Float, spin: Int, bag: Bag
             }
             if (flight.stopped) drawCircle(trace, 3.dp.toPx(), camera.screen(end))
         }
-        Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp)) {
-            if (miss != null) MissStatus(miss)
-        }
     }
 }
 
@@ -707,15 +704,11 @@ internal fun PresetFlightCourt(shots: List<PreviewShot>, bag: BagPosition, modif
                 DrillNoteButton(annotated.name.ifBlank { "Untitled drill" }, annotated.note,
                     Modifier.align(Alignment.TopEnd).padding(8.dp), floating = true)
             }
-            if (status != null) {
-                Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = if (annotated == null) 12.dp else 56.dp)) {
-                    MissStatus(status)
-                }
-            }
         }
     }
 }
 
+// The grey trace shows a miss on screen; this text is for screen readers.
 private fun missStatus(flight: ShotFlight) = when {
     flight.netHit -> "Estimated net hit"
     flight.wallHit -> "Estimated wall hit"
@@ -723,13 +716,3 @@ private fun missStatus(flight: ShotFlight) = when {
     else -> null
 }
 
-@Composable
-private fun MissStatus(text: String) {
-    val colors = MaterialTheme.colorScheme
-    Row(Modifier.background(colors.errorContainer, CircleShape).padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Warning, null, Modifier.size(16.dp), tint = colors.onErrorContainer)
-        Spacer(Modifier.width(4.dp))
-        Text(text, style = MaterialTheme.typography.titleSmall, color = colors.onErrorContainer)
-    }
-}

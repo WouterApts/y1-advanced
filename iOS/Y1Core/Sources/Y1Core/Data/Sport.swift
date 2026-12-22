@@ -67,8 +67,8 @@ enum BagPosition: String, Codable, CaseIterable, Sendable {
         case .GLASS: "Glass"
         case .PADEL_LEFT: "Left corner"
         case .PADEL_RIGHT: "Right corner"
-        case .PADEL_SERVICE_LEFT: "Service line left"
-        case .PADEL_SERVICE_RIGHT: "Service line right"
+        case .PADEL_SERVICE_LEFT: "Service L"
+        case .PADEL_SERVICE_RIGHT: "Service R"
         case .PICKLEBALL_KITCHEN: "Kitchen line"
         }
     }

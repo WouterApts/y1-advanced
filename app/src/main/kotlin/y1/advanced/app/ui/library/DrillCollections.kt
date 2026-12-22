@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.library
 
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.AdvancedStore
 import y1.advanced.app.data.AllDrills
 import y1.advanced.app.data.Drill
@@ -197,7 +198,7 @@ private fun CollectionEditor(store: AdvancedStore, original: String? = null, clo
                 store.removeCollection(original)
                 close()
                 selected(AllDrills)
-            }) { Text("Delete") } },
+            }) { ButtonLabel("Delete") } },
             dismissButton = { DialogDismissButton("Keep collection") { deleting = false } })
         return
     }
@@ -243,7 +244,7 @@ private fun CollectionEditor(store: AdvancedStore, original: String? = null, clo
                 store.saveCollection(clean, ids.toSet(), original)
                 close()
                 selected(clean)
-            }, enabled = clean.isNotBlank() && !taken) { Text(if (original == null) "Create" else "Save") }
+            }, enabled = clean.isNotBlank() && !taken) { ButtonLabel(if (original == null) "Create" else "Save") }
         },
         dismissButton = { DialogDismissButton("Cancel", close) })
 }

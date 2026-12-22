@@ -46,14 +46,6 @@ enum Route: Hashable, Codable {
         }
     }
 
-    /// Screens whose floating bottom action stays pinned behind the search keyboard rather than riding up with it.
-    var ignoresKeyboard: Bool {
-        switch self {
-        case .drills, .trainings: true
-        default: false
-        }
-    }
-
     /// Screens that must never pop natively without running their own exit sequence (e.g. stopping the Y1).
     var blocksNativePop: Bool {
         switch self {

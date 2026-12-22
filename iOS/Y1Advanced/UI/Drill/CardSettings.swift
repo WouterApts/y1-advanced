@@ -47,7 +47,7 @@ struct DynamicMarkBackground: View {
         GeometryReader { geo in
             switch mark {
             case .SideFade:
-                LinearGradient(colors: [green.opacity(0.3), .clear], startPoint: fromRight ? .trailing : .leading,
+                LinearGradient(easedColors: [green.opacity(0.3), .clear], startPoint: fromRight ? .trailing : .leading,
                                endPoint: UnitPoint(x: fromRight ? 0.4 : 0.6, y: 0.5))
             case .Rail:
                 green.frame(width: 5).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: fromRight ? .trailing : .leading)

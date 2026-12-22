@@ -55,10 +55,10 @@ struct TileArtwork: View {
             let fill: GraphicsContext.Shading
             if padelCourt || pickleballCourt {
                 // Faded less than tennis, so the far baseline still reads as the court's end.
-                fill = .linearGradient(Gradient(stops: [.init(color: court.opacity(0.45), location: 0), .init(color: court, location: 0.35)]),
+                fill = .linearGradient(Gradient(easedStops: [.init(color: court.opacity(0.45), location: 0), .init(color: court, location: 0.35)]),
                                        startPoint: CGPoint(x: 0, y: y(13.9)), endPoint: CGPoint(x: 0, y: y(92)))
             } else if ground == .court {
-                fill = .linearGradient(Gradient(stops: [.init(color: court.opacity(0), location: 0), .init(color: court, location: 0.45)]),
+                fill = .linearGradient(Gradient(easedStops: [.init(color: court.opacity(0), location: 0), .init(color: court, location: 0.45)]),
                                        startPoint: CGPoint(x: 0, y: y(9)), endPoint: CGPoint(x: 0, y: y(92)))
             } else {
                 fill = .color(court)
@@ -70,7 +70,7 @@ struct TileArtwork: View {
                 kitchen.addLine(to: at(198, 49.7)); kitchen.addLine(to: at(42, 49.7)); kitchen.closeSubpath()
                 let tint = palette.homeTileKitchen
                 context.fill(kitchen, with: .linearGradient(
-                    Gradient(stops: [.init(color: tint.opacity(0.6), location: 0), .init(color: tint, location: 0.45)]),
+                    Gradient(easedStops: [.init(color: tint.opacity(0.6), location: 0), .init(color: tint, location: 0.45)]),
                     startPoint: at(0, 28.7), endPoint: at(0, 49.7)))
             }
             context.draw(Image(marks).resizable(), in: CGRect(x: left, y: top, width: 240 * s, height: 92 * s))

@@ -19,12 +19,13 @@ struct RaisedButtonStyle: ButtonStyle {
         let rim = palette.buttonRim
         let gradient = grey ? [fill, buttonShade(fill)] : [palette.buttonSheen(fill), fill]
         return configuration.label
+            .oneLineButtonText()
             .foregroundStyle(enabled ? content : palette.onSurface.opacity(0.38))
             .padding(padding)
             .frame(minHeight: minHeight)
             .background {
                 if enabled {
-                    shape.fill(LinearGradient(colors: gradient, startPoint: .top, endPoint: .bottom))
+                    shape.fill(LinearGradient(easedColors: gradient, startPoint: .top, endPoint: .bottom))
                 } else {
                     shape.fill(palette.onSurface.opacity(0.12))
                 }
@@ -34,7 +35,7 @@ struct RaisedButtonStyle: ButtonStyle {
                     shape.stroke(edge.color, lineWidth: edge.width)
                 } else if enabled {
                     // AnyShape has no strokeBorder: a 1 pt stroke inset by half its width draws the same border.
-                    shape.stroke(LinearGradient(colors: [rim, rim.opacity(0.15 * 1)], startPoint: .top, endPoint: .bottom),
+                    shape.stroke(LinearGradient(easedColors: [rim, rim.opacity(0.15 * 1)], startPoint: .top, endPoint: .bottom),
                                  lineWidth: 1)
                         .padding(0.5)
                 }
@@ -43,6 +44,12 @@ struct RaisedButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed && enabled ? 0.97 : 1)
             .animation(.easeOut(duration: configuration.isPressed ? 0.065 : 0.1), value: configuration.isPressed)
     }
+}
+
+extension View {
+    /// A button's text stays on one line. Where the button is too narrow it shrinks, down to 80 % of its size, and only
+    /// then is cut off.
+    func oneLineButtonText() -> some View { lineLimit(1).minimumScaleFactor(0.8).truncationMode(.tail) }
 }
 
 func buttonHeight(_ large: Bool) -> CGFloat { large ? 64 : 54 }
@@ -215,6 +222,7 @@ struct TextButton: View {
     var body: some View {
         Button(action: action) {
             Text(label).textStyle(Typo.labelLarge.with { $0.weight = .medium; $0.size = 14 })
+                .oneLineButtonText()
                 .padding(.horizontal, 12)
                 .frame(minHeight: 40)
                 .contentShape(Rectangle())

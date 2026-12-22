@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A Compose `TextStyle`: size, line height and tracking in points (1 sp = 1 pt).
-struct TextStyle: Hashable {
+struct TextStyle: Hashable, Sendable {
     var size: CGFloat
     var lineHeight: CGFloat
     var weight: Font.Weight = .regular
@@ -45,10 +45,12 @@ private extension Font.Weight {
     }
 }
 
+private let naturalLineHeights = TextCache<TextStyle, CGFloat>(limit: 500)
+
 extension View {
     /// Font, tracking and the extra line spacing that gives the style's line height.
     func textStyle(_ style: TextStyle) -> some View {
-        let natural = style.uiFont.lineHeight
+        let natural = naturalLineHeights.value(style) { style.uiFont.lineHeight }
         return font(style.font).tracking(style.tracking).lineSpacing(max(0, style.lineHeight - natural))
     }
 }
@@ -158,7 +160,7 @@ extension View {
     func warmNeutralWash(_ palette: Palette, enabled: Bool = true) -> some View {
         background {
             if enabled {
-                LinearGradient(stops: [.init(color: palette.background, location: 0),
+                LinearGradient(easedStops: [.init(color: palette.background, location: 0),
                                        .init(color: palette.background, location: 0.58),
                                        .init(color: palette.washFoot, location: 1)], startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea()

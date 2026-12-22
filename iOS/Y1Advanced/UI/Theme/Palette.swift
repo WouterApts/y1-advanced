@@ -159,7 +159,6 @@ struct Palette {
     var homeConnect: Color { onSurface }
     var onHomeConnect: Color { surface }
     var homeConnectSheen: Color { lerp(homeConnect, .white, 0.13) }
-    var homeConnectRim: Color { Color.white.opacity(isLight ? 0.55 : 0.3) }
     var coverBadge: Color { Ink.opacity(0.92) }
     var onCoverBadge: Color { .white }
     var coverBadgeRim: Color { Color.white.opacity(0.42) }

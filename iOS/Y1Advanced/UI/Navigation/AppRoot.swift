@@ -11,11 +11,11 @@ struct AppRoot: View {
     var body: some View {
         NavigationStack(path: $app.path) {
             HomeDestination(app: app)
-                .screen(wash: false, ignoresKeyboard: true)
+                .screen(wash: false)
                 .navigationDestination(for: Route.self) { route in
                     destination(route)
                         .environment(\.currentRoute, route)
-                        .screen(wash: !route.plainBackground, ignoresKeyboard: route.ignoresKeyboard)
+                        .screen(wash: !route.plainBackground)
                         // The screen on top while it slides away takes no taps, as Android blocks a leaving screen.
                         .allowsHitTesting(app.path.contains(route))
                 }
@@ -96,14 +96,13 @@ struct AppRoot: View {
 private extension View {
     /// Every screen draws its own background, as the NavHost's screens draw over the app's wash. The system bar is
     /// hidden: each screen has its own `PageTitle`.
-    func screen(wash: Bool, ignoresKeyboard: Bool = false) -> some View {
-        modifier(ScreenChrome(wash: wash, ignoresKeyboard: ignoresKeyboard))
+    func screen(wash: Bool) -> some View {
+        modifier(ScreenChrome(wash: wash))
     }
 }
 
 private struct ScreenChrome: ViewModifier {
     let wash: Bool
-    var ignoresKeyboard = false
     @Environment(\.palette) private var palette
     @Environment(\.backHandlers) private var backHandlers
 
@@ -112,7 +111,10 @@ private struct ScreenChrome: ViewModifier {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(NavigationBackAnchor(handlers: backHandlers).allowsHitTesting(false))
             .warmNeutralWash(palette, enabled: wash)
-            .ignoresSafeArea(ignoresKeyboard ? .keyboard : [], edges: .bottom)
+            // No screen moves for the keyboard. Every text field is in a dialog or a sheet, which moves on its own,
+            // and SwiftUI would otherwise push the screen behind the dialog up too. The Drills and Trainings
+            // searches keep their floating button behind the keyboard; their lists make room for it themselves.
+            .ignoresSafeArea(.keyboard, edges: .bottom)
             .toolbar(.hidden, for: .navigationBar)
     }
 }

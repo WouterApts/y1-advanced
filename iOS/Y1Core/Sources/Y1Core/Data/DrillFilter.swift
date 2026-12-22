@@ -70,18 +70,22 @@ func filterAndSortDrills(_ drills: [Drill], _ sort: DrillSort, _ types: Set<Dril
             (tags.isEmpty || tags.allSatisfy { tag in drill.tags.contains { $0.equalsIgnoringCase(tag) } }) &&
             (bagKeys.isEmpty || bagKeys.contains(drill.bagFilterKey))
     }
-    let name = { (d: Drill) in d.name.trimmed.lowercased() }
+    // Each name is prepared once, not again for every comparison.
+    func byKey(_ less: ((type: Int, name: String), (type: Int, name: String)) -> Bool) -> [Drill] {
+        filtered.map { (drill: $0, key: (type: $0.type.ordinal, name: $0.name.trimmed.lowercased())) }
+            .stableSorted { less($0.key, $1.key) }.map(\.drill)
+    }
     switch sort {
     case .Type:
-        return filtered.stableSorted { ($0.type.ordinal, name($0)) < ($1.type.ordinal, name($1)) }
+        return byKey { $0 < $1 }
     case .New:
         return filtered.enumerated().sorted { a, b in
             a.element.updatedAt != b.element.updatedAt ? a.element.updatedAt > b.element.updatedAt : a.offset > b.offset
         }.map(\.element)
     case .NameAsc:
-        return filtered.stableSorted { name($0) < name($1) }
+        return byKey { $0.name < $1.name }
     case .NameDesc:
-        return filtered.stableSorted { name($0) > name($1) }
+        return byKey { $0.name > $1.name }
     }
 }
 

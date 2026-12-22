@@ -53,9 +53,9 @@ enum class BagPosition(val label: String, val depth: Float, val description: Str
     // Legacy positions kept so older saved drills still load.
     PADEL_LEFT("Left corner", onPadelMark(0f), sport = Sport.Padel, x = -PadelCourt.cornerX),
     PADEL_RIGHT("Right corner", onPadelMark(0f), sport = Sport.Padel, x = PadelCourt.cornerX),
-    PADEL_SERVICE_LEFT("Service line left", onPadelMark(PadelCourt.half - PadelCourt.service), sport = Sport.Padel,
+    PADEL_SERVICE_LEFT("Service L", onPadelMark(PadelCourt.half - PadelCourt.service), sport = Sport.Padel,
         x = -PadelCourt.serviceSideX),
-    PADEL_SERVICE_RIGHT("Service line right", onPadelMark(PadelCourt.half - PadelCourt.service), sport = Sport.Padel,
+    PADEL_SERVICE_RIGHT("Service R", onPadelMark(PadelCourt.half - PadelCourt.service), sport = Sport.Padel,
         x = PadelCourt.serviceSideX),
     PICKLEBALL_BASELINE("B", onPickleballMark(0f), "Baseline", Sport.Pickleball),
     PICKLEBALL_M1("1 meter", onPickleballMark(1f), sport = Sport.Pickleball),

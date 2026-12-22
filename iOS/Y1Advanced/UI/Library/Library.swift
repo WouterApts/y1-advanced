@@ -167,7 +167,6 @@ struct DrillsScreen: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 10) {
-                            Color.clear.frame(height: 0).id(ListTop)
                             if store.drills.isEmpty {
                                 Text("No saved drills yet").textStyle(Typo.bodyLarge).foregroundStyle(palette.onSurfaceVariant)
                                     .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 24)
@@ -196,8 +195,13 @@ struct DrillsScreen: View {
                                     .id(drill.id)
                             }
                         }
-                        .padding(EdgeInsets(top: 12, leading: 16, bottom: 16 + max(barHeight, keyboardHeight), trailing: 16))
+                        .padding(.top, 12)
+                        .id(ListTop)
                     }
+                    // Margins rather than padding in the content, so scrolling to a card stops above the floating button and
+                    // does not move the list sideways.
+                    .contentMargins(.horizontal, 16, for: .scrollContent)
+                    .contentMargins(.bottom, 16 + max(barHeight, keyboardHeight), for: .scrollContent)
                     .scrollDismissesKeyboard(.interactively)
                     .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, now in
                         scrolled = now

@@ -3,7 +3,8 @@ import SwiftUI
 private let SearchWidth: CGFloat = 188
 private let SearchClosed: CGFloat = 48
 
-/// A search button in a page title that opens into a field. It closes again when it loses focus while empty.
+/// A search button in a page title that opens into a field. It closes again when it loses focus while empty. On a narrow
+/// screen the field takes the room there is, so the title beside it keeps its size.
 struct SearchField: View {
     @Binding var text: String
     let description: String
@@ -45,7 +46,9 @@ struct SearchField: View {
                 }
             }
         }
-        .frame(width: open ? SearchWidth : SearchClosed, height: 48, alignment: .trailing)
+        .frame(minWidth: SearchClosed, maxWidth: open ? SearchWidth : SearchClosed, alignment: .trailing)
+        .frame(height: 48)
+        .layoutPriority(1)
         .onAppear { if !text.isEmpty { open = true } }
         .onChange(of: focused) { _, now in
             if !now && text.isEmpty { withAnimation(.easeOut(duration: 0.22)) { open = false } }

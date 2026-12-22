@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.machine
 
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.R
 import y1.advanced.app.devtools.PreviewDialogKeys
 import y1.advanced.app.ui.components.Caption
@@ -234,7 +235,7 @@ fun PanelMainButton(label: String, onClick: () -> Unit, icon: ImageVector? = nul
     val content = if (bluetooth) { if (container.luminance() > .5f) Ink else Color.White } else colors.onPrimary
     ColouredButton(onClick, container, content, Modifier.fillMaxWidth().heightIn(min = PanelMainHeight)) {
         icon?.let { Icon(it, null, Modifier.size(26.dp)); Spacer(Modifier.width(10.dp)) }
-        Text(label, style = MaterialTheme.typography.titleLarge)
+        ButtonLabel(label, style = MaterialTheme.typography.titleLarge)
     }
 }
 
@@ -242,7 +243,7 @@ fun PanelMainButton(label: String, onClick: () -> Unit, icon: ImageVector? = nul
 fun PanelSecondaryButton(label: String, onClick: () -> Unit, icon: ImageVector? = null, minHeight: Dp = PanelSecondaryHeight) {
     GreyButton(onClick, Modifier.fillMaxWidth().heightIn(min = minHeight)) {
         icon?.let { Icon(it, null, Modifier.size(24.dp)); Spacer(Modifier.width(10.dp)) }
-        Text(label, style = MaterialTheme.typography.titleMedium)
+        ButtonLabel(label, style = MaterialTheme.typography.titleMedium)
     }
 }
 

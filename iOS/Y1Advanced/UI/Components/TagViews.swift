@@ -100,6 +100,7 @@ private let TagChipHeight: CGFloat = 32
 private let TagMarkSize: CGFloat = 14
 
 /// `count` is centred in at least `countWidth`, so a changing count does not move the chips after it.
+/// A chip whose `count` is 0 fades out but can still be chosen.
 struct TagChip: View {
     let tag: String
     let selected: Bool
@@ -127,6 +128,8 @@ struct TagChip: View {
             .frame(height: TagChipHeight)
             .background(Capsule().fill(selected ? palette.secondaryContainer : palette.surface))
             .overlay(Capsule().strokeBorder(selected ? palette.secondary : palette.outlineVariant, lineWidth: selected ? 1.5 : 1))
+            .compositingGroup()
+            .opacity(count == 0 && !selected ? EmptyTagOpacity : 1)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -136,6 +139,9 @@ struct TagChip: View {
         .accessibilityAction(named: "Edit tag") { onLongClick?() }
     }
 }
+
+/// A filter tag that would match no drills.
+private let EmptyTagOpacity: Double = 0.4
 
 private struct TagMark: View {
     let selected: Bool
@@ -193,11 +199,12 @@ struct TagSearchField: View {
     }
 }
 
-/// The sheet for choosing a drill's tags and adding new ones. Present it with `.sheet`; `close` gets the chosen tags.
+/// The sheet for choosing a drill's tags and adding new ones. Present it with `.sheet`. `changed` gets the chosen tags at
+/// each change, not when the sheet closes, because SwiftUI only reports a sheet as gone once it has slid away.
 struct TagSheet: View {
     let library: TagLibrary
     let initial: [String]
-    let close: ([String]) -> Void
+    let changed: ([String]) -> Void
     @State private var chosen: [String] = []
     @State private var added: [String] = []
     @State private var query = ""
@@ -240,7 +247,7 @@ struct TagSheet: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
         .onAppear { chosen = cleanTags(initial) }
-        .onDisappear { close(cleanTags(chosen)) }
+        .onChange(of: chosen) { _, now in changed(cleanTags(now)) }
         .materialDialog(item: $editing) { tag in
             TagEditDialog(tag: tag, tags: all, uses: library.uses(tag), close: { editing = nil }, save: { name in
                 library.rename(tag, name)

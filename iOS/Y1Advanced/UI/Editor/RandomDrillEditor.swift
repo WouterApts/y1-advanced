@@ -110,7 +110,7 @@ struct RandomDrillEditor: View {
                                 contentInset: 0, aspect: courtAspect(drill.placement.sport)) {
                     panelActions(graph)
                 } court: {
-                    let reachable = ShotGeometry.reachableTargets(drill.placement, drill.customBag)
+                    let reachable = ShotGeometry.cachedReachableTargets(drill.placement, drill.customBag)
                     TargetCourt(steps: graph.targets, sport: drill.placement.sport, reachable: reachable,
                                 drag: TargetDrag(moved: { target, at in dragged = target; finger = at },
                                                  dropped: { target in drop(target) },

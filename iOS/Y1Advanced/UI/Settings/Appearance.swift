@@ -13,10 +13,10 @@ struct AppearanceScreen: View {
     var body: some View {
         let sport = store.sport
         VStack(spacing: 0) {
-            PageTitle(title: "Appearance", back: back).headerBand(showDivider: scrolled)
+            PageTitle(title: "Drill cards", back: back).headerBand(showDivider: scrolled)
             ScrollView {
                 VStack(spacing: 0) {
-                    SettingsGroup(title: "Drill cards") {
+                    SettingsGroup(title: nil) {
                         SettingsSwitchRow(title: "3D preview on open", isOn: store.inlineDrillPreview,
                                           change: store.setInlineDrillPreviewEnabled,
                                           detail: "Opening a drill card plays its shots in 3D")

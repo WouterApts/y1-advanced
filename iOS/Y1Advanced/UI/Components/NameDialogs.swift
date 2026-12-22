@@ -20,7 +20,7 @@ struct DrillNameDialog: View {
         AlertDialog(title: "Rename drill", container: palette.surface, text: {
             OutlinedTextField(label: "Drill name", text: $name, isError: duplicate,
                               supporting: duplicate ? "You already have a drill with this name." : nil,
-                              autofocus: true, selectAllOnFocus: true)
+                              autofocus: true, selectAllOnFocus: true, maxLength: DrillNameMaxLength, showsCount: true)
         }) {
             DialogDismissButton("Cancel", action: close)
             FilledButton("Save", enabled: !trimmed.isEmpty && !duplicate) { save(trimmed) }
@@ -58,7 +58,8 @@ struct SaveDrillDialog: View {
                 VStack(alignment: .leading, spacing: 10) {
                     OutlinedTextField(label: "Drill name", text: Binding(get: { text }, set: { name = $0 }), isError: duplicate,
                                       supporting: duplicate ? "You already have a drill with this name." : nil,
-                                      autofocus: true, selectAllOnFocus: true)
+                                      autofocus: true, selectAllOnFocus: true, maxLength: DrillNameMaxLength,
+                                      showsCount: true)
                     if showPosition {
                         HStack {
                             Text("Bag position").textStyle(Typo.titleSmall).foregroundStyle(palette.onSurface)
@@ -89,10 +90,7 @@ struct SaveDrillDialog: View {
         }
         .opacity(pickingTags ? 0 : 1)
         .sheet(isPresented: $pickingTags) {
-            TagSheet(library: tagLibrary, initial: tags) { chosen in
-                selectedTags = chosen
-                pickingTags = false
-            }
+            TagSheet(library: tagLibrary, initial: tags) { selectedTags = $0 }
         }
     }
 }

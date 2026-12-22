@@ -107,7 +107,7 @@ struct CustomShotScreen: View {
                     .padding(.horizontal, 20).padding(.vertical, 8)
                 }
                 .background(palette.surface)
-                LinearGradient(colors: [palette.surface.opacity(0), palette.background], startPoint: .top, endPoint: .bottom)
+                LinearGradient(easedColors: [palette.surface.opacity(0), palette.background], startPoint: .top, endPoint: .bottom)
                     .frame(height: 28)
                     .allowsHitTesting(false)
             }

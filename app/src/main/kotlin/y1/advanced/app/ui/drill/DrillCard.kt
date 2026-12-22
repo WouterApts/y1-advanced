@@ -1,5 +1,7 @@
 package y1.advanced.app.ui.drill
 
+import y1.advanced.app.ui.theme.easedHorizontalGradient
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.Sport
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.BagStyle
@@ -159,10 +161,15 @@ internal fun DrillCard(drill: Drill, selected: Boolean, expanded: Boolean, toggl
                                 val row = if (sharedPreview) position.padding(start = gap, end = gap,
                                     top = if (targetsBelow) 0.dp else gap, bottom = if (targetsBelow) gap else 0.dp)
                                     else position
-                                if (showTargets) WithDrillNote(name, drill.note, row, separator = true) { modifier ->
+                                // A line before the note only when targets are cut off there and the row scrolls.
+                                val scroll = rememberScrollState()
+                                val scrolls by remember(scroll) {
+                                    derivedStateOf { scroll.maxValue in 1 until Int.MAX_VALUE }
+                                }
+                                if (showTargets) WithDrillNote(name, drill.note, row, separator = scrolls) { modifier ->
                                     val pill = if (sharedPreview) modifier.clip(CircleShape).background(colors.surface)
                                         .padding(PreviewPillPadding) else modifier
-                                    TargetTrail(targets, dynamic, pill, active, popIn = true)
+                                    TargetTrail(targets, dynamic, pill, active, popIn = true, scroll = scroll)
                                 }
                             }
                             if (!targetsBelow) trail()
@@ -251,7 +258,7 @@ internal fun LibraryDrillCard(drill: Drill, selected: Boolean, expanded: Boolean
         ColouredButton({ start(Random.nextLong()) }, colors.primary, colors.onPrimary,
             Modifier.weight(1f).height(CardActionHeight), enabled = drill.runnable) {
             Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp))
-            Text("Start", style = MaterialTheme.typography.labelLarge)
+            ButtonLabel("Start", style = MaterialTheme.typography.labelLarge)
         }
     }
     val section = when {
@@ -444,7 +451,7 @@ internal fun DrawScope.drawDynamicMark(mark: DynamicMark?, green: Color, wash: C
     when (mark) {
         DynamicMark.SideFade -> {
             val reach = size.width * FadeReach
-            drawRect(Brush.horizontalGradient(listOf(green.copy(alpha = FadeAlpha), Color.Transparent),
+            drawRect(Brush.easedHorizontalGradient(listOf(green.copy(alpha = FadeAlpha), Color.Transparent),
                 startX = if (fromRight) size.width else 0f, endX = if (fromRight) size.width - reach else reach))
         }
         DynamicMark.Rail -> {

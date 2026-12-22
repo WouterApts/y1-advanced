@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.editor
 
+import y1.advanced.app.ui.theme.easedVerticalGradient
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.BasicShot
 import y1.advanced.app.data.CUSTOM_ID
@@ -126,7 +127,7 @@ fun CustomShot(drill: Drill, saved: Boolean, change: (Drill) -> Unit, back: () -
                 Spacer(Modifier.height(24.dp))
             }
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp)
-                .background(Brush.verticalGradient(listOf(colors.surface.copy(alpha = 0f), colors.background))))
+                .background(Brush.easedVerticalGradient(listOf(colors.surface.copy(alpha = 0f), colors.background))))
         }
         if (showStart) {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

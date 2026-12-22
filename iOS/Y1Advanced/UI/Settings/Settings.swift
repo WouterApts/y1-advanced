@@ -201,15 +201,20 @@ struct SettingsScreen: View {
 }
 
 struct SettingsGroup<Rows: View>: View {
-    let title: String
+    let title: String?
     @ViewBuilder let rows: () -> Rows
     @Environment(\.palette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).textStyle(Typo.titleSmall).foregroundStyle(palette.onSurfaceVariant)
-                .accessibilityAddTraits(.isHeader)
-                .padding(EdgeInsets(top: 20, leading: 20, bottom: 8, trailing: 20))
+            // Without a title, as when the page's own title already says it, only a gap comes first.
+            if let title {
+                Text(title).textStyle(Typo.titleSmall).foregroundStyle(palette.onSurfaceVariant)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(EdgeInsets(top: 20, leading: 20, bottom: 8, trailing: 20))
+            } else {
+                Spacer().frame(height: 20)
+            }
             VStack(spacing: 0) {
                 Divider().overlay(palette.outlineVariant)
                 rows()
@@ -269,7 +274,9 @@ struct SettingsRow<Trailing: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let value {
+                // The title would otherwise claim half the row and cut the value off.
                 Text(value).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant).lineLimit(1)
+                    .layoutPriority(1)
             }
             trailing()
             Icon(.chevronRight).foregroundStyle(palette.onSurfaceVariant)

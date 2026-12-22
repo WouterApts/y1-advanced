@@ -147,6 +147,7 @@ The 3D preview's flight model (`Measured` in ShotGeometry.kt) is fitted to shots
 | Colours, including each sport's court colours | [Color.kt](app/src/main/kotlin/y1/advanced/app/ui/theme/Color.kt) |
 | Typography | [Type.kt](app/src/main/kotlin/y1/advanced/app/ui/theme/Type.kt) |
 | Light and dark schemes, shapes and `AdvancedTheme` | [Theme.kt](app/src/main/kotlin/y1/advanced/app/ui/theme/Theme.kt) |
+| Eased gradients | [Gradients.kt](app/src/main/kotlin/y1/advanced/app/ui/theme/Gradients.kt) |
 | Shared buttons | [Buttons.kt](app/src/main/kotlin/y1/advanced/app/ui/components/Buttons.kt) |
 | Page titles and captions | [PageTitle.kt](app/src/main/kotlin/y1/advanced/app/ui/components/PageTitle.kt) |
 | Icons the Material set lacks, such as the striped bin for delete | [AdvancedIcons.kt](app/src/main/kotlin/y1/advanced/app/ui/components/AdvancedIcons.kt) |

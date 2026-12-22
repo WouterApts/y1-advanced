@@ -24,7 +24,7 @@ class SportTest {
             Sport.Tennis.bagPositions)
         assertEquals(listOf(BagPosition.GLASS, BagPosition.PADEL_M1, BagPosition.PADEL_M2, BagPosition.PADEL_T,
             BagPosition.PADEL_SERVICE_LEFT, BagPosition.PADEL_SERVICE_RIGHT), Sport.Padel.bagPositions)
-        assertEquals(listOf("Back glass", "1 meter", "2 meters", "On the T", "Service line left", "Service line right"),
+        assertEquals(listOf("Back glass", "1 meter", "2 meters", "On the T", "Service L", "Service R"),
             Sport.Padel.bagPositions.map { it.description })
     }
 

@@ -87,6 +87,9 @@ internal val SideViewHeight = 42.dp
 private val HomeCourtHeight = 67.dp
 private val HomeCourtInset = 3.dp
 
+/** The least white space between the name and the court. A name that would come closer takes a smaller size. */
+private val HomeCourtGap = 18.dp
+
 @Composable
 internal fun SelectionSummary(selection: Selection, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
@@ -100,7 +103,7 @@ internal fun SelectionSummary(selection: Selection, modifier: Modifier = Modifie
         val sport = selection.customBag?.sport ?: selection.placement.sport
         val bagStyle = LocalBagStyle.current
         val sideView = bagStyle == BagStyle.Graphic && selection.customBag == null && selection.placement.x == 0f
-        Row(Modifier.fillMaxWidth().weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(HomeCourtGap)) {
             Column(Modifier.weight(1f).heightIn(min = HomeCourtHeight + HomeCourtInset),
                 verticalArrangement = Arrangement.SpaceBetween) {
                 SelectionName(selection.name, Modifier.weight(1f, fill = false))
@@ -195,6 +198,9 @@ private fun SelectionName(name: String, modifier: Modifier = Modifier) {
 /** The most two lines of the name take, when a size allows it. */
 private val NameCap = 52.dp
 
+/** The smallest size at which one line still comes before two. Two lines within [NameCap] can be a step larger. */
+private val OneLineLeast = 21.sp
+
 /** A [room] of 0 gives the least height. Two whole lines within [cap] come first, when a size allows them. */
 private fun TextMeasurer.fitName(name: String, styles: List<TextStyle>, width: Int, room: Int, cap: Int): TextLayoutResult {
     val bounds = Constraints(maxWidth = width)
@@ -212,6 +218,10 @@ private fun TextMeasurer.fitName(name: String, styles: List<TextStyle>, width: I
     if (least != null) {
         val limit = minOf(room, maxOf(cap, least.size.height))
         if (limit <= least.size.height) return least
+        // One line at a slightly smaller size comes before two lines, so a name does not wrap for a few pixels.
+        styles.filter { it.fontSize >= OneLineLeast }.firstNotNullOfOrNull { style ->
+            layout(style, 1).takeIf { !it.hasVisualOverflow && it.size.height <= limit }
+        }?.let { return it }
         return styles.firstNotNullOfOrNull { style -> layout(style, 2).takeIf { it.whole() && it.size.height <= limit } }
             ?: least
     }
@@ -269,9 +279,9 @@ data class TrailProgress(val next: Int?, val fed: Int = 0, val played: Set<Int> 
 
 @Composable
 internal fun TargetTrail(targets: List<TargetPreview>, dynamic: Boolean, modifier: Modifier = Modifier, active: Int? = null,
-    progress: TrailProgress? = null, popIn: Boolean = false, onEdit: ((Int) -> Unit)? = null) {
+    progress: TrailProgress? = null, popIn: Boolean = false, scroll: ScrollState = rememberScrollState(),
+    onEdit: ((Int) -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
-    val scroll = rememberScrollState()
     // Pill positions, used to scroll the active pill into view.
     val spans = remember(targets) { HashMap<Int, IntRange>() }
     val margin = with(LocalDensity.current) { 28.dp.roundToPx() }

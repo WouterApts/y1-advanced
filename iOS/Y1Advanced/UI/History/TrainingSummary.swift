@@ -136,7 +136,7 @@ private struct SummaryPicture: View {
             RecordCover(cover: record.cover, sport: sport)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
-            LinearGradient(stops: [.init(color: palette.background.opacity(0.5), location: 0),
+            LinearGradient(easedStops: [.init(color: palette.background.opacity(0.5), location: 0),
                                    .init(color: palette.background.opacity(0.2), location: 0.34),
                                    .init(color: palette.background.opacity(0.3), location: 0.6),
                                    .init(color: palette.background.opacity(0.86), location: 0.84),

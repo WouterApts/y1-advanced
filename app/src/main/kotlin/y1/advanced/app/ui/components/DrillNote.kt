@@ -81,7 +81,7 @@ internal fun DrillNoteDialog(name: String, note: String, onDismiss: () -> Unit) 
             Text(note, Modifier.fillMaxWidth().weight(1f, fill = false).noteScrollbar(scroll)
                 .verticalScroll(scroll), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
             Box(Modifier.align(Alignment.End).padding(top = 16.dp, end = 4.dp)) {
-                TextButton(onDismiss) { Text("Close") }
+                TextButton(onDismiss) { ButtonLabel("Close") }
             }
         }
     }

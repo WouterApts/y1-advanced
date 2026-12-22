@@ -1,5 +1,6 @@
 package y1.advanced.app.navigation
 
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.geometry.ShotGeometry
 import y1.advanced.app.data.Welcome
 import y1.advanced.app.machine.Radio
@@ -91,7 +92,7 @@ internal fun AdvancedNavigation.AppDialogs(activity: ComponentActivity) {
                                 store.endOuting(System.currentTimeMillis())
                                 store.training(replace.trainingId)?.let { startOuting(it, replace.index) }
                             }
-                        }) { Text(if (replace != null) "End and start" else "End training") }
+                        }) { ButtonLabel(if (replace != null) "End and start" else "End training") }
                     }, dismissButton = { DialogDismissButton(if (replace != null) "Cancel" else "Keep training", dismiss) })
             }
         }
@@ -109,7 +110,7 @@ internal fun AdvancedNavigation.AppDialogs(activity: ComponentActivity) {
         is AppDialog.ConfirmCalibrationShot -> DangerWarning(onContinue = { confirmCalibrationShot(panel) }, onCancel = dismiss,
             message = "Continue sends one test ball. Keep the launch path clear and stand away from the ball outlet.")
         is AppDialog.TestShot -> AlertDialog(onDismissRequest = dismiss, title = { Text("Test shot") },
-            text = { Text(panel.message) }, confirmButton = { TextButton(dismiss) { Text("OK") } })
+            text = { Text(panel.message) }, confirmButton = { TextButton(dismiss) { ButtonLabel("OK") } })
         is AppDialog.Connection -> ConnectionDialog(activity, panel, permissionDenied)
         is AppDialog.MachineMismatch -> MachineMismatchDialog(panel.machine, panel.model, store.sport, dismiss = dismiss,
             switch = ::switchSport)

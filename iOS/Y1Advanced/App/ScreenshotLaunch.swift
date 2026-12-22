@@ -10,7 +10,8 @@ enum ScreenshotLaunch {
                           "quick-shot", "session", "calibration", "connect", "support", "about", "tags",
                           "tennis-depth", "padel-basics", "padel-advanced", "pickleball-home", "pickleball-settings",
                           "pickleball-basics", "pickleball-advanced", "pickleball-preview", "pickleball-editor", "pickleball-calibration",
-                          "pickleball-calibrate-prompt", "machine-mismatch"]
+                          "pickleball-calibrate-prompt", "machine-mismatch",
+                          "home-long-name", "home-longest-name", "padel-home-long-name"]
 
     /// The screen named on the command line. Launch arguments such as `-screenshotScreen drills` land in UserDefaults.
     static var requested: String? { UserDefaults.standard.string(forKey: "screenshotScreen") }
@@ -23,6 +24,10 @@ enum ScreenshotLaunch {
         }
         switch name {
         case "welcome", "home", "pickleball-home": break
+        // Names that come close to the court on Home.
+        case "home-long-name": store.select("adv-inside-out")
+        case "home-longest-name": store.select("adv-approach-bh")
+        case "padel-home-long-name": store.select("padel-adv-bandeja")
         case "drills": app.library()
         case "trainings": app.navigateFromHome(.trainings())
         case "history":

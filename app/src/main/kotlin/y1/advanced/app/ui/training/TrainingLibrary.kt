@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.training
 
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.AdvancedStore
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.BasicShot
@@ -221,7 +222,7 @@ internal fun Trainings(store: AdvancedStore, selectedId: String, detail: String?
                     deletingId = null
                     if (store.outing?.trainingId == training.id) store.endOuting(System.currentTimeMillis())
                     store.removeTraining(training)
-                }) { Text("Delete") }
+                }) { ButtonLabel("Delete") }
             },
             dismissButton = { DialogDismissButton("Keep training") { deletingId = null } })
     }
@@ -359,8 +360,6 @@ private fun TrainingCard(training: Training, items: List<TrainingItem>, selected
         }
     }
     if (menu) CardActionsDialog(training.name, { menu = false }, section = "Training") {
-        ActionMenuItem("Open", Icons.Rounded.FolderOpen, { menu = false; open() })
-        if (rename != null || cover != null || copy != null) ActionGroupDivider()
         if (rename != null) ActionMenuItem("Rename", Icons.Rounded.Edit, { menu = false; rename() })
         if (cover != null) ActionMenuItem("Cover", Icons.Rounded.Image, { menu = false; cover() })
         if (copy != null) ActionMenuItem("Copy", Icons.Rounded.ContentCopy, { menu = false; copy() })

@@ -242,7 +242,7 @@ struct TargetCourt: View {
                     // The court fades in over its first metre from the net.
                     context.blendMode = .destinationIn
                     context.fill(Path(CGRect(origin: .zero, size: size)),
-                                 with: .linearGradient(Gradient(colors: [.clear, .white]), startPoint: .zero,
+                                 with: .linearGradient(Gradient(easedColors: [.clear, .white]), startPoint: .zero,
                                                        endPoint: CGPoint(x: 0, y: y(1))))
                 }
                 .compositingGroup()

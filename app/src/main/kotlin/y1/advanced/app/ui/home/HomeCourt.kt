@@ -1,5 +1,9 @@
 package y1.advanced.app.ui.home
 
+import y1.advanced.app.ui.theme.easedHorizontalGradient
+import y1.advanced.app.ui.theme.easedLinearGradient
+import y1.advanced.app.ui.theme.easedRadialGradient
+import y1.advanced.app.ui.theme.easedVerticalGradient
 import y1.advanced.app.R
 import y1.advanced.app.data.Sport
 import y1.advanced.app.geometry.PadelCourt
@@ -176,7 +180,7 @@ internal fun HomeCourt(backdrop: CourtBackdrop, sport: Sport, foot: Offset, bagH
             val feather = BottomFeather.toPx()
             val edgeMid = Offset(size.width / 2, size.height - slant / 2)
             val normal = Offset(-slant, size.width).let { it / hypot(it.x, it.y) }
-            val fade = Brush.linearGradient(listOf(Color.Black, Color.Transparent),
+            val fade = Brush.easedLinearGradient(listOf(Color.Black, Color.Transparent),
                 start = edgeMid - normal * feather, end = edgeMid)
             backdrop.layer.compositingStrategy = androidx.compose.ui.graphics.layer.CompositingStrategy.Offscreen
             // Recorded when the cache rebuilds, not each time Home redraws.
@@ -199,17 +203,17 @@ internal fun HomeCourt(backdrop: CourtBackdrop, sport: Sport, foot: Offset, bagH
                 val radius = bagHeight * .5f
                 val shadowAt = foot + Offset(0f, bagHeight * .03f)
                 scale(1f, .12f, pivot = shadowAt) {
-                    drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = if (light) .34f else .5f),
+                    drawCircle(Brush.easedRadialGradient(listOf(Color.Black.copy(alpha = if (light) .34f else .5f),
                         Color.Transparent), shadowAt, radius), radius, shadowAt)
                 }
                 val haze = palette.haze
-                drawRect(Brush.verticalGradient(0f to haze.copy(alpha = .9f), .3f to haze.copy(alpha = .42f),
+                drawRect(Brush.easedVerticalGradient(0f to haze.copy(alpha = .9f), .3f to haze.copy(alpha = .42f),
                     .58f to haze.copy(alpha = 0f), endY = size.height))
-                drawRect(Brush.horizontalGradient(*leftHaze, endX = size.width))
+                drawRect(Brush.easedHorizontalGradient(*leftHaze, endX = size.width))
                 scale(GrainScale, pivot = Offset.Zero) {
                     drawRect(grain, size = Size(size.width / GrainScale, size.height / GrainScale))
                 }
-                drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = if (light) .05f else .2f),
+                drawRect(Brush.easedVerticalGradient(listOf(Color.Black.copy(alpha = if (light) .05f else .2f),
                     Color.Transparent), endY = shadowTop), size = Size(size.width, shadowTop))
                 drawRect(fade, blendMode = BlendMode.DstIn)
             }
@@ -229,17 +233,18 @@ internal const val GrainScale = 1.6f
 
 @Composable
 internal fun FrostedPill(backdrop: CourtBackdrop?, modifier: Modifier = Modifier, minHeight: Dp = 34.dp,
-    horizontalPadding: Dp = 12.dp, content: @Composable RowScope.() -> Unit) {
+    horizontalPadding: Dp = 12.dp, shape: Shape = CircleShape, content: @Composable RowScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     var courtOffset by remember { mutableStateOf(Offset.Zero) }
-    val rim = Brush.verticalGradient(listOf(colors.glassRim, colors.glassRim.copy(alpha = colors.glassRim.alpha * .45f)))
+    val rim = Brush.easedVerticalGradient(listOf(colors.glassRim, colors.glassRim.copy(alpha = colors.glassRim.alpha * .45f)))
+    // Min constraints reach the pill, so a pill given a width fills it.
     Box(modifier.onGloballyPositioned { pill ->
         backdrop?.coordinates?.takeIf { it.isAttached }?.let { court ->
             courtOffset = pill.localPositionOf(court, Offset.Zero)
         }
-    }) {
-        if (backdrop != null) FrostedBackdrop(backdrop) { courtOffset }
-        Row(Modifier.background(colors.glassVeil, CircleShape).border(1.dp, rim, CircleShape)
+    }, propagateMinConstraints = true) {
+        if (backdrop != null) FrostedBackdrop(backdrop, shape) { courtOffset }
+        Row(Modifier.background(colors.glassVeil, shape).border(1.dp, rim, shape)
             .heightIn(min = minHeight).padding(horizontal = horizontalPadding),
             verticalAlignment = Alignment.CenterVertically, content = content)
     }
@@ -250,7 +255,7 @@ internal fun FrostedDisc(backdrop: CourtBackdrop?, size: Dp, modifier: Modifier 
     content: @Composable BoxScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val disc = remember { CourtBackdropPlace() }
-    val rim = Brush.verticalGradient(listOf(colors.glassRim, colors.glassRim.copy(alpha = colors.glassRim.alpha * .45f)))
+    val rim = Brush.easedVerticalGradient(listOf(colors.glassRim, colors.glassRim.copy(alpha = colors.glassRim.alpha * .45f)))
     Box(modifier.size(size).onGloballyPositioned { disc.coordinates = it }) {
         // Measured at draw time, when the disc and the picture behind it are both placed.
         if (backdrop != null) FrostedBackdrop(backdrop) {
@@ -268,12 +273,12 @@ private class CourtBackdropPlace {
 }
 
 @Composable
-private fun BoxScope.FrostedBackdrop(backdrop: CourtBackdrop, offset: () -> Offset) {
+private fun BoxScope.FrostedBackdrop(backdrop: CourtBackdrop, outline: Shape = CircleShape, offset: () -> Offset) {
     Box(Modifier.matchParentSize()
         .graphicsLayer {
             val blur = GlassBlur.toPx()
             renderEffect = BlurEffect(blur, blur, TileMode.Clamp)
-            shape = CircleShape
+            shape = outline
             clip = true
         }
         .drawBehind {

@@ -5,7 +5,7 @@ final class SportTests: XCTestCase {
     func testEachSportOffersItsOwnBagPositionsFromTheBackToTheNet() {
         XCTAssertEqual([.BASELINE, .M1, .M2, .M3, .M4, .T], Sport.Tennis.bagPositions)
         XCTAssertEqual([.GLASS, .PADEL_M1, .PADEL_M2, .PADEL_T, .PADEL_SERVICE_LEFT, .PADEL_SERVICE_RIGHT], Sport.Padel.bagPositions)
-        XCTAssertEqual(["Back glass", "1 meter", "2 meters", "On the T", "Service line left", "Service line right"],
+        XCTAssertEqual(["Back glass", "1 meter", "2 meters", "On the T", "Service L", "Service R"],
                        Sport.Padel.bagPositions.map(\.description))
     }
 

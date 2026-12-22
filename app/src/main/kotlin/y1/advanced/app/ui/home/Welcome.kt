@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.home
 
+import y1.advanced.app.ui.theme.easedHorizontalGradient
 import y1.advanced.app.data.Sport
 import y1.advanced.app.ui.components.AdvancedIcons
 import y1.advanced.app.ui.components.icon
@@ -51,7 +52,7 @@ internal fun WelcomeDialog(choose: (Sport) -> Unit) {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 val mark = remember(colors.onSurface) { AdvancedIcons.y1Mark(colors.onSurface) }
-                Image(mark, null, Modifier.size(64.dp, 44.dp))
+                Image(mark, null, Modifier.size(61.dp, 44.dp))
                 Spacer(Modifier.height(18.dp))
                 Text("Welcome to Y1 Advanced!", Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall, color = colors.onSurface, textAlign = TextAlign.Center)
@@ -118,7 +119,7 @@ internal fun SportChoice(sport: Sport, current: Boolean, modifier: Modifier, cho
                         .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                         .drawWithContent {
                             drawContent()
-                            drawRect(Brush.horizontalGradient(0f to Color.Transparent, .5f to Color.Black),
+                            drawRect(Brush.easedHorizontalGradient(0f to Color.Transparent, .5f to Color.Black),
                                 blendMode = BlendMode.DstIn)
                         }) {
                         TileArtwork(TileGround.Court, sport)

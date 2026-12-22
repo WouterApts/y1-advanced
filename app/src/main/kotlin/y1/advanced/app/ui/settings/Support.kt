@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.settings
 
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.R
 import y1.advanced.app.devtools.PreviewDialogKeys
 import androidx.compose.foundation.BorderStroke
@@ -49,7 +50,7 @@ internal fun SupportButton(modifier: Modifier = Modifier, label: String = "Suppo
         Image(painterResource(R.drawable.support_kofi), null, Modifier.size(width = 28.dp, height = 22.dp),
             colorFilter = remember(colors.primary) { heartTint(colors.primary) })
         Spacer(Modifier.width(6.dp))
-        Text(label, color = colors.primary, style = MaterialTheme.typography.labelLarge)
+        ButtonLabel(label, color = colors.primary, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -68,7 +69,7 @@ internal fun SupportSheet(dismiss: () -> Unit) {
                 style = type.bodyLarge)
             Text("This won't pop up again!", color = colors.onSurfaceVariant, style = type.bodySmall)
             SupportButton(Modifier.fillMaxWidth(), label = "Buy me a coffee", beforeOpening = dismiss)
-            TextButton(onClick = dismiss, modifier = Modifier.fillMaxWidth()) { Text("No thanks", color = colors.onSurfaceVariant) }
+            TextButton(onClick = dismiss, modifier = Modifier.fillMaxWidth()) { ButtonLabel("No thanks", color = colors.onSurfaceVariant) }
         }
     }
 }

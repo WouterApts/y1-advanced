@@ -717,7 +717,7 @@ private struct ChartPlot: View, Animatable {
             wash.closeSubpath()
             context.drawLayer { layer in
                 layer.clip(to: Path(CGRect(x: 0, y: 0, width: head.x, height: size.height)))
-                layer.fill(wash, with: .linearGradient(Gradient(colors: [palette.secondary.opacity(0.18), palette.secondary.opacity(0.02)]),
+                layer.fill(wash, with: .linearGradient(Gradient(easedColors: [palette.secondary.opacity(0.18), palette.secondary.opacity(0.02)]),
                                                        startPoint: CGPoint(x: 0, y: frame.plotTop),
                                                        endPoint: CGPoint(x: 0, y: frame.bottom)))
                 layer.stroke(path, with: .color(palette.secondary),

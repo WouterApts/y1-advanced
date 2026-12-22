@@ -989,7 +989,7 @@ class AdvancedNavigationTest {
         assertEquals(with(rule.density) { 67.dp.roundToPx().toFloat() }, court.height, .5f)
         fun bounds(label: String) = rule.onNodeWithText(label, useUnmergedTree = true)
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue(bounds("SELECTED").top > bounds("Connect machine").bottom)
+        assertTrue(bounds("SELECTED").top > bounds("Connect").bottom)
         assertTrue(bounds("Mode").top > court.bottom)
         rule.onNodeWithText("Start Quick Shot").assertIsDisplayed()
     }

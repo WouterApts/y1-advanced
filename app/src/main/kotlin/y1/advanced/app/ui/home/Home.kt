@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.home
 
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.R
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.BasicShot
@@ -25,8 +26,8 @@ import y1.advanced.app.ui.theme.BrandTitleStyle
 import y1.advanced.app.ui.theme.NumberStyle
 import y1.advanced.app.ui.theme.SportBadgeStyle
 import y1.advanced.app.ui.theme.bluetooth
+import y1.advanced.app.ui.theme.easedVerticalGradient
 import y1.advanced.app.ui.theme.homeConnect
-import y1.advanced.app.ui.theme.homeConnectRim
 import y1.advanced.app.ui.theme.homeConnectSheen
 import y1.advanced.app.ui.theme.onHomeConnect
 import y1.advanced.app.ui.theme.sportStatus
@@ -56,7 +57,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -217,7 +217,7 @@ private fun SportSwitcher(sport: Sport, choose: (Sport) -> Unit, open: Boolean, 
             .heightIn(min = 54.dp).padding(start = PageSide, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             val mark = remember(colors.onSurface) { AdvancedIcons.y1Mark(colors.onSurface) }
-            Image(mark, null, Modifier.size(50.dp, 34.dp))
+            Image(mark, null, Modifier.size(47.dp, 34.dp))
             Spacer(Modifier.width(10.dp))
             Column {
                 Text("Y1 Advanced", style = BrandTitleStyle, color = colors.onSurface, maxLines = 1)
@@ -231,14 +231,19 @@ private fun SportSwitcher(sport: Sport, choose: (Sport) -> Unit, open: Boolean, 
     }
 }
 
+/**
+ * The white ground behind the hero's foot and the selection. It ends in a plain line: only the tiles below, which are
+ * separate buttons, stand up from the page.
+ */
 @Composable
 private fun SelectionBand() {
     val colors = MaterialTheme.colorScheme
     Spacer(Modifier.drawBehind {
         val bleed = PageSide.toPx()
+        val width = size.width + 2 * bleed
         val line = 1.dp.toPx()
-        drawRect(colors.surface, Offset(-bleed, 0f), Size(size.width + 2 * bleed, size.height))
-        drawRect(colors.outlineVariant, Offset(-bleed, size.height - line), Size(size.width + 2 * bleed, line))
+        drawRect(colors.surface, Offset(-bleed, 0f), Size(width, size.height))
+        drawRect(colors.outlineVariant, Offset(-bleed, size.height - line), Size(width, line))
     })
 }
 
@@ -248,7 +253,7 @@ private fun Modifier.startWash(): Modifier {
     val below = WindowInsets.navigationBars.getBottom(LocalDensity.current).toFloat()
     return drawBehind {
         val height = size.height + below
-        drawRect(Brush.verticalGradient(0f to colors.background, 1f to colors.washFoot, endY = height),
+        drawRect(Brush.easedVerticalGradient(0f to colors.background, 1f to colors.washFoot, endY = height),
             size = Size(size.width, height))
     }
 }
@@ -273,12 +278,14 @@ private fun HomeSelection(selection: Selection?, onClick: () -> Unit) {
         .drawBehind {
             val light = maxOf(press * .5f, glow.value)
             if (light > 0f) {
-                val bleed = SelectionWashBleed.toPx()
-                val wash = shape.createOutline(Size(size.width + 2 * bleed, size.height), layoutDirection, this)
-                translate(left = -bleed) { drawOutline(wash, colors.secondaryContainer.copy(alpha = light * .9f)) }
+                val side = SelectionWashBleed.toPx()
+                val ends = SelectionWashEnds.toPx()
+                val wash = shape.createOutline(Size(size.width + 2 * side, size.height + 2 * ends), layoutDirection, this)
+                translate(-side, -ends) { drawOutline(wash, colors.secondaryContainer.copy(alpha = light * .9f)) }
             }
         }
-        .clip(shape).clickable(interactions, indication = null, role = Role.Button,
+        // Not clipped: the bag line sits in the bottom corner when there are no tags, and the press needs no ripple.
+        .clickable(interactions, indication = null, role = Role.Button,
             onClickLabel = if (selection?.training != null) "View training" else "View drill") {
             if (opening) return@clickable
             opening = true
@@ -349,21 +356,25 @@ private fun MachineHero(link: LinkState, onConnect: () -> Unit, sport: Sport, mo
                         color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     LinkPill(link, sport, backdrop, Modifier.padding(top = 3.dp))
                 }
-            } else if (compact && link.pending == null && link.radio != Radio.Missing) {
-                ConnectButton(onConnect, Modifier)
+            } else if (compact && link.radio != Radio.Missing) {
+                ConnectCard(link, onConnect, backdrop, Modifier.fillMaxWidth())
             } else {
                 Spacer(Modifier.height(4.dp))
-                // An invisible copy of the reading and the name holds their space, so the pill sits where the
-                // Connected pill does and the button stands in for the reading above it.
-                Box(contentAlignment = Alignment.Center) {
+                // An invisible copy of the reading and the name holds their space, so the card stands where the
+                // reading does once connected. Without Bluetooth there is nothing to connect with, so only the
+                // Disconnected pill shows, where the Connected pill would.
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics {},
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         BatteryReading(link, readingWidth, sport)
                         Text(" ", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1)
                     }
-                    if (link.pending == null && link.radio != Radio.Missing) ConnectButton(onConnect, Modifier)
+                    // As wide as the tiles below, so both its edges line up with them.
+                    if (link.radio != Radio.Missing) ConnectCard(link, onConnect, backdrop, Modifier.fillMaxWidth())
                 }
-                LinkPill(link, sport, backdrop, Modifier.offset(y = (-4).dp).padding(top = 3.dp, bottom = 2.dp))
+                if (link.radio == Radio.Missing) {
+                    LinkPill(link, sport, backdrop, Modifier.offset(y = (-4).dp).padding(top = 3.dp, bottom = 2.dp))
+                }
             }
         }
     }
@@ -383,6 +394,9 @@ private val SelectionLift = 14.dp
 private val SelectionPad = 6.dp
 private const val SelectionPress = .03f
 private val SelectionWashBleed = 6.dp
+
+/** The wash reaches this far above and below, so content in a corner stays inside its rounding. */
+private val SelectionWashEnds = 4.dp
 
 private val LineGap = 18.dp
 
@@ -526,22 +540,31 @@ private fun LinkPill(link: LinkState, sport: Sport, backdrop: CourtBackdrop?, mo
     }
 }
 
+/** The Connect button and the connection state in one frosted card. */
 @Composable
-private fun ConnectButton(onConnect: () -> Unit, modifier: Modifier) {
+private fun ConnectCard(link: LinkState, onConnect: () -> Unit, backdrop: CourtBackdrop?,
+    modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
-    Button(onConnect,
-        modifier.heightIn(min = 56.dp)
-            .shadow(8.dp, shape)
-            .background(Brush.verticalGradient(listOf(colors.homeConnectSheen, colors.homeConnect)), shape)
-            .border(1.dp, Brush.verticalGradient(listOf(colors.homeConnectRim,
-                colors.homeConnectRim.copy(alpha = colors.homeConnectRim.alpha * .35f))), shape),
-        shape = shape,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = colors.onHomeConnect),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-        Icon(Icons.Rounded.Bluetooth, null, Modifier.size(20.dp))
-        Spacer(Modifier.width(6.dp))
-        Text("Connect machine", style = MaterialTheme.typography.labelLarge)
+    val pending = link.pending != null
+    val type = MaterialTheme.typography
+    FrostedPill(backdrop, modifier.clip(shape).clickable(enabled = !pending, role = Role.Button, onClick = onConnect)
+        .semantics { if (pending) stateDescription = "Connecting" },
+        minHeight = 66.dp, horizontalPadding = 12.dp, shape = shape) {
+        Box(Modifier.size(42.dp)
+            .background(Brush.easedVerticalGradient(colors.homeConnectSheen, colors.homeConnect), CircleShape),
+            contentAlignment = Alignment.Center) {
+            if (pending) CircularProgressIndicator(Modifier.size(20.dp).graphicsLayer(), color = colors.onHomeConnect,
+                strokeWidth = 2.dp)
+            else Icon(Icons.Rounded.Bluetooth, null, Modifier.size(24.dp), tint = colors.onHomeConnect)
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.padding(end = 6.dp)) {
+            ButtonLabel(if (pending) "Connecting…" else "Connect",
+                style = type.labelLarge.copy(fontSize = 17.sp, lineHeight = 21.sp), color = colors.onSurface)
+            ButtonLabel(if (pending) "Looking for your Y1" else "Disconnected",
+                style = type.labelMedium.copy(fontSize = 14.sp, lineHeight = 17.sp), color = colors.onSurfaceVariant)
+        }
     }
 }
 
@@ -576,7 +599,7 @@ private fun LibraryTile(title: String, description: String, modifier: Modifier, 
     val ledgePx = with(LocalDensity.current) { TileLedge.toPx() }
     Box(modifier.aspectRatio(TileAspect).tileShadow(shape, colors.tileShadow)) {
         Box(Modifier.matchParentSize().padding(top = TileLedge)
-            .background(Brush.verticalGradient(listOf(colors.tileLedge, colors.tileLedgeFoot)), shape))
+            .background(Brush.easedVerticalGradient(listOf(colors.tileLedge, colors.tileLedgeFoot)), shape))
         Surface(onClick = click,
             modifier = Modifier.matchParentSize().padding(bottom = TileLedge)
                 .graphicsLayer { translationY = ledgePx * press },

@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.drill
 
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.CustomBagPosition
 import y1.advanced.app.data.Sport
@@ -619,7 +620,7 @@ internal fun BagPositionButton(bag: BagPosition, select: (BagPosition, CustomBag
         }
     } else {
         FilledTonalButton({ picking = true }, Modifier.heightIn(min = 52.dp)) {
-            Text(currentLabel)
+            ButtonLabel(currentLabel)
             Icon(Icons.Rounded.ArrowDropDown, null)
         }
     }
@@ -763,7 +764,7 @@ private fun BagPositionSheet(sport: Sport, selectedBag: BagPosition, selectedCus
                 ) {
                     Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("New", style = MaterialTheme.typography.titleSmall)
+                    ButtonLabel("New", style = MaterialTheme.typography.titleSmall)
                 }
             }
             if (customRows.isNotEmpty()) {
@@ -829,7 +830,7 @@ private fun CustomBagPositionSheet(initial: CustomBagPosition, editing: Boolean,
                     Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                 if (onDelete != null) {
                     IconButton({ confirmDelete = true }) {
-                        Icon(AdvancedIcons.Trash, "Delete ${initial.name}", tint = colors.onSurfaceVariant)
+                        Icon(AdvancedIcons.Trash, "Delete ${initial.name}", tint = colors.primary)
                     }
                 }
                 IconButton(close) { Icon(Icons.Rounded.Close, "Close") }
@@ -872,7 +873,7 @@ private fun CustomBagPositionSheet(initial: CustomBagPosition, editing: Boolean,
                 Text("Used by $usageCount ${if (usageCount == 1) "saved drill" else "saved drills"}.")
             }) else null,
             confirmButton = {
-                TextButton({ confirmDelete = false; onDelete() }) { Text("Delete") }
+                TextButton({ confirmDelete = false; onDelete() }) { ButtonLabel("Delete") }
             },
             dismissButton = { DialogDismissButton("Keep") { confirmDelete = false } }
         )

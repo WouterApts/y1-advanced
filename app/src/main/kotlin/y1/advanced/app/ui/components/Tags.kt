@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -206,12 +207,15 @@ internal fun TagLine(tags: List<String>, expanded: Boolean, modifier: Modifier =
 
 private val TagChipHeight = 32.dp
 
+/** A filter tag that would match no drills. */
+private const val EmptyTagAlpha = .4f
+
 private val TagMarkSize = 14.dp
 
 /**
- * [count] is centred in at least [countWidth], so a changing count does not move the chips after it. Rows of chips do
- * not reserve the full touch height, because Compose widens a small chip's touch target where it does not overlap
- * another.
+ * [count] is centred in at least [countWidth], so a changing count does not move the chips after it. A chip whose
+ * [count] is 0 fades out but can still be chosen. Rows of chips do not reserve the full touch height, because Compose
+ * widens a small chip's touch target where it does not overlap another.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -220,7 +224,9 @@ internal fun TagChip(tag: String, selected: Boolean, onClick: () -> Unit, onLong
     val colors = MaterialTheme.colorScheme
     val edge = if (selected) BorderStroke(1.5.dp, colors.secondary) else BorderStroke(1.dp, colors.outlineVariant)
     val ink = if (selected) colors.onSecondaryContainer else colors.onSurface
+    val empty = count == 0 && !selected
     Row(modifier.height(TagChipHeight)
+        .graphicsLayer { alpha = if (empty) EmptyTagAlpha else 1f }
         .clip(CircleShape).background(if (selected) colors.secondaryContainer else colors.surface).border(edge, CircleShape)
         .combinedClickable(role = Role.Checkbox, onLongClickLabel = onLongClick?.let { "Edit tag" },
             onLongClick = onLongClick, onClick = onClick)
@@ -395,7 +401,7 @@ internal fun TagEditDialog(tag: String, tags: List<String>, uses: Int, close: ()
     if (confirming) {
         AlertDialog(onDismissRequest = { confirming = false }, containerColor = colors.surface,
             title = { Text("Delete “$tag”?") },
-            confirmButton = { TextButton(delete) { Text(if (uses == 1) "Delete from 1 drill" else "Delete from $uses drills") } },
+            confirmButton = { TextButton(delete) { ButtonLabel(if (uses == 1) "Delete from 1 drill" else "Delete from $uses drills") } },
             dismissButton = { DialogDismissButton("Cancel") { confirming = false } })
         return
     }
@@ -410,11 +416,11 @@ internal fun TagEditDialog(tag: String, tags: List<String>, uses: Int, close: ()
                         contentPadding = PaddingValues(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
                         Icon(AdvancedIcons.Trash, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Delete")
+                        ButtonLabel("Delete")
                     }
                     Spacer(Modifier.weight(1f))
                     DialogDismissButton("Cancel", close)
-                    TextButton({ save(other ?: clean) }, enabled = clean.isNotEmpty()) { Text(if (other != null) "Merge" else "Save") }
+                    TextButton({ save(other ?: clean) }, enabled = clean.isNotEmpty()) { ButtonLabel(if (other != null) "Merge" else "Save") }
                 }
             }
         }

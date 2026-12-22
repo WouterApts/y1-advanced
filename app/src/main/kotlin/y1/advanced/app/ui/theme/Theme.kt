@@ -165,5 +165,5 @@ fun Modifier.warmNeutralWash(enabled: Boolean = true): Modifier {
     val colors = MaterialTheme.colorScheme
     val top = colors.background
     if (!enabled) return background(top)
-    return background(Brush.verticalGradient(0f to top, .58f to top, 1f to colors.washFoot))
+    return background(Brush.easedVerticalGradient(0f to top, .58f to top, 1f to colors.washFoot))
 }

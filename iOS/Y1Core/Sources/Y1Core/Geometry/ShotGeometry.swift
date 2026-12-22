@@ -648,25 +648,87 @@ enum ShotGeometry {
         }
     }
 
+    private struct ReachKey: Hashable {
+        let bag: BagPosition
+        let customBag: CustomBagPosition?
+        let calibration: CalibrationProfile?
+    }
+
+    nonisolated(unsafe) private static var reachCache: [ReachKey: Set<Int>] = [:]
+    private static let reachLock = NSLock()
+
+    /// `reachableTargets`, worked out once for each bag position and calibration, as Android keeps it with `remember`.
+    /// One call flies thousands of shots, and the editors ask for it each time they redraw, which is every slider step.
+    static func cachedReachableTargets(_ bag: BagPosition, _ customBag: CustomBagPosition? = nil) -> Set<Int> {
+        let key = ReachKey(bag: bag, customBag: customBag, calibration: calibration)
+        reachLock.lock()
+        let known = reachCache[key]
+        reachLock.unlock()
+        if let known { return known }
+        let reached = reachableTargets(bag, customBag)
+        reachLock.lock()
+        if reachCache.count >= 16 { reachCache.removeAll() }
+        reachCache[key] = reached
+        reachLock.unlock()
+        return reached
+    }
+
     static func reachableTargets(_ bag: BagPosition, _ customBag: CustomBagPosition? = nil) -> Set<Int> {
         let sport = customBag?.sport ?? bag.sport
         var reached = Set<Int>()
         for spin in [0, 2, -2, 1, -1] {
             if reached.count == CourtPosition.all.count { break }
-            for aim in ProgramLevels.aim {
-                for angle in ProgramLevels.angle {
-                    for speed in ProgramLevels.speed {
-                        let path = trajectory(speed, angle, aim, spin, bag, customBag: customBag)
-                        if path.hit || path.wallHit || path.clearance < (sport == .Pickleball ? 0.2 : netMargin) { continue }
-                        let end = path.point(path.endTime)
-                        if end.z <= 0 || end.z > courtHalf(sport) || abs(end.x) > courtHalfWidth(sport) { continue }
-                        reached.insert(1 + CourtPosition.row(end.z, sport) * CourtPosition.columns +
-                                       CourtPosition.column(end.x, end.z, sport))
-                    }
-                }
+            for shot in clearShots(spin, bag, customBag) {
+                let end = shot.end
+                if end.z > courtHalf(sport) || abs(end.x) > courtHalfWidth(sport) { continue }
+                reached.insert(1 + CourtPosition.row(end.z, sport) * CourtPosition.columns +
+                               CourtPosition.column(end.x, end.z, sport))
             }
         }
         return reached
+    }
+
+    /// A level combination whose ball clears the net and the glass, and where that ball bounces.
+    private struct ClearShot {
+        let aim: Float
+        let angle: Int
+        let speed: Int
+        let end: CourtPoint
+    }
+
+    private struct ClearShotsKey: Hashable {
+        let spin: Int
+        let bag: BagPosition
+        let customBag: CustomBagPosition?
+        let calibration: CalibrationProfile?
+    }
+
+    nonisolated(unsafe) private static var clearShotsCache: [ClearShotsKey: [ClearShot]] = [:]
+    private static let clearShotsLock = NSLock()
+
+    /// Every shot with this spin that clears the net and bounces beyond it, by aim, then angle, then speed. The flights do
+    /// not depend on the target, so they are kept: each tap on a target would otherwise fly them all again.
+    private static func clearShots(_ spin: Int, _ bag: BagPosition, _ customBag: CustomBagPosition?) -> [ClearShot] {
+        let key = ClearShotsKey(spin: spin, bag: bag, customBag: customBag, calibration: calibration)
+        if let known = clearShotsLock.withLock({ clearShotsCache[key] }) { return known }
+        let margin = (customBag?.sport ?? bag.sport) == .Pickleball ? 0.2 : netMargin
+        var shots: [ClearShot] = []
+        for aim in ProgramLevels.aim {
+            for angle in ProgramLevels.angle {
+                for speed in ProgramLevels.speed {
+                    let path = trajectory(speed, angle, aim, spin, bag, customBag: customBag)
+                    if path.hit || path.wallHit || path.clearance < margin { continue }
+                    let end = path.point(path.endTime)
+                    if end.z <= 0 { continue }
+                    shots.append(ClearShot(aim: aim, angle: angle, speed: speed, end: end))
+                }
+            }
+        }
+        clearShotsLock.withLock {
+            if clearShotsCache.count >= 40 { clearShotsCache.removeAll() }
+            clearShotsCache[key] = shots
+        }
+        return shots
     }
 
     /// Changes `previous`'s speed and elevation as little as possible.
@@ -692,24 +754,17 @@ enum ShotGeometry {
         let sport = customBag?.sport ?? bag.sport
         var chosen: Option? = nil
         let side = position.sideCentre(sport)
-        for aim in ProgramLevels.aim {
-            for angle in ProgramLevels.angle {
-                for speed in ProgramLevels.speed {
-                    let path = trajectory(speed, angle, aim, step.spin, bag, customBag: customBag)
-                    if path.hit || path.wallHit || path.clearance < (sport == .Pickleball ? 0.2 : netMargin) { continue }
-                    let end = path.point(path.endTime)
-                    if end.z <= 0 { continue }
-                    let inCourt = end.z <= courtHalf(sport) && abs(end.x) <= courtHalfWidth(sport)
-                    let inRow = CourtPosition.row(end.z, sport) == position.row
-                    let inTarget = inCourt && inRow && CourtPosition.column(end.x, end.z, sport) == position.column
-                    let depth = abs(end.z - position.depthCentre(sport))
-                    let levels = abs(speed - reference.speed) + abs(angle - reference.angle) / 5
-                    let option = Option(step: step.with { $0.speed = speed; $0.angle = angle; $0.aim = aim },
-                                        inTarget: inTarget, inCourt: inCourt, inRow: inRow, central: depth <= (sport == .Pickleball ? 0.6 : nearCentre),
-                                        levels: levels, distance: hypotf(depth, end.x - side))
-                    if chosen == nil || option.better(than: chosen!) { chosen = option }
-                }
-            }
+        for shot in clearShots(step.spin, bag, customBag) {
+            let end = shot.end
+            let inCourt = end.z <= courtHalf(sport) && abs(end.x) <= courtHalfWidth(sport)
+            let inRow = CourtPosition.row(end.z, sport) == position.row
+            let inTarget = inCourt && inRow && CourtPosition.column(end.x, end.z, sport) == position.column
+            let depth = abs(end.z - position.depthCentre(sport))
+            let levels = abs(shot.speed - reference.speed) + abs(shot.angle - reference.angle) / 5
+            let option = Option(step: step.with { $0.speed = shot.speed; $0.angle = shot.angle; $0.aim = shot.aim },
+                                inTarget: inTarget, inCourt: inCourt, inRow: inRow, central: depth <= (sport == .Pickleball ? 0.6 : nearCentre),
+                                levels: levels, distance: hypotf(depth, end.x - side))
+            if chosen == nil || option.better(than: chosen!) { chosen = option }
         }
         return chosen
     }

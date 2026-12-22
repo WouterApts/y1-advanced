@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.editor
 
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.Drill
 import y1.advanced.app.data.DrillState
 import y1.advanced.app.data.RandomGraph
@@ -391,11 +392,11 @@ fun RandomDrillEditor(drill: Drill, isDraft: Boolean, change: (Drill) -> Unit, s
         "info" -> DynamicHelpDialog(showGuideOnOpen, onGuidePreferenceChange) { dialog = "" }
         "group" -> AlertDialog(onDismissRequest = { dialog = "" }, title = { Text("Group these shots?") },
             text = { Text("The group will use the outgoing connections of ${graph.shotName(graph.states.first { it.id == selected.first() })}.") },
-            confirmButton = { TextButton({ groupSelection(); dialog = "" }) { Text("Group") } },
+            confirmButton = { TextButton({ groupSelection(); dialog = "" }) { ButtonLabel("Group") } },
             dismissButton = { DialogDismissButton("Cancel") { dialog = "" } })
         "leave" -> if (isDraft) {
             AlertDialog(onDismissRequest = { dialog = "" }, title = { Text("Keep this draft?") },
-                confirmButton = { TextButton({ back() }) { Text("Keep draft") } },
+                confirmButton = { TextButton({ back() }) { ButtonLabel("Keep draft") } },
                 dismissButton = { DialogDismissButton("Discard") { discard(); back() } })
         } else {
             UnsavedChangesDialog(graph.states.isNotEmpty(),
@@ -447,7 +448,7 @@ private fun DynamicHelpDialog(showOnOpen: Boolean, onPreferenceChange: (Boolean)
             Checkbox(checked = !showOnOpen, onCheckedChange = null)
             Text("Don’t show this again", style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
         }
-    }, confirmButton = { TextButton(close) { Text("Got it") } })
+    }, confirmButton = { TextButton(close) { ButtonLabel("Got it") } })
 }
 
 @Composable

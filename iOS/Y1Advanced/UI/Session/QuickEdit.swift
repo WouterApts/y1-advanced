@@ -89,7 +89,8 @@ private struct SaveChoice: View {
         Button(action: action) {
             HStack(spacing: 16) {
                 Icon(icon).foregroundStyle(destructive ? palette.primary : palette.onSurfaceVariant)
-                Text(label).textStyle(Typo.titleMedium).foregroundStyle(destructive ? palette.primary : palette.onSurface)
+                Text(label).textStyle(Typo.titleMedium).oneLineButtonText()
+                    .foregroundStyle(destructive ? palette.primary : palette.onSurface)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 24).padding(.vertical, 8)

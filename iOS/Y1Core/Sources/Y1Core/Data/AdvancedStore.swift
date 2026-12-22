@@ -132,7 +132,9 @@ final class AdvancedStore {
 
     private(set) var welcome: Welcome
     private(set) var sport: Sport
-    private(set) var drills: [Drill] = []
+    private(set) var drills: [Drill] = [] { didSet { knownTags = nil } }
+    /// `allTags` until the drills change.
+    @ObservationIgnored private var knownTags: [String]?
     /// Favourites first, then the user's collections in the order they were made.
     private(set) var drillCollections: [DrillCollection] = []
     private(set) var collectionTipSeen: Bool
@@ -253,7 +255,14 @@ final class AdvancedStore {
 
     // MARK: Tags
 
-    var allTags: [String] { cleanTags(drills.flatMap(\.tags)) }
+    var allTags: [String] {
+        // Read before the kept tags, so a view that uses the tags still updates when the drills change.
+        let drills = drills
+        if let knownTags { return knownTags }
+        let tags = cleanTags(drills.flatMap(\.tags))
+        knownTags = tags
+        return tags
+    }
 
     var tagLibrary: TagLibrary { StoreTagLibrary(store: self) }
 

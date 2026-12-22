@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.home
 
+import y1.advanced.app.ui.theme.easedVerticalGradient
 import y1.advanced.app.R
 import y1.advanced.app.data.Sport
 import y1.advanced.app.ui.theme.homeTileCourt
@@ -89,13 +90,13 @@ internal fun TileArtwork(ground: TileGround, sport: Sport) {
             }
             val fill = when {
                 // Faded less than tennis, so the far baseline still reads as the court's end.
-                padelCourt || pickleballCourt -> Brush.verticalGradient(0f to court.copy(alpha = .45f), .35f to court,
+                padelCourt || pickleballCourt -> Brush.easedVerticalGradient(0f to court.copy(alpha = .45f), .35f to court,
                     startY = y(13.9f), endY = y(92f))
-                ground == TileGround.Court -> Brush.verticalGradient(0f to court.copy(alpha = 0f), .45f to court,
+                ground == TileGround.Court -> Brush.easedVerticalGradient(0f to court.copy(alpha = 0f), .45f to court,
                     startY = y(9f), endY = y(92f))
                 else -> SolidColor(court)
             }
-            val kitchenFill = Brush.verticalGradient(0f to kitchen.copy(alpha = .6f), .45f to kitchen,
+            val kitchenFill = Brush.easedVerticalGradient(0f to kitchen.copy(alpha = .6f), .45f to kitchen,
                 startY = y(28.7f), endY = y(49.7f))
             onDrawBehind {
                 drawPath(shape, fill)

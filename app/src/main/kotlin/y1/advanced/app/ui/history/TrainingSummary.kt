@@ -1,5 +1,7 @@
 package y1.advanced.app.ui.history
 
+import y1.advanced.app.ui.theme.easedVerticalGradient
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.CoverArt
 import y1.advanced.app.data.Drill
@@ -142,7 +144,7 @@ internal fun TrainingSummary(record: SessionRecord, sport: Sport, fresh: Boolean
     if (deleting) {
         AlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete from history?") },
             text = { Text(record.name) },
-            confirmButton = { TextButton({ deleting = false; delete() }) { Text("Delete") } },
+            confirmButton = { TextButton({ deleting = false; delete() }) { ButtonLabel("Delete") } },
             dismissButton = { DialogDismissButton("Keep it") { deleting = false } })
     }
     if (adding) CompletedTrainingSheet(trainings, sport, close = { adding = false }) { adding = false; addTo(it) }
@@ -168,7 +170,7 @@ private fun SummaryPicture(record: SessionRecord, sport: Sport, backdrop: CourtB
                     CourtCover(sport, Modifier.align(Alignment.BottomCenter).fillMaxWidth().aspectRatio(CoverAspect))
                 }
             } else TrainingCoverImage(record.cover, sport, Modifier.matchParentSize())
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to colors.background.copy(alpha = .5f),
+            Box(Modifier.matchParentSize().background(Brush.easedVerticalGradient(0f to colors.background.copy(alpha = .5f),
                 .34f to colors.background.copy(alpha = .2f), .6f to colors.background.copy(alpha = .3f),
                 .84f to colors.background.copy(alpha = .86f), 1f to colors.background)))
         }

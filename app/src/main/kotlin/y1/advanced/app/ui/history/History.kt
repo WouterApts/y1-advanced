@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.history
 
+import y1.advanced.app.ui.theme.easedVerticalGradient
 import y1.advanced.app.R
 import y1.advanced.app.data.BallsPoint
 import y1.advanced.app.data.CoverArt
@@ -599,7 +600,7 @@ private fun BallsChart(points: List<BallsPoint>, today: LocalDate, canScroll: Bo
                 close()
             }
             clipRect(right = head.x) {
-                drawPath(wash, Brush.verticalGradient(listOf(colors.secondary.copy(alpha = .18f),
+                drawPath(wash, Brush.easedVerticalGradient(listOf(colors.secondary.copy(alpha = .18f),
                     colors.secondary.copy(alpha = .02f)), startY = plotTop, endY = bottom))
                 drawPath(path, colors.secondary, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }

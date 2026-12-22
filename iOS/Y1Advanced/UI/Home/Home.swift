@@ -10,6 +10,8 @@ private let SelectionPad: CGFloat = 6
 private let SelectionPress: CGFloat = 0.03
 /// The tap's wash reaches a little past the selection's sides.
 private let SelectionWashBleed: CGFloat = 6
+/// The wash reaches this far above and below, so content in a corner stays inside its rounding.
+private let SelectionWashEnds: CGFloat = 4
 private let LineGap: CGFloat = 18
 private let TightGaps: CGFloat = 16
 private let BagLift: CGFloat = 26
@@ -96,7 +98,7 @@ struct HomeScreen: View {
                         : selection?.drill?.id == CUSTOM_ID ? "Start Quick Shot" : "Start drill"
                     PrimaryButton(label: label, action: onStart, large: true, icon: .play)
                 }
-                .background(LinearGradient(colors: [palette.background, palette.washFoot], startPoint: .top, endPoint: .bottom)
+                .background(LinearGradient(easedColors: [palette.background, palette.washFoot], startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea(edges: .bottom))
             }
         }
@@ -154,7 +156,7 @@ private struct SportSwitcher: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 10) {
-                Y1Mark(numeral: palette.onSurface).frame(width: 50, height: 34)
+                Y1Mark(numeral: palette.onSurface).frame(width: 47, height: 34)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Y1 Advanced").textStyle(Typo.brandTitle).foregroundStyle(palette.onSurface).lineLimit(1)
                     HStack(spacing: 0) {
@@ -176,7 +178,8 @@ private struct SportSwitcher: View {
     }
 }
 
-/// The surface band behind the selection, reaching past the page padding to the screen edges.
+/// The surface band behind the selection, reaching past the page padding to the screen edges. It ends in a plain line:
+/// only the tiles below, which are separate buttons, stand up from the page.
 private struct SelectionBand: View {
     @Environment(\.palette) private var palette
 
@@ -238,7 +241,7 @@ private struct SelectionPressStyle: ButtonStyle {
         let light = glow ? 0.9 : configuration.isPressed ? 0.45 : 0
         configuration.label
             .background(RoundedRectangle(cornerRadius: Radius.small).fill(wash.opacity(light))
-                .padding(.horizontal, -SelectionWashBleed))
+                .padding(.horizontal, -SelectionWashBleed).padding(.vertical, -SelectionWashEnds))
             .scaleEffect(configuration.isPressed || picked ? 1 - SelectionPress : 1)
             .animation(.easeOut(duration: configuration.isPressed ? 0.055 : 0.11), value: configuration.isPressed)
     }
@@ -298,8 +301,9 @@ private struct MachineHero: View {
                         .offset(y: -4)
                         .accessibilityHint("View Y1 connection")
                     } else {
-                        // An invisible copy of the reading and the name holds their space, so the pill sits where the
-                        // Connected pill does and the button stands in for the reading above it.
+                        // An invisible copy of the reading and the name holds their space, so the card stands where the
+                        // reading does once connected. Without Bluetooth there is nothing to connect with, so only the
+                        // Disconnected pill shows, where the Connected pill would.
                         ZStack {
                             VStack(spacing: 0) {
                                 BatteryReading(link: link, width: readingWidth, sport: sport)
@@ -307,9 +311,13 @@ private struct MachineHero: View {
                             }
                             .hidden()
                             .accessibilityHidden(true)
-                            if link.pending == nil && link.radio != .Missing { ConnectButton(onConnect: onConnect) }
+                            // As wide as the tiles below, so both its edges line up with them.
+                            if link.radio != .Missing { ConnectCard(link: link, onConnect: onConnect) }
                         }
-                        LinkPill(link: link, sport: sport).padding(.top, 3).padding(.bottom, 2).offset(y: -4)
+                        .frame(maxWidth: .infinity)
+                        if link.radio == .Missing {
+                            LinkPill(link: link, sport: sport).padding(.top, 3).padding(.bottom, 2).offset(y: -4)
+                        }
                     }
                 }
                 .frame(width: column)
@@ -429,27 +437,49 @@ private struct LinkPill: View {
     }
 }
 
-private struct ConnectButton: View {
+/// The Connect button and the connection state in one frosted card.
+private struct ConnectCard: View {
+    let link: LinkState
     let onConnect: () -> Void
     @Environment(\.palette) private var palette
 
     var body: some View {
+        let pending = link.pending != nil
         let shape = RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
         Button(action: onConnect) {
-            HStack(spacing: 6) {
-                Icon(.bluetooth, size: 20)
-                Text("Connect machine").textStyle(Typo.labelLarge)
+            FrostedPill(minHeight: 66, horizontalPadding: 12, shape: shape) {
+                ZStack {
+                    Circle().fill(LinearGradient(easedColors: [palette.homeConnectSheen, palette.homeConnect],
+                                                 startPoint: .top, endPoint: .bottom))
+                    if pending {
+                        ProgressView().tint(palette.onHomeConnect)
+                    } else {
+                        Icon(.bluetooth, size: 24).foregroundStyle(palette.onHomeConnect)
+                    }
+                }
+                .frame(width: 42, height: 42)
+                Spacer().frame(width: 11)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(pending ? "Connecting…" : "Connect")
+                        .textStyle(Typo.labelLarge.with { $0.size = 17; $0.lineHeight = 21 })
+                        .foregroundStyle(palette.onSurface)
+                        .oneLineButtonText()
+                    Text(pending ? "Looking for your Y1" : "Disconnected")
+                        .textStyle(Typo.labelMedium.with { $0.size = 14; $0.lineHeight = 17; $0.tracking = 0 })
+                        .foregroundStyle(palette.onSurfaceVariant)
+                        // San Francisco is wider than Roboto, so this line shrinks a little further than a button's.
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .padding(.trailing, pending ? 0 : 6)
+                Spacer(minLength: 0)
             }
-            .foregroundStyle(palette.onHomeConnect)
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .frame(minHeight: 56)
-            .background(shape.fill(LinearGradient(colors: [palette.homeConnectSheen, palette.homeConnect], startPoint: .top, endPoint: .bottom))
-                .shadow(color: .black.opacity(0.3), radius: 8, y: 4))
-            .overlay(shape.strokeBorder(LinearGradient(colors: [palette.homeConnectRim, palette.homeConnectRim.opacity(0.35)],
-                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
             .contentShape(shape)
         }
         .buttonStyle(PressScaleStyle())
+        .disabled(pending)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(pending ? "Connecting" : "Connect")
+        .accessibilityValue(pending ? "Looking for your Y1" : "Disconnected")
     }
 }
 
@@ -517,7 +547,7 @@ private struct TileStyle: ButtonStyle {
                     .blur(radius: 9 / 2)
                     .offset(x: 3, y: geo.size.height * 0.4 + 4)
             }
-            shape.fill(LinearGradient(colors: [palette.tileLedge, palette.tileLedgeFoot], startPoint: .top, endPoint: .bottom))
+            shape.fill(LinearGradient(easedColors: [palette.tileLedge, palette.tileLedgeFoot], startPoint: .top, endPoint: .bottom))
                 .padding(.top, TileLedge)
             configuration.label
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

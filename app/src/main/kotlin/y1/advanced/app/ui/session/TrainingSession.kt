@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.session
 
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.BallLimit
 import y1.advanced.app.data.Drill
@@ -287,7 +288,7 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
         PageTitle(training?.name ?: "Drill session", leave,
             section = training?.let { "Drill ${it.index + 1} of ${it.size}" }) {
             if (toggleMode != null && !ownsSession && (machine == null || direct)) {
-                TextButton(toggleMode) { Text(if (machine == null) "Use Y1" else "Preview") }
+                TextButton(toggleMode) { ButtonLabel(if (machine == null) "Use Y1" else "Preview") }
             }
         }
         training?.let { TrainingProgressBar(it.size, it.index, it.done, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) }
@@ -337,9 +338,9 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
     }
     val status = when {
         machine == null -> when {
-            running -> "Playing"
-            clock.runMs == 0L -> "Ready to play"
-            else -> "Paused"
+            running -> PlayingStatus
+            clock.runMs == 0L -> ReadyStatus
+            else -> PausedStatus
         }
         machine.connected == null -> machine.message ?: "Disconnected · Check the Y1"
         controlLimit != null -> controlLimit
@@ -353,13 +354,14 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
         }
         machine.noBall -> "Y1 reports no ball detected"
         program == null -> compiled.exceptionOrNull()?.message ?: "Check the shot settings."
-        direct && report?.state == FeedState.Idle -> "Ready to play"
-        running -> FeedingStatus
-        report?.state == FeedState.Paused -> "Y1 paused"
+        direct && report?.state == FeedState.Idle -> ReadyStatus
+        running -> PlayingStatus
+        report?.state == FeedState.Paused -> PausedStatus
         report?.state == FeedState.Idle -> "Y1 idle"
         else -> "Waiting for Y1 feeding status"
     }
-    val machineStatus = listOfNotNull(machine?.connected, status).joinToString(" · ")
+    // The button already shows ready, playing and paused, so only waits and problems get a line under it.
+    val notice = if (status in ButtonStatuses) "" else status
     // Buttons never take their look from [active], so a sliding screen does not change under the user. Each click
     // checks [active] itself.
     val view = LocalView.current
@@ -381,14 +383,14 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
                         model.togglePreview(sessionNow())
                         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                     }
-                    // Keep the same status line height as a connected Y1 session so the button stays in place.
-                    Text(if (running) "" else status, color = colors.onSurfaceVariant,
+                    // An empty line, so the button stands where it does with a Y1.
+                    Text(notice, color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium)
                 } else if (direct && machine.connected == null) {
                     SessionAction(Icons.Rounded.Bluetooth, "Reconnect", running = false, diameter = diameter,
-                        status = machineStatus, label = "Reconnect", tint = colors.bluetooth to colors.onBluetooth,
+                        status = status, label = "Reconnect", tint = colors.bluetooth to colors.onBluetooth,
                         enabled = active && !switching, ready = !switching, onClick = { if (active) reconnect() })
-                    Text(machineStatus, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Text(status, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 } else if (direct) {
                     val action = if (running) Y1Command.Pause else Y1Command.Play
                     // The Y1 drops the drill when it goes idle by itself, for example after Out of balls.
@@ -411,7 +413,7 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
                         control.permits(command, machine.feedReport.state, machine.noBall)
                     SessionAction(
                         icon = if (action == Y1Command.Pause) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        description = actionLabel, running = running, diameter = diameter, status = machineStatus,
+                        description = actionLabel, running = running, diameter = diameter, status = status,
                         enabled = active && ready, ready = ready
                     ) {
                         if (!active) return@SessionAction
@@ -424,11 +426,11 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
                             else -> connection.playback(command, program)
                         }
                     }
-                    // Normal feeding needs no line, but the line keeps its height so the button does not move.
-                    Text(if (status == FeedingStatus) "" else machineStatus, color = colors.onSurfaceVariant,
+                    // The line keeps its height when empty, so the button does not move.
+                    Text(notice, color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    Text(machineStatus, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Text(status, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     if (toggleMode != null && !ownsSession) SecondaryButton("Preview offline", toggleMode,
                         Modifier.fillMaxWidth(), minHeight = 64.dp, onWash = true) { Icon(Icons.Rounded.PlayArrow, null) }
                 }
@@ -749,4 +751,9 @@ private fun PlacementControls(drill: Drill?, visits: List<SessionVisit>, nodes: 
         next = {}, previous = {})
 } }
 
-private const val FeedingStatus = "Y1 reports active feeding"
+private const val ReadyStatus = "Ready to play"
+private const val PlayingStatus = "Playing"
+private const val PausedStatus = "Paused"
+
+/** The states the session button shows by itself. Screen readers still get them as the button's state. */
+private val ButtonStatuses = setOf(ReadyStatus, PlayingStatus, PausedStatus)

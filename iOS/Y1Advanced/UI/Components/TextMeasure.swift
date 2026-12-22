@@ -1,8 +1,49 @@
+import Synchronization
 import SwiftUI
 import UIKit
 
+/// Results of text measuring, kept because a view asks for the same ones each time its body runs. A text's size depends only
+/// on the key and on the system's Bold Text setting, and the cache empties when that setting changes.
+final class TextCache<Key: Hashable & Sendable, Value: Sendable>: Sendable {
+    private let values = Mutex<[Key: Value]>([:])
+    private let limit: Int
+
+    init(limit: Int) {
+        self.limit = limit
+        NotificationCenter.default.addObserver(forName: UIAccessibility.boldTextStatusDidChangeNotification, object: nil,
+                                               queue: nil) { [weak self] _ in self?.clear() }
+    }
+
+    func value(_ key: Key, make: () -> Value) -> Value {
+        if let known = values.withLock({ $0[key] }) { return known }
+        let made = make()
+        values.withLock {
+            if $0.count >= limit { $0.removeAll(keepingCapacity: true) }
+            $0[key] = made
+        }
+        return made
+    }
+
+    private func clear() { values.withLock { $0.removeAll() } }
+}
+
+private struct WidthKey: Hashable, Sendable {
+    let text: String
+    let style: TextStyle
+}
+
+private struct LayoutKey: Hashable, Sendable {
+    let text: String
+    let style: TextStyle
+    let width: CGFloat
+    let maxLines: Int
+}
+
+private let widthCache = TextCache<WidthKey, CGFloat>(limit: 4000)
+private let layoutCache = TextCache<LayoutKey, MeasuredText>(limit: 2000)
+
 /// How a text lays out at a width: its lines, its height, and whether it needed more than the lines allowed.
-struct MeasuredText {
+struct MeasuredText: Sendable {
     let lineCount: Int
     let height: CGFloat
     let overflow: Bool
@@ -12,6 +53,12 @@ struct MeasuredText {
 
 /// Lays `text` out with TextKit, as Compose's TextMeasurer does, so a view can choose a size before it draws.
 func measureText(_ text: String, _ style: TextStyle, width: CGFloat, maxLines: Int = 0) -> MeasuredText {
+    layoutCache.value(LayoutKey(text: text, style: style, width: width, maxLines: maxLines)) {
+        layoutText(text, style, width: width, maxLines: maxLines)
+    }
+}
+
+private func layoutText(_ text: String, _ style: TextStyle, width: CGFloat, maxLines: Int) -> MeasuredText {
     let paragraph = NSMutableParagraphStyle()
     paragraph.minimumLineHeight = style.lineHeight
     paragraph.maximumLineHeight = style.lineHeight
@@ -51,5 +98,12 @@ extension MeasuredText {
             if (before.isLetter || before.isNumber) && (after.isLetter || after.isNumber) { return false }
         }
         return true
+    }
+}
+
+/// The width of `text` in `style`, for layouts that fold before they place anything.
+func textWidth(_ text: String, _ style: TextStyle) -> CGFloat {
+    widthCache.value(WidthKey(text: text, style: style)) {
+        ceil((text as NSString).size(withAttributes: [.font: style.uiFont, .kern: style.tracking]).width)
     }
 }

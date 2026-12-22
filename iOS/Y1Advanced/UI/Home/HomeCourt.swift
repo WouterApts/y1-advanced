@@ -143,27 +143,27 @@ struct HomeCourt: View {
                 flat.translateBy(x: shadowAt.x, y: shadowAt.y)
                 flat.scaleBy(x: 1, y: 0.12)
                 flat.fill(Path(ellipseIn: CGRect(x: -radius, y: -radius, width: 2 * radius, height: 2 * radius)),
-                          with: .radialGradient(Gradient(colors: [.black.opacity(light ? 0.34 : 0.5), .clear]),
+                          with: .radialGradient(Gradient(easedColors: [.black.opacity(light ? 0.34 : 0.5), .clear]),
                                                 center: .zero, startRadius: 0, endRadius: radius))
                 let haze = colours.haze
                 let all = Path(CGRect(origin: .zero, size: size))
-                layer.fill(all, with: .linearGradient(Gradient(stops: [
+                layer.fill(all, with: .linearGradient(Gradient(easedStops: [
                     .init(color: haze.opacity(0.9), location: 0), .init(color: haze.opacity(0.42), location: 0.3),
                     .init(color: haze.opacity(0), location: 0.58)]),
                     startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-                layer.fill(all, with: .linearGradient(Gradient(stops: LeftHaze.map { .init(color: haze.opacity($0.1), location: $0.0) }),
+                layer.fill(all, with: .linearGradient(Gradient(easedStops: LeftHaze.map { .init(color: haze.opacity($0.1), location: $0.0) }),
                                                       startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)))
                 layer.fill(all, with: .tiledImage(Image("court_grain"), scale: grainScale))
                 let shadowTop: CGFloat = 6
                 layer.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: shadowTop)),
-                           with: .linearGradient(Gradient(colors: [.black.opacity(light ? 0.05 : 0.2), .clear]),
+                           with: .linearGradient(Gradient(easedColors: [.black.opacity(light ? 0.05 : 0.2), .clear]),
                                                  startPoint: .zero, endPoint: CGPoint(x: 0, y: shadowTop)))
                 // The foot of the court fades out along a slant, lower on the left.
                 let edgeMid = CGPoint(x: size.width / 2, y: size.height - BottomSlant / 2)
                 let length = hypot(-BottomSlant, size.width)
                 let normal = CGPoint(x: -BottomSlant / length, y: size.width / length)
                 layer.blendMode = .destinationIn
-                layer.fill(all, with: .linearGradient(Gradient(colors: [.black, .clear]),
+                layer.fill(all, with: .linearGradient(Gradient(easedColors: [.black, .clear]),
                                                       startPoint: CGPoint(x: edgeMid.x - normal.x * BottomFeather,
                                                                           y: edgeMid.y - normal.y * BottomFeather),
                                                       endPoint: edgeMid))
@@ -175,20 +175,35 @@ struct HomeCourt: View {
 
 /// A pill of frosted glass over the court. The system material blurs whatever is behind it, which is what Android
 /// draws by hand from a recorded layer of the court.
-struct FrostedPill<Content: View>: View {
+struct FrostedPill<Content: View, Outline: InsettableShape>: View {
     var minHeight: CGFloat = 34
     var horizontalPadding: CGFloat = 12
+    let shape: Outline
     @ViewBuilder let content: () -> Content
     @Environment(\.palette) private var palette
+
+    init(minHeight: CGFloat = 34, horizontalPadding: CGFloat = 12, shape: Outline,
+         @ViewBuilder content: @escaping () -> Content) {
+        self.minHeight = minHeight
+        self.horizontalPadding = horizontalPadding
+        self.shape = shape
+        self.content = content
+    }
 
     var body: some View {
         HStack(spacing: 0) { content() }
             .padding(.horizontal, horizontalPadding)
             .frame(minHeight: minHeight)
-            .background(Capsule().fill(palette.glassVeil))
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(LinearGradient(colors: [palette.glassRim, palette.glassRim.opacity(0.45)],
-                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .background(shape.fill(palette.glassVeil))
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(shape.strokeBorder(LinearGradient(easedColors: [palette.glassRim, palette.glassRim.opacity(0.45)],
+                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
+    }
+}
+
+extension FrostedPill where Outline == Capsule {
+    init(minHeight: CGFloat = 34, horizontalPadding: CGFloat = 12, @ViewBuilder content: @escaping () -> Content) {
+        self.init(minHeight: minHeight, horizontalPadding: horizontalPadding, shape: Capsule(), content: content)
     }
 }
 
@@ -202,7 +217,7 @@ struct FrostedDisc<Content: View>: View {
             .frame(width: size, height: size)
             .background(Circle().fill(palette.glassVeil))
             .background(.ultraThinMaterial, in: Circle())
-            .overlay(Circle().strokeBorder(LinearGradient(colors: [palette.glassRim, palette.glassRim.opacity(0.45)],
+            .overlay(Circle().strokeBorder(LinearGradient(easedColors: [palette.glassRim, palette.glassRim.opacity(0.45)],
                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
     }
 }

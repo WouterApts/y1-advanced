@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.components
 
+import y1.advanced.app.ui.theme.easedVerticalGradient
 import y1.advanced.app.ui.theme.buttonRim
 import y1.advanced.app.ui.theme.buttonShade
 import y1.advanced.app.ui.theme.buttonSheen
@@ -15,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -24,6 +26,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -39,9 +60,9 @@ internal fun Modifier.buttonFinish(raised: Boolean, fill: Color, shape: Shape, i
     val rim = colors.buttonRim
     val gradient = if (grey) listOf(fill, buttonShade(fill)) else listOf(colors.buttonSheen(fill), fill)
     return graphicsLayer { scaleX = press; scaleY = press }
-        .background(Brush.verticalGradient(gradient), shape)
+        .background(Brush.easedVerticalGradient(gradient), shape)
         .then(if (edge != null) Modifier.border(edge, shape)
-            else Modifier.border(1.dp, Brush.verticalGradient(listOf(rim, rim.copy(alpha = rim.alpha * .15f))), shape))
+            else Modifier.border(1.dp, Brush.easedVerticalGradient(listOf(rim, rim.copy(alpha = rim.alpha * .15f))), shape))
         .then(WithinConstraints)
 }
 
@@ -86,7 +107,7 @@ fun PrimaryButton(label: String, onClick: () -> Unit, enabled: Boolean = true, l
     ColouredButton(onClick, colors.primary, colors.onPrimary, Modifier.fillMaxWidth().heightIn(min = minHeight),
         enabled = enabled) {
         ButtonIcon(icon, large)
-        Text(label, style = buttonText(large))
+        ButtonLabel(label, style = buttonText(large))
     }
 }
 
@@ -147,7 +168,7 @@ fun SecondaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Mod
         fill = if (onWash) colors.surface else colors.surfaceContainerHighest,
         edge = edge ?: if (onWash) BorderStroke(1.dp, colors.outlineVariant) else null, contentPadding = contentPadding) {
         icon?.let { it(); Spacer(Modifier.width(6.dp)) }
-        Text(label, style = MaterialTheme.typography.labelLarge)
+        ButtonLabel(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -157,7 +178,7 @@ fun CreateButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
     val colors = MaterialTheme.colorScheme
     ColouredButton(onClick, colors.secondary, colors.onSecondary, modifier.fillMaxWidth().heightIn(min = buttonHeight(large))) {
         ButtonIcon(icon, large)
-        Text(label, style = buttonText(large))
+        ButtonLabel(label, style = buttonText(large))
     }
 }
 
@@ -172,6 +193,65 @@ fun MenuValueButton(onClick: () -> Unit, modifier: Modifier = Modifier, content:
 @Composable
 fun DialogDismissButton(label: String, onClick: () -> Unit) {
     TextButton(onClick, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
-        Text(label)
+        ButtonLabel(label)
     }
 }
+
+/**
+ * A button's text, always on one line. Where the button is too narrow, the text shrinks, down to [MinLabelScale] of its
+ * size, and only then is cut off with an ellipsis.
+ */
+@Composable
+fun ButtonLabel(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified,
+    style: TextStyle = LocalTextStyle.current) {
+    val measurer = rememberTextMeasurer()
+    val merged = LocalTextStyle.current.merge(style)
+    val ink = color.takeOrElse { merged.color.takeOrElse { LocalContentColor.current } }
+    // The layout chosen while measuring, read while drawing.
+    var shown by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val policy = remember(text, merged, measurer) {
+        object : MeasurePolicy {
+            fun full() = measurer.measure(text, merged, maxLines = 1, softWrap = false)
+
+            override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+                val full = full()
+                val fitted = if (full.size.width <= constraints.maxWidth) full
+                    else measurer.fitOneLine(text, merged, constraints.maxWidth)
+                shown = fitted
+                return layout(constraints.constrainWidth(fitted.size.width), constraints.constrainHeight(full.size.height)) {}
+            }
+            override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) =
+                full().size.width
+            override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) =
+                full().size.width
+            override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) =
+                full().size.height
+            override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) =
+                full().size.height
+        }
+    }
+    Layout(modifier.semantics { this.text = AnnotatedString(text) }.drawBehind {
+        shown?.let { layout ->
+            // A shrunk label keeps the height of the full one, so centre it.
+            drawText(layout, ink, Offset(0f, (size.height - layout.size.height) / 2f))
+        }
+    }, policy)
+}
+
+/** The largest size, down to [MinLabelScale], at which [text] fits [width] on one line, or that size cut off. */
+private fun TextMeasurer.fitOneLine(text: String, style: TextStyle, width: Int): TextLayoutResult {
+    val bounds = Constraints(maxWidth = width.coerceAtLeast(0))
+    var fitted: TextLayoutResult? = null
+    for (step in 1..LabelSteps) {
+        val scale = 1f - (1f - MinLabelScale) * step / LabelSteps
+        val smaller = style.copy(fontSize = style.fontSize * scale,
+            letterSpacing = style.letterSpacing.let { if (it.isSpecified) it * scale else it })
+        fitted = measure(text, smaller, TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = bounds)
+        if (!fitted.hasVisualOverflow) break
+    }
+    return fitted!!
+}
+
+private const val MinLabelScale = .8f
+
+private const val LabelSteps = 8

@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.library
 
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.AdvancedStore
 import y1.advanced.app.data.AllDrills
 import y1.advanced.app.data.BagFilterOption
@@ -314,7 +315,7 @@ fun Drills(store: AdvancedStore, selectedId: String, focusId: String?, created: 
                             selectedBorderColor = colors.secondary, selectedBorderWidth = 1.5.dp))
                 }
                 item(key = "clear-filters") {
-                    TextButton(::clearFilters) { Text("Clear") }
+                    TextButton(::clearFilters) { ButtonLabel("Clear") }
                 }
             }
             HorizontalDivider(color = colors.outlineVariant.copy(alpha = .7f))
@@ -330,14 +331,14 @@ fun Drills(store: AdvancedStore, selectedId: String, focusId: String?, created: 
             } else if (members != null && members.isEmpty()) item {
                 Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("No drills in this collection", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
-                    TextButton(editCollection) { Text("Add drills") }
+                    TextButton(editCollection) { ButtonLabel("Add drills") }
                 }
             } else if (visibleDrills.isEmpty()) item {
                 Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("No matching drills", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
                     // A search on its own is cleared from its own pill.
-                    if (hasActiveFilter) TextButton(::clearFilters) { Text("Clear filters") }
+                    if (hasActiveFilter) TextButton(::clearFilters) { ButtonLabel("Clear filters") }
                 }
             }
             items(visibleDrills, key = { it.id }) { drill ->
@@ -420,7 +421,7 @@ fun Drills(store: AdvancedStore, selectedId: String, focusId: String?, created: 
                     if (uses > 0) Text("Used in $uses ${if (uses == 1) "training" else "trainings"}.")
                 }
             },
-            confirmButton = { TextButton({ store.remove(it); deleting = null; if (openId == it.id) openId = null }) { Text("Delete") } },
+            confirmButton = { TextButton({ store.remove(it); deleting = null; if (openId == it.id) openId = null }) { ButtonLabel("Delete") } },
             dismissButton = { DialogDismissButton("Keep drill") { deleting = null } })
     }
 }
@@ -468,7 +469,7 @@ private fun DrillSortFilterSheet(sport: Sport, current: DrillSort, selectedType:
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("Sort & filter", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                 if (selectedType != null || activeBag != null || activeTags.isNotEmpty()) {
-                    TextButton(clearFilters) { Text("Clear filters") }
+                    TextButton(clearFilters) { ButtonLabel("Clear filters") }
                 }
             }
             Spacer(Modifier.height(12.dp))

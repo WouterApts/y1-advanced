@@ -1,5 +1,7 @@
 package y1.advanced.app.ui.editor
 
+import y1.advanced.app.ui.theme.easedVerticalGradient
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.Drill
 import y1.advanced.app.data.RandomGraph
 import y1.advanced.app.data.Sport
@@ -304,7 +306,7 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
         AlertDialog(onDismissRequest = { full = false }, containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("$MaxSequenceSteps targets at most") },
             text = { Text("The Y1 holds up to $MaxSequenceSteps targets in one sequence.") },
-            confirmButton = { TextButton({ full = false }) { Text("OK") } })
+            confirmButton = { TextButton({ full = false }) { ButtonLabel("OK") } })
     }
     if (renaming) {
         DrillNameDialog(if (isDraft) suggestedName else drill.name, nameTaken, close = { renaming = false }) { name ->
@@ -315,7 +317,7 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
     if (leaving) {
         if (isDraft) {
             AlertDialog(onDismissRequest = { leaving = false }, title = { Text("Keep this draft?") },
-                confirmButton = { TextButton({ leaving = false; back() }) { Text("Keep draft") } },
+                confirmButton = { TextButton({ leaving = false; back() }) { ButtonLabel("Keep draft") } },
                 dismissButton = { DialogDismissButton("Discard") { leaving = false; discard(); back() } })
         } else {
             UnsavedChangesDialog(drill.steps.isNotEmpty(),
@@ -565,7 +567,7 @@ fun TargetCourt(steps: List<Step>, targetModifier: (Int) -> Modifier = { Modifie
                         Offset(x(width / 2 + baseBounds[i]), base), 1.5.dp.toPx(), pathEffect = dash)
                 }
             }
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.White), startY = 0f, endY = y(1f)),
+            drawRect(Brush.easedVerticalGradient(listOf(Color.Transparent, Color.White), startY = 0f, endY = y(1f)),
                 blendMode = BlendMode.DstIn)
         }
         for (metres in bounds.subList(1, CourtPosition.rows)) {

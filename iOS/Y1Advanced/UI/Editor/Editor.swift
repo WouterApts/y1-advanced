@@ -58,7 +58,7 @@ struct SequenceEditor: View {
                         Caption(summary)
                     } court: {
                         TargetCourt(steps: drill.steps, sport: drill.placement.sport,
-                                    reachable: ShotGeometry.reachableTargets(drill.placement, drill.customBag)) { target in
+                                    reachable: ShotGeometry.cachedReachableTargets(drill.placement, drill.customBag)) { target in
                             guard hasRoom() else { return }
                             let step = ShotGeometry.newShot(CourtPosition.all[target - 1], drill.placement,
                                                             previous: drill.steps.last, customBag: drill.customBag)

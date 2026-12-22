@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.calibration
 
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.Sport
 import y1.advanced.app.geometry.CalibrationProfile
@@ -177,7 +178,7 @@ internal fun CalibrationScreen(
                 ColouredButton(fire, colors.primary, colors.onPrimary, Modifier.weight(1f).heightIn(min = 56.dp)) {
                     Icon(Icons.Rounded.PlayArrow, null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Launch", style = MaterialTheme.typography.labelLarge)
+                    ButtonLabel("Launch", style = MaterialTheme.typography.labelLarge)
                 }
             } else {
                 SecondaryButton("Launch", fire, Modifier.weight(1f), minHeight = 56.dp,
@@ -186,7 +187,7 @@ internal fun CalibrationScreen(
             val next: () -> Unit = { if (last) save() else index++ }
             when {
                 mark != null -> ColouredButton(next, colors.primary, colors.onPrimary, Modifier.weight(1f).heightIn(min = 56.dp)) {
-                    Text(if (last) "Save" else "Next", style = MaterialTheme.typography.labelLarge)
+                    ButtonLabel(if (last) "Save" else "Next", style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.width(6.dp))
                     Icon(if (last) Icons.Rounded.Check else Icons.Rounded.ChevronRight, null)
                 }
@@ -199,7 +200,7 @@ internal fun CalibrationScreen(
         AlertDialog(
             onDismissRequest = { confirmReset = false },
             title = { Text("Reset trajectory calibration?") },
-            confirmButton = { TextButton({ confirmReset = false; onReset() }) { Text("Reset") } },
+            confirmButton = { TextButton({ confirmReset = false; onReset() }) { ButtonLabel("Reset") } },
             dismissButton = { DialogDismissButton("Cancel") { confirmReset = false } }
         )
     }
@@ -225,7 +226,7 @@ internal fun CalibrationScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(dismiss) { Text("Got it") } }
+            confirmButton = { TextButton(dismiss) { ButtonLabel("Got it") } }
         )
     }
 }
@@ -566,7 +567,7 @@ private fun CalibrationSummary(profile: CalibrationProfile, machineName: String?
             ColouredButton(done, colors.primary, colors.onPrimary, Modifier.weight(1f).heightIn(min = 54.dp)) {
                 Icon(Icons.Rounded.Check, null)
                 Spacer(Modifier.width(6.dp))
-                Text("Done", style = MaterialTheme.typography.labelLarge)
+                ButtonLabel("Done", style = MaterialTheme.typography.labelLarge)
             }
         }
     }

@@ -35,6 +35,22 @@ private func splitAtNet(_ points: [CourtPoint]) -> ([CourtPoint], [CourtPoint]) 
     return (Array(points[..<split]) + [cross], [cross] + Array(points[split...]))
 }
 
+/// A flight as the preview draws it: its colour and its points on each side of the net.
+private struct FlightTrace {
+    let near: [CourtPoint]
+    let far: [CourtPoint]
+    let end: CourtPoint
+    let stopped: Bool
+    let color: Color
+
+    init(_ shot: PreviewShot) {
+        (near, far) = splitAtNet(shot.flight.points)
+        end = shot.flight.points.last!
+        stopped = shot.flight.stopped
+        color = stopped || shot.flight.landsShortOfNet ? CourtColor.grey : AdvancedRed
+    }
+}
+
 extension CourtCamera {
     init(_ size: CGSize, yaw: Float, tilt: Float, flights: [ShotFlight], sport: Sport = .Tennis, headroom: Float = 0) {
         self.init(width: Float(size.width), height: Float(size.height), yaw: yaw, tilt: tilt, flights: flights,
@@ -333,26 +349,12 @@ func sampleFlight(_ flight: ShotFlight, _ fraction: Float) -> CourtPoint {
     return CourtPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t)
 }
 
+/// The grey trace shows a miss on screen; this text is for VoiceOver.
 private func missStatus(_ flight: ShotFlight) -> String? {
     if flight.netHit { return "Estimated net hit" }
     if flight.wallHit { return "Estimated wall hit" }
     if flight.landsShortOfNet { return "Short of net" }
     return nil
-}
-
-struct MissStatus: View {
-    let text: String
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Icon(.warning, size: 16)
-            Text(text).textStyle(Typo.titleSmall)
-        }
-        .foregroundStyle(palette.onErrorContainer)
-        .padding(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 10))
-        .background(Capsule().fill(palette.errorContainer))
-    }
 }
 
 /// Rotation by dragging: across turns the court, down tilts it between almost flat and overhead. When `horizontalOnly`
@@ -472,9 +474,6 @@ struct FlightCourt: View {
         .frame(height: previewHeight)
         .frame(maxWidth: .infinity)
         .background(palette.surfaceContainerLow)
-        .overlay(alignment: .topTrailing) {
-            if let miss { MissStatus(text: miss).padding([.top, .trailing], 12) }
-        }
         .contentShape(Rectangle())
         .blocksContentSwipeBack()
         .gesture(dragGesture())
@@ -610,6 +609,9 @@ struct PresetFlightCourt<Header: View>: View {
             let status = missStatus(active.flight)
             let ghosts = shots.distinct(by: \.flight)
             let allFlights = ghosts.map(\.flight)
+            // Worked out here rather than in the canvas, which draws every frame.
+            let others = ghosts.filter { $0.flight != active.flight }.map(FlightTrace.init)
+            let activeHalves = FlightTrace(active)
             let targetBounds = CourtCamera.fittedBounds(yaw: yaw, tilt: tilt, flights: allFlights, sport: sport,
                                                         headroom: horizontalOnly ? InlineHeadroom : 0)
             let _ = cameraSpring.prepare(yaw: yaw, tilt: tilt, sport: sport, target: targetBounds)
@@ -623,26 +625,17 @@ struct PresetFlightCourt<Header: View>: View {
                                                  yaw: yaw, tilt: tilt, bounds: animatedBounds)
                         let painter = CourtPainter(context: context, camera: camera)
                         let end = active.flight.points.last!
-                        let others = ghosts.filter { $0.flight != active.flight }
                         painter.floor(sport, court)
-                        for ghost in others where !ghost.flight.stopped {
-                            let trace = ghost.flight.landsShortOfNet ? CourtColor.grey : AdvancedRed
-                            painter.drawLandingDisc(painter.landingDisc(ghost.flight.points.last!), trace, fillAlpha: 0.14, strokeAlpha: 0.32)
+                        for ghost in others where !ghost.stopped {
+                            painter.drawLandingDisc(painter.landingDisc(ghost.end), ghost.color, fillAlpha: 0.14, strokeAlpha: 0.32)
                         }
                         painter.shadow(active.flight, alpha: 0.24)
                         let bagNear = ShotGeometry.bagPose(bag, customBag).z <= 0
                         let backIsNear = cos(yaw) < 0
-                        func drawHalf(_ flight: ShotFlight, _ near: Bool, _ trace: Color, _ alpha: Double) {
-                            let (nearPts, farPts) = splitAtNet(flight.points)
-                            painter.arc(near ? nearPts : farPts, trace, alpha: alpha)
-                        }
                         func half(_ near: Bool) {
                             if near != backIsNear { painter.net(sport, court) }
-                            for ghost in others {
-                                let trace = ghost.flight.stopped || ghost.flight.landsShortOfNet ? CourtColor.grey : AdvancedRed
-                                drawHalf(ghost.flight, near, trace, 0.22)
-                            }
-                            drawHalf(active.flight, near, activeTrace, 1)
+                            for ghost in others { painter.arc(near ? ghost.near : ghost.far, ghost.color, alpha: 0.22) }
+                            painter.arc(near ? activeHalves.near : activeHalves.far, activeTrace)
                             if bagNear == near { painter.machineBag(bag, customBag) }
                         }
                         let ball: CourtPoint? = (LeadInSeconds...launchEnd).contains(t)
@@ -665,7 +658,6 @@ struct PresetFlightCourt<Header: View>: View {
                 .overlay(alignment: .topTrailing) {
                     let annotated = noteDrill.flatMap { $0.note.trimmed.isEmpty ? nil : $0 }
                     HStack(alignment: .top, spacing: 0) {
-                        if let status { MissStatus(text: status).padding(.top, 4) }
                         if let annotated {
                             DrillNoteButton(name: annotated.name.ifBlank("Untitled drill"), note: annotated.note, floating: true)
                                 .padding(.leading, 8)

@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.training
 
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.AdvancedStore
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.BasicShot
@@ -87,7 +88,7 @@ internal fun Playlist(store: AdvancedStore, training: Training, current: Int?, d
     val editable = !store.isBuiltInTraining(training.id)
     val items = remember(training, store.drills, store.presets) { store.itemsOf(training) }
     var editing by rememberSaveable(training.id) { mutableStateOf(editable && mode != PlaylistMode.View) }
-    var adding by rememberSaveable(training.id) { mutableStateOf(editable && mode == PlaylistMode.New) }
+    var adding by rememberSaveable(training.id) { mutableStateOf(false) }
     // Opening a card keeps the training's place. Start here in the card starts from that drill.
     val marked = (current ?: 0).coerceIn(0, (items.size - 1).coerceAtLeast(0))
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -301,7 +302,7 @@ internal fun Playlist(store: AdvancedStore, training: Training, current: Int?, d
                 Text("Built-in drills can’t be edited directly. This opens an editable copy of “${preset.name}” that you can save to My Drills.")
             },
             confirmButton = {
-                Button({ customizing = null; customize(preset) }) { Text("Copy & edit") }
+                Button({ customizing = null; customize(preset) }) { ButtonLabel("Copy & edit") }
             },
             dismissButton = { DialogDismissButton("Cancel") { customizing = null } }
         )
@@ -309,7 +310,7 @@ internal fun Playlist(store: AdvancedStore, training: Training, current: Int?, d
     if (deleting) {
         AlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete this training?") },
             text = { Text(training.name) },
-            confirmButton = { TextButton({ deleting = false; delete() }) { Text("Delete") } },
+            confirmButton = { TextButton({ deleting = false; delete() }) { ButtonLabel("Delete") } },
             dismissButton = { DialogDismissButton("Keep training") { deleting = false } })
     }
 }
@@ -448,7 +449,7 @@ private fun BallLimitDialog(initial: Int?, close: () -> Unit, save: (Int?) -> Un
     var balls by rememberSaveable { mutableStateOf(initial) }
     AlertDialog(onDismissRequest = close, containerColor = MaterialTheme.colorScheme.surface, title = { Text("Balls") },
         text = { BallLimitStepper(balls, { balls = it }, Modifier.fillMaxWidth(), large = true) },
-        confirmButton = { TextButton({ save(balls) }) { Text("Done") } },
+        confirmButton = { TextButton({ save(balls) }) { ButtonLabel("Done") } },
         dismissButton = { DialogDismissButton("Cancel", close) })
 }
 

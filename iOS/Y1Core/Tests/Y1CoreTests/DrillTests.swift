@@ -185,4 +185,12 @@ final class DrillTests: XCTestCase {
         XCTAssertEqual(["Corner"], filterAndSortDrills(all, .Type, [], [], [corner.bagFilterKey]).map(\.name))
         XCTAssertEqual(["Corner", "Mid"], filterAndSortDrills(all, .Type, [], [], [onT.bagFilterKey, corner.bagFilterKey]).map(\.name))
     }
+
+    func testNamesSortWithoutCaseOrSpacesAndEqualNamesKeepTheirOrder() {
+        let drills = ["beta", " Alpha", "alpha", "Beta "].map { Drill($0, steps: [Step(1)]) }
+        func names(_ sort: DrillSort) -> [String] { filterAndSortDrills(drills, sort, [], []).map(\.name) }
+        XCTAssertEqual([" Alpha", "alpha", "beta", "Beta "], names(.NameAsc))
+        XCTAssertEqual(["beta", "Beta ", " Alpha", "alpha"], names(.NameDesc))
+        XCTAssertEqual([" Alpha", "alpha", "beta", "Beta "], names(.Type))
+    }
 }

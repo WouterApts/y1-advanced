@@ -24,6 +24,12 @@ enum class DrillType(val label: String) {
     Sequence("Sequence"), Dynamic("Dynamic"), Custom("Quick Shot")
 }
 
+/**
+ * The longest name the name fields take. About this many characters fit in two lines of the selected drill on Home, at
+ * its smallest title size, on a 411 dp wide phone.
+ */
+internal const val DrillNameMaxLength = 60
+
 @Serializable
 data class Drill(
     val name: String,

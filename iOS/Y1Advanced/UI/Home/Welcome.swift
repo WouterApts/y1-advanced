@@ -7,7 +7,7 @@ struct WelcomeDialog: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Y1Mark(numeral: palette.onSurface).frame(width: 64, height: 44)
+            Y1Mark(numeral: palette.onSurface).frame(width: 61, height: 44)
             Spacer().frame(height: 18)
             Text("Welcome to Y1 Advanced!").textStyle(Typo.headlineSmall).foregroundStyle(palette.onSurface)
                 .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
@@ -107,7 +107,7 @@ struct SportChoice: View {
                     let fadeEnd: CGFloat = width < defaultWidth ? 0.30 : 0.5
                     TileArtwork(ground: .court, sport: sport)
                         .frame(width: width, height: height)
-                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white, location: fadeEnd)],
+                        .mask(LinearGradient(easedStops: [.init(color: .clear, location: 0), .init(color: .white, location: fadeEnd)],
                                              startPoint: .leading, endPoint: .trailing))
                         .position(x: geo.size.width + 10 - width / 2, y: geo.size.height - height / 2)
                 }

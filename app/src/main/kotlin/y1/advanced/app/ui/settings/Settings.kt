@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.settings
 
+import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.AdvancedStore
 import y1.advanced.app.data.KitchenStyle
 import y1.advanced.app.data.LibraryBackup
@@ -276,7 +277,7 @@ private fun SettingsContent(
                 TextButton(onClick = {
                     confirmReset = false
                     onResetCalibration()
-                }) { Text("Reset") }
+                }) { ButtonLabel("Reset") }
             },
             dismissButton = { DialogDismissButton("Cancel") { confirmReset = false } }
         )
@@ -284,9 +285,11 @@ private fun SettingsContent(
 }
 
 @Composable
-internal fun SettingsGroup(title: String, rows: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsGroup(title: String?, rows: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Text(title, Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
+    // Without a title, as when the page's own title already says it, only a gap comes first.
+    if (title == null) Spacer(Modifier.height(20.dp))
+    else Text(title, Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
         style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
     Column(Modifier.fillMaxWidth().background(colors.surface)) {
         HorizontalDivider(color = colors.outlineVariant)

@@ -59,8 +59,3 @@ struct FlowLayout: Layout {
         return rows
     }
 }
-
-/// The width of `text` in `style`, for layouts that fold before they place anything.
-func textWidth(_ text: String, _ style: TextStyle) -> CGFloat {
-    ceil((text as NSString).size(withAttributes: [.font: style.uiFont, .kern: style.tracking]).width)
-}
