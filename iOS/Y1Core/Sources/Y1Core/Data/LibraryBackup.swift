@@ -89,15 +89,10 @@ func buildBackup(_ sport: Sport, _ allTrainings: [Training], _ allDrills: [Drill
     let requiredDrillIds = Set(chosenTrainings.flatMap { $0.entries.map(\.drillId) })
     let chosenDrills = allDrills.filter { selectedDrillIds.contains($0.id) || requiredDrillIds.contains($0.id) }
     let usedCustomIds = Set(chosenDrills.compactMap { $0.customBag?.id })
-    var customById: [String: CustomBagPosition] = [:]
-    var order: [String] = []
-    for bag in allCustomPositions.filter({ usedCustomIds.contains($0.id) }) + chosenDrills.compactMap(\.customBag)
-        where customById[bag.id] == nil {
-        customById[bag.id] = bag
-        order.append(bag.id)
-    }
+    let customPositions = (allCustomPositions.filter { usedCustomIds.contains($0.id) } + chosenDrills.compactMap(\.customBag))
+        .distinct(by: \.id)
     return LibraryBackup(version: LibraryBackup.CurrentVersion, sport: sport, exportedAt: now, trainings: chosenTrainings,
-                         drills: chosenDrills, customPositions: order.map { customById[$0]! })
+                         drills: chosenDrills, customPositions: customPositions)
 }
 
 private extension Drill {

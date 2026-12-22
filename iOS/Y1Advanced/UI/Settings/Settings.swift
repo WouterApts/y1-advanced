@@ -15,7 +15,7 @@ struct BackupDocument: FileDocument {
 func backupCountText(_ trainings: Int, _ drills: Int) -> String {
     var parts: [String] = []
     if trainings > 0 { parts.append(trainings == 1 ? "1 training" : "\(trainings) trainings") }
-    if drills > 0 { parts.append(drills == 1 ? "1 drill" : "\(drills) drills") }
+    if drills > 0 { parts.append(drillCountText(drills)) }
     return parts.joined(separator: " and ")
 }
 
@@ -117,9 +117,7 @@ struct SettingsScreen: View {
                     }
                     .padding(.bottom, 24)
                 }
-                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, on in
-                    scrolled = on
-                }
+                .marksScrolled($scrolled)
             }
             SnackbarView(host: snackbar).padding(4)
         }
@@ -325,7 +323,7 @@ struct ManageTagsScreen: View {
                             HStack(spacing: 12) {
                                 Text(tag).textStyle(Typo.titleMedium).foregroundStyle(palette.onSurface).lineLimit(1)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                Caption(uses == 1 ? "1 drill" : "\(uses) drills")
+                                Caption(drillCountText(uses))
                             }
                             .padding(.horizontal, 24).padding(.vertical, 8)
                             .frame(minHeight: 56)
@@ -337,9 +335,7 @@ struct ManageTagsScreen: View {
                 }
                 .padding(.bottom, 16)
             }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, on in
-                scrolled = on
-            }
+            .marksScrolled($scrolled)
         }
         .materialDialog(item: $editing) { tag in
             TagEditDialog(tag: tag, tags: tags, uses: library.uses(tag), close: { editing = nil },
@@ -400,7 +396,7 @@ struct BackupSelectionSheet: View {
                             let checked = selectedTrainings.contains(training.id)
                             let count = training.entries.count
                             PickRow(name: training.name.ifBlank("Untitled training"),
-                                    details: count == 1 ? "1 drill" : "\(count) drills", icon: .playlistPlay, checked: checked) {
+                                    details: drillCountText(count), icon: .playlistPlay, checked: checked) {
                                 if checked { selectedTrainings.remove(training.id) } else { selectedTrainings.insert(training.id) }
                             }
                         }
@@ -470,14 +466,8 @@ private struct CheckRow<Content: View>: View {
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: 0) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 2)
-                        .strokeBorder(checked ? palette.secondary : palette.onSurfaceVariant, lineWidth: 2)
-                        .background(RoundedRectangle(cornerRadius: 2).fill(checked ? palette.secondary : .clear))
-                        .frame(width: 18, height: 18)
-                    if checked { Icon(.check, size: 14).foregroundStyle(palette.onSecondary) }
-                }
-                .frame(width: 24, height: 24)
+                CheckboxMark(checked: checked, fill: palette.secondary, mark: palette.onSecondary)
+                    .frame(width: 24, height: 24)
                 Spacer().frame(width: 12)
                 content()
             }

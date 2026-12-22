@@ -47,7 +47,7 @@ private struct FlightTrace {
         (near, far) = splitAtNet(shot.flight.points)
         end = shot.flight.points.last!
         stopped = shot.flight.stopped
-        color = stopped || shot.flight.landsShortOfNet ? CourtColor.grey : AdvancedRed
+        color = shot.flight.missed ? CourtColor.grey : AdvancedRed
     }
 }
 
@@ -318,15 +318,14 @@ struct CourtPainter {
     }
 
     func dot(_ p: CourtPoint, _ color: Color, radius: CGFloat) {
-        let c = camera.point(p)
-        context.fill(Path(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius, width: 2 * radius, height: 2 * radius)), with: .color(color))
+        context.fill(circlePath(camera.point(p), radius), with: .color(color))
     }
 
     func ball(_ p: CourtPoint) {
         let c = camera.point(p)
         let scale = CGFloat(camera.perspective(p).clamped(0.65, 1.5))
         let radius = 4.8 * scale
-        let circle = Path(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius, width: 2 * radius, height: 2 * radius))
+        let circle = circlePath(c, radius)
         context.fill(circle, with: .color(CourtColor.ball))
         context.stroke(circle, with: .color(Ink), lineWidth: 1.2 * scale.clamped(0.8, 1.25))
     }
@@ -357,6 +356,13 @@ private func missStatus(_ flight: ShotFlight) -> String? {
     return nil
 }
 
+/// The yaw and tilt after a drag over `share` of the court's width or height.
+private func turned(_ yaw: Float, by share: CGFloat) -> Float {
+    (yaw + Float(share) * 4).truncatingRemainder(dividingBy: 2 * .pi)
+}
+
+private func tilted(_ tilt: Float, by share: CGFloat) -> Float { (tilt + Float(share) * 1.7).clamped(0.22, 1.54) }
+
 /// Rotation by dragging: across turns the court, down tilts it between almost flat and overhead. When `horizontalOnly`
 /// is true (as inside a scrollable drill list), a UIKit horizontal-only pan lets vertical drags scroll the list cleanly.
 private struct CourtRotation: ViewModifier {
@@ -376,7 +382,7 @@ private struct CourtRotation: ViewModifier {
             tracked.gesture(HorizontalPanGesture(onChanged: { tx in
                 let dx = tx - lastX
                 lastX = tx
-                yaw = (yaw + Float(dx / width) * 4).truncatingRemainder(dividingBy: 2 * .pi)
+                yaw = turned(yaw, by: dx / width)
             }, onEnded: {
                 lastX = 0
             }))
@@ -386,8 +392,8 @@ private struct CourtRotation: ViewModifier {
                     let dx = drag.translation.width - last.width
                     let dy = drag.translation.height - last.height
                     last = drag.translation
-                    yaw = (yaw + Float(dx / width) * 4).truncatingRemainder(dividingBy: 2 * .pi)
-                    tilt = (tilt + Float(dy / height) * 1.7).clamped(0.22, 1.54)
+                    yaw = turned(yaw, by: dx / width)
+                    tilt = tilted(tilt, by: dy / height)
                 }
                 .onEnded { _ in last = .zero })
         }
@@ -399,14 +405,13 @@ private extension View {
         modifier(CourtRotation(yaw: yaw, tilt: tilt, horizontalOnly: horizontalOnly))
     }
 
-    func courtAccessibility(_ label: String, yaw: Binding<Float>, tilt: Binding<Float>, startYaw: Float = DefaultYaw,
-                            startTilt: Float = DefaultTilt) -> some View {
+    func courtAccessibility(_ label: String, yaw: Binding<Float>, tilt: Binding<Float>) -> some View {
         accessibilityElement()
             .accessibilityLabel(label)
             .accessibilityAction(named: "Rotate left") { yaw.wrappedValue -= 0.3 }
             .accessibilityAction(named: "Rotate right") { yaw.wrappedValue += 0.3 }
             .accessibilityAction(named: "Overhead view") { yaw.wrappedValue = 0; tilt.wrappedValue = OverheadTilt }
-            .accessibilityAction(named: "Starting view") { yaw.wrappedValue = startYaw; tilt.wrappedValue = startTilt }
+            .accessibilityAction(named: "Starting view") { yaw.wrappedValue = DefaultYaw; tilt.wrappedValue = DefaultTilt }
     }
 }
 
@@ -434,7 +439,7 @@ struct FlightCourt: View {
         let sport = customBag?.sport ?? bag.sport
         let court = palette.shotCourt(sport)
         let flight = ShotGeometry.flight(speed, angle, aim, spin, bag, customBag: customBag)
-        let trace = flight.stopped || flight.landsShortOfNet ? CourtColor.grey : AdvancedRed
+        let trace = flight.missed ? CourtColor.grey : AdvancedRed
         let miss = missStatus(flight)
         let status = miss ?? label
         let previewHeight = (screenHeight() * 0.255).clamped(112, 265)
@@ -507,21 +512,12 @@ struct FlightCourt: View {
                 } else {
                     let dx = drag.translation.width - last.width
                     let dy = drag.translation.height - last.height
-                    yaw = (yaw + Float(dx / width) * 4).truncatingRemainder(dividingBy: 2 * .pi)
-                    tilt = (tilt + Float(dy / height) * 1.7).clamped(0.22, 1.54)
+                    yaw = turned(yaw, by: dx / width)
+                    tilt = tilted(tilt, by: dy / height)
                 }
                 last = drag.translation
             }
             .onEnded { _ in dragBag = nil; last = .zero }
-    }
-}
-
-/// The screen width for gestures that need the canvas width; the court previews span the screen.
-@MainActor
-enum UIScreenWidth {
-    static var value: CGFloat {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        return scene?.screen.bounds.width ?? 390
     }
 }
 
@@ -605,13 +601,12 @@ struct PresetFlightCourt<Header: View>: View {
             let flightDuration = flightDurationSeconds(active.flight, speed: playbackSpeed)
             let pulseDuration = shots.count > 1 ? MultiPulseSeconds : SinglePulseSeconds
             let launchEnd = LeadInSeconds + flightDuration
-            let activeTrace = active.flight.stopped || active.flight.landsShortOfNet ? CourtColor.grey : AdvancedRed
             let status = missStatus(active.flight)
             let ghosts = shots.distinct(by: \.flight)
             let allFlights = ghosts.map(\.flight)
             // Worked out here rather than in the canvas, which draws every frame.
             let others = ghosts.filter { $0.flight != active.flight }.map(FlightTrace.init)
-            let activeHalves = FlightTrace(active)
+            let activeTrace = FlightTrace(active)
             let targetBounds = CourtCamera.fittedBounds(yaw: yaw, tilt: tilt, flights: allFlights, sport: sport,
                                                         headroom: horizontalOnly ? InlineHeadroom : 0)
             let _ = cameraSpring.prepare(yaw: yaw, tilt: tilt, sport: sport, target: targetBounds)
@@ -635,7 +630,7 @@ struct PresetFlightCourt<Header: View>: View {
                         func half(_ near: Bool) {
                             if near != backIsNear { painter.net(sport, court) }
                             for ghost in others { painter.arc(near ? ghost.near : ghost.far, ghost.color, alpha: 0.22) }
-                            painter.arc(near ? activeHalves.near : activeHalves.far, activeTrace)
+                            painter.arc(near ? activeTrace.near : activeTrace.far, activeTrace.color)
                             if bagNear == near { painter.machineBag(bag, customBag) }
                         }
                         let ball: CourtPoint? = (LeadInSeconds...launchEnd).contains(t)
@@ -644,27 +639,22 @@ struct PresetFlightCourt<Header: View>: View {
                         let ballBehind = ball.map { ($0.z <= 0) == backIsNear } ?? false
                         if !active.flight.stopped {
                             let pulse = t > launchEnd ? max(0, 1 - (t - launchEnd) / pulseDuration) : 0
-                            painter.drawLandingDisc(painter.landingDisc(end), activeTrace, fillAlpha: 0.42 + 0.26 * pulse)
+                            painter.drawLandingDisc(painter.landingDisc(end), activeTrace.color, fillAlpha: 0.42 + 0.26 * pulse)
                         }
                         if let ball { painter.ballShadow(ball) }
                         half(backIsNear)
                         if let ball, ballBehind { painter.ball(ball) }
                         half(!backIsNear)
                         if let ball, !ballBehind { painter.ball(ball) }
-                        if active.flight.stopped { painter.dot(end, activeTrace, radius: 3) }
+                        if active.flight.stopped { painter.dot(end, activeTrace.color, radius: 3) }
                     }
                 }
                 .background(RoundedRectangle(cornerRadius: cornerRadius).fill(palette.surfaceContainerLow))
                 .overlay(alignment: .topTrailing) {
-                    let annotated = noteDrill.flatMap { $0.note.trimmed.isEmpty ? nil : $0 }
-                    HStack(alignment: .top, spacing: 0) {
-                        if let annotated {
-                            DrillNoteButton(name: annotated.name.ifBlank("Untitled drill"), note: annotated.note, floating: true)
-                                .padding(.leading, 8)
-                        }
+                    if let noteDrill, !noteDrill.note.trimmed.isEmpty {
+                        DrillNoteButton(name: noteDrill.name.ifBlank("Untitled drill"), note: noteDrill.note, floating: true)
+                            .padding(8)
                     }
-                    .padding(.top, annotated == nil ? 12 : 8)
-                    .padding(.trailing, annotated == nil ? 12 : 8)
                 }
                 .contentShape(Rectangle())
                 .courtRotation(yaw: $yaw, tilt: $tilt, horizontalOnly: horizontalOnly)

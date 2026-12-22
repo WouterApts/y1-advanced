@@ -20,8 +20,6 @@ extension Color {
         let c = components
         return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
     }
-
-    func alpha(_ value: Double) -> Color { opacity(value) }
 }
 
 /// Compose's `lerp(Color, Color, Float)`, mixing in sRGB.

@@ -91,7 +91,7 @@ let HeroFadeDepth: CGFloat = BottomSlant + BottomFeather + 8
 /// drawable-nodpi bitmap), so the grain stays this fine on every screen.
 let GrainScale: CGFloat = 1.6
 
-/// The tennis or padel court behind the machine on Home, drawn in perspective. `foot` is where the bag's base stands,
+/// The sport's court behind the machine on Home, drawn in perspective. `foot` is where the bag's base stands,
 /// in this view's coordinates.
 struct HomeCourt: View {
     let sport: Sport
@@ -142,7 +142,7 @@ struct HomeCourt: View {
                 var flat = layer
                 flat.translateBy(x: shadowAt.x, y: shadowAt.y)
                 flat.scaleBy(x: 1, y: 0.12)
-                flat.fill(Path(ellipseIn: CGRect(x: -radius, y: -radius, width: 2 * radius, height: 2 * radius)),
+                flat.fill(circlePath(.zero, radius),
                           with: .radialGradient(Gradient(easedColors: [.black.opacity(light ? 0.34 : 0.5), .clear]),
                                                 center: .zero, startRadius: 0, endRadius: radius))
                 let haze = colours.haze
@@ -173,6 +173,20 @@ struct HomeCourt: View {
     }
 }
 
+/// The finish of `FrostedPill` and `FrostedDisc`: a veil over the blurred court and a light rim fading downwards.
+private struct FrostedGlass<Outline: InsettableShape>: ViewModifier {
+    let shape: Outline
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        content
+            .background(shape.fill(palette.glassVeil))
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(shape.strokeBorder(LinearGradient(easedColors: [palette.glassRim, palette.glassRim.opacity(0.45)],
+                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
+    }
+}
+
 /// A pill of frosted glass over the court. The system material blurs whatever is behind it, which is what Android
 /// draws by hand from a recorded layer of the court.
 struct FrostedPill<Content: View, Outline: InsettableShape>: View {
@@ -180,7 +194,6 @@ struct FrostedPill<Content: View, Outline: InsettableShape>: View {
     var horizontalPadding: CGFloat = 12
     let shape: Outline
     @ViewBuilder let content: () -> Content
-    @Environment(\.palette) private var palette
 
     init(minHeight: CGFloat = 34, horizontalPadding: CGFloat = 12, shape: Outline,
          @ViewBuilder content: @escaping () -> Content) {
@@ -194,10 +207,7 @@ struct FrostedPill<Content: View, Outline: InsettableShape>: View {
         HStack(spacing: 0) { content() }
             .padding(.horizontal, horizontalPadding)
             .frame(minHeight: minHeight)
-            .background(shape.fill(palette.glassVeil))
-            .background(.ultraThinMaterial, in: shape)
-            .overlay(shape.strokeBorder(LinearGradient(easedColors: [palette.glassRim, palette.glassRim.opacity(0.45)],
-                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .modifier(FrostedGlass(shape: shape))
     }
 }
 
@@ -210,14 +220,10 @@ extension FrostedPill where Outline == Capsule {
 struct FrostedDisc<Content: View>: View {
     let size: CGFloat
     @ViewBuilder let content: () -> Content
-    @Environment(\.palette) private var palette
 
     var body: some View {
         ZStack { content() }
             .frame(width: size, height: size)
-            .background(Circle().fill(palette.glassVeil))
-            .background(.ultraThinMaterial, in: Circle())
-            .overlay(Circle().strokeBorder(LinearGradient(easedColors: [palette.glassRim, palette.glassRim.opacity(0.45)],
-                                                          startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .modifier(FrostedGlass(shape: Circle()))
     }
 }

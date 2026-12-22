@@ -18,21 +18,10 @@ let ArrivalWash = 0.55
 let BadgeOverhang: CGFloat = 7
 
 /// The card's open and close animation: Compose's FastOutSlowIn over 220 ms.
-let CardAnimation = Animation.timingCurve(0.4, 0, 0.2, 1, duration: Double(CardMillis) / 1000)
+let CardAnimation = Animation.fastOutSlowIn(duration: Double(CardMillis) / 1000)
 
 /// A deleted card fades while the others close the gap. It starts once the dialog that asked has faded.
-let DeleteAnimation = Animation.timingCurve(0.4, 0, 0.2, 1, duration: 0.2).delay(0.1)
-
-/// A press scales the card instead of showing a highlight.
-struct CardPressStyle: ButtonStyle {
-    var scale: CGFloat = CardPressScale
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1)
-            .animation(.easeOut(duration: configuration.isPressed ? 0.065 : 0.1), value: configuration.isPressed)
-    }
-}
+let DeleteAnimation = Animation.fastOutSlowIn(duration: 0.2).delay(0.1)
 
 /// Tracks a card's press-down bop (65 ms down, 100 ms up, matching Android's `rememberPressScale`). Touch-down inside a
 /// ScrollView waits 90 ms (matching Compose's `TapIndicationDelay`) so starting a scroll never shrinks the card, while a
@@ -161,7 +150,7 @@ struct DrillCard<Actions: View>: View {
         let showTargets = stats.isEmpty && (!targets.isEmpty || dynamic)
         let name = drill.name.ifBlank("Untitled drill")
         let spots = cardLandingSpots(drill, preset)
-        let sport = drill.customBag?.sport ?? drill.placement.sport
+        let sport = drill.sport
         let previewShown = inlinePreview && drill.runnable
         let active = expanded && previewShown ? playing.flatMap { playingIndex($0, targets, dynamic) } : nil
         let marked = selected && selectedEdge
@@ -237,7 +226,7 @@ struct DrillCard<Actions: View>: View {
         .animation(CardAnimation, value: expanded)
         .geometryGroup()
         .scaleEffect(press.pressed ? CardPressScale : 1)
-        .animation(.timingCurve(0.4, 0, 0.2, 1, duration: press.pressed ? 0.065 : 0.1), value: press.pressed)
+        .animation(.fastOutSlowIn(duration: press.pressed ? 0.065 : 0.1), value: press.pressed)
         .offset(y: lift)
         .task(id: expanded) {
             if expanded {
@@ -250,12 +239,6 @@ struct DrillCard<Actions: View>: View {
         }
         .onDisappear { press.reset() }
         .modifier(ArrivalTimeline(arriving: arriving, arrival: $arrival, lift: $lift))
-    }
-}
-
-extension DrillCard where Actions == EmptyView {
-    init(drill: Drill, selected: Bool, expanded: Bool, toggle: @escaping () -> Void, preset: Preset? = nil) {
-        self.init(drill: drill, selected: selected, expanded: expanded, toggle: toggle, preset: preset, actions: { _ in EmptyView() })
     }
 }
 
@@ -329,7 +312,6 @@ struct DrillCardHeader: View {
     var balls: Int? = nil
     var caption: String? = nil
     var expanded = false
-    var eyebrow: AnyView? = nil
     /// Quick Shots have no target trail, so an open card's note goes beside the mode and tags.
     var tagNote = ""
     @State private var textWidth: CGFloat = 0
@@ -345,7 +327,6 @@ struct DrillCardHeader: View {
             if courtLeft { court(courtLeft, height: sideHeight) }
             VStack(alignment: .leading, spacing: 0) {
                 Group {
-                    if let eyebrow { eyebrow }
                     if mark == .Eyebrow { DynamicEyebrow() }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { eyebrowHeight = $0 }
@@ -620,20 +601,6 @@ struct DrillMenu: View {
     }
 }
 
-/// A drill's name in the largest drill name size that fits two lines.
-struct DrillName: View {
-    let name: String
-    @State private var width: CGFloat = 0
-
-    var body: some View {
-        let style = width > 0 ? (Typo.drillNames.first { !measureText(name, $0, width: width, maxLines: 2).overflow } ?? Typo.drillNames.last!)
-            : Typo.drillNames[0]
-        Text(name).textStyle(style).lineLimit(2)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-    }
-}
-
 struct DrillPreviewPanel: View {
     let drill: Drill
     let preset: Preset?
@@ -733,7 +700,7 @@ struct DrillNoteButton: View {
                 }
                 .contentShape(Circle())
         }
-        .buttonStyle(CardPressStyle(scale: 0.92))
+        .buttonStyle(PressScaleStyle(scale: 0.92))
         .accessibilityLabel("View note for \(name)")
         .materialDialog(isPresented: $reading) {
             DrillNoteDialog(name: name, note: note) { reading = false }

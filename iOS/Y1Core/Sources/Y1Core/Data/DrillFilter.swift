@@ -26,13 +26,7 @@ func allBagFilterOptions(_ drills: [Drill], _ customPositions: [CustomBagPositio
     let usedBuiltIns = Set(drills.filter { $0.customBag == nil }.map(\.placement))
     let orderedBuiltIns = (sport.bagPositions + BagPosition.allCases.filter { usedBuiltIns.contains($0) }).distinct()
         .map { BagFilterOption(key: "builtin:\($0.name)", label: $0.description, builtIn: $0) }
-    var customById: [String: CustomBagPosition] = [:]
-    var order: [String] = []
-    for bag in customPositions + drills.compactMap(\.customBag) where customById[bag.id] == nil {
-        customById[bag.id] = bag
-        order.append(bag.id)
-    }
-    let orderedCustom = order.map { customById[$0]! }
+    let orderedCustom = (customPositions + drills.compactMap(\.customBag)).distinct(by: \.id)
         .enumerated().sorted { ($0.element.name.trimmed.lowercased(), $0.offset) < ($1.element.name.trimmed.lowercased(), $1.offset) }
         .map { BagFilterOption(key: "custom:\($0.element.id)", label: $0.element.name, customBag: $0.element) }
     return orderedBuiltIns + orderedCustom

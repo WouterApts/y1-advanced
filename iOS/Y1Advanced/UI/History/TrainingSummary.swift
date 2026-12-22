@@ -74,9 +74,7 @@ struct TrainingSummaryScreen: View {
                         .frame(minHeight: showsDrillPreview ? pageHeight : 0, alignment: .top)
                         .padding(.top, -statusHeight)
                     }
-                    .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, value in
-                        scrolled = value
-                    }
+                    .marksScrolled($scrolled)
                     .ignoresSafeArea(edges: .top)
                     // Content scrolled up meets the page colour behind the status bar, not the bar's icons.
                     if scrolled {
@@ -246,7 +244,7 @@ struct CompletedTrainingSheet: View {
                         Text("Add to completed training").textStyle(Typo.headlineSmall).foregroundStyle(palette.onSurface)
                             .accessibilityAddTraits(.isHeader)
                         if let selected {
-                            Text(selected == 1 ? "1 drill selected" : "\(selected) drills selected")
+                            Text("\(drillCountText(selected)) selected")
                                 .textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
                         }
                     }
@@ -254,12 +252,12 @@ struct CompletedTrainingSheet: View {
                     IconButton(.close, "Close", action: close)
                 }
                 .padding(.leading, 24).padding(.trailing, 8).padding(.top, 20)
-                ForEach(trainingsByDay, id: \.0) { day, list in
-                    Text(dayHeading(day, today: today, withMonth: true))
+                ForEach(groupedByDay(trainings), id: \.day) { group in
+                    Text(dayHeading(group.day, today: today, withMonth: true))
                         .textStyle(Typo.titleSmall).foregroundStyle(palette.onSurfaceVariant)
                         .accessibilityAddTraits(.isHeader)
                         .padding(EdgeInsets(top: 12, leading: 24, bottom: 4, trailing: 24))
-                    ForEach(list) { training in
+                    ForEach(group.records) { training in
                         Button { choose(training) } label: {
                             HStack(spacing: 14) {
                                 RecordThumb(record: training, sport: sport)
@@ -284,17 +282,6 @@ struct CompletedTrainingSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
-    }
-
-    private var trainingsByDay: [(Day, [SessionRecord])] {
-        var order: [Day] = []
-        var groups: [Day: [SessionRecord]] = [:]
-        for training in trainings {
-            let day = training.day()
-            if groups[day] == nil { order.append(day) }
-            groups[day, default: []].append(training)
-        }
-        return order.map { ($0, groups[$0]!) }
     }
 }
 

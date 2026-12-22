@@ -37,7 +37,7 @@ struct AddToTrainingSheet: View {
                                     .clipShape(RoundedRectangle(cornerRadius: Radius.small))
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(training.name).textStyle(Typo.titleMedium).lineLimit(1)
-                                    Caption(training.entries.count == 1 ? "1 drill" : "\(training.entries.count) drills")
+                                    Caption(drillCountText(training.entries.count))
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 let times = training.entries.filter { $0.drillId == drillId }.count

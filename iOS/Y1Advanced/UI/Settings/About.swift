@@ -46,9 +46,7 @@ struct AboutScreen: View {
                 }
                 .padding(.bottom, 24)
             }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, on in
-                scrolled = on
-            }
+            .marksScrolled($scrolled)
         }
     }
 }
@@ -99,9 +97,7 @@ struct LicenceScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(palette.surface)
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, on in
-                scrolled = on
-            }
+            .marksScrolled($scrolled)
         }
         .task(id: name) {
             blocks = await Task.detached { licenceBlocks(licence.text()) }.value

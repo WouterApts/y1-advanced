@@ -26,7 +26,6 @@ private struct DialogScrim<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @State private var shown = false
     @State private var keyboardHeight: CGFloat = 0
-    @Environment(\.palette) private var palette
 
     var body: some View {
         ZStack {
@@ -212,7 +211,7 @@ struct FilledButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(label).textStyle(Typo.labelLarge.with { $0.size = 14; $0.weight = .medium })
+            Text(label).textStyle(Typo.materialLabel)
                 .oneLineButtonText()
                 .padding(.horizontal, 24)
                 .frame(minHeight: 40)
@@ -225,11 +224,11 @@ struct FilledButton: View {
     }
 }
 
-/// A Material outlined text field: a 4 point outline whose label floats into the border once the field has focus or
-/// text. When `selectAllOnFocus` is set, focusing the field selects its text, as the Android dialogs preselect names.
 /// How many characters before the limit the count appears.
 private let CountFrom = 10
 
+/// A Material outlined text field: a 4 point outline whose label floats into the border once the field has focus or
+/// text. When `selectAllOnFocus` is set, focusing the field selects its text, as the Android dialogs preselect names.
 struct OutlinedTextField: View {
     let label: String
     @Binding var text: String
@@ -238,7 +237,6 @@ struct OutlinedTextField: View {
     var placeholder: String? = nil
     var autofocus = false
     var selectAllOnFocus = false
-    var capitalization: TextInputAutocapitalization = .sentences
     var leading: AppIcon? = nil
     var onSubmit: () -> Void = {}
     var maxLength: Int? = nil
@@ -256,7 +254,7 @@ struct OutlinedTextField: View {
                 TextField("", text: $text, prompt: placeholder.map { Text($0).foregroundStyle(palette.onSurfaceVariant) })
                     .textStyle(Typo.bodyLarge)
                     .foregroundStyle(palette.onSurface)
-                    .textInputAutocapitalization(capitalization)
+                    .textInputAutocapitalization(.sentences)
                     .submitLabel(.done)
                     .focused($focused)
                     .onSubmit(onSubmit)

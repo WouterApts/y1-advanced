@@ -65,6 +65,11 @@ struct SceneCamera {
     }
 }
 
+/// A circle to draw on a canvas.
+func circlePath(_ centre: CGPoint, _ radius: CGFloat) -> Path {
+    Path(ellipseIn: CGRect(x: centre.x - radius, y: centre.y - radius, width: 2 * radius, height: 2 * radius))
+}
+
 /// A rectangle on the ground.
 func sceneRect(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat) -> [ScenePoint] {
     [ScenePoint(x: x0, y: y0), ScenePoint(x: x1, y: y0), ScenePoint(x: x1, y: y1), ScenePoint(x: x0, y: y1)]

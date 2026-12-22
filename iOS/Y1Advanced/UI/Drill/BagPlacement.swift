@@ -166,9 +166,7 @@ func inlineBagHeight(_ line: CGFloat) -> CGFloat { (line - SideViewPen) * Inline
 /// Where the bag stands: a side view for a centred position, or the position's name for the others.
 struct BagCourt: View {
     let position: BagPosition
-    var labels = true
     var customBag: CustomBagPosition? = nil
-    var select: ((BagPosition) -> Void)? = nil
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -204,51 +202,31 @@ struct BagCourt: View {
 
     private var sideView: some View {
         let ink = palette.onSurfaceVariant
-        let compact = select == nil
         let sport = position.sport
         // At the net the bag stands on the player's side, so the side view shows that half mirrored.
-        let mirrored = compact && position == .CLOSE
+        let mirrored = position == .CLOSE
         return GeometryReader { geo in
             let width = geo.size.width
             let view = SideView(width)
-            ZStack(alignment: .topLeading) {
-                VStack(spacing: 0) {
-                    SideViewCanvas(position: position, compact: compact, mirrored: mirrored, ink: ink)
-                    if labels {
-                        ZStack(alignment: .topLeading) {
-                            ForEach(sideLabels(sport), id: \.text) { mark in
-                                let fraction = mark.fraction, label = mark.text
-                                let lw = sideLabelWidth(label)
-                                let at = mirrored ? width - view.x(fraction) : view.x(fraction)
-                                Text(label).textStyle(compact ? Typo.labelSmall : Typo.labelMedium).foregroundStyle(ink)
-                                    .lineLimit(1).frame(width: lw)
-                                    .offset(x: max(0, at - lw / 2))
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(spacing: 0) {
+                SideViewCanvas(position: position, mirrored: mirrored, ink: ink)
+                ZStack(alignment: .topLeading) {
+                    ForEach(sideLabels(sport), id: \.text) { mark in
+                        let fraction = mark.fraction, label = mark.text
+                        let lw = sideLabelWidth(label)
+                        let at = mirrored ? width - view.x(fraction) : view.x(fraction)
+                        Text(label).textStyle(Typo.labelSmall).foregroundStyle(ink)
+                            .lineLimit(1).frame(width: lw)
+                            .offset(x: max(0, at - lw / 2))
                     }
                 }
-                .padding(.vertical, 4)
-                if let select {
-                    let entries = centredBagPositions(sport)
-                    let centres = entries.map { view.x(sideFraction($0)) / width }
-                    HStack(spacing: 0) {
-                        ForEach(entries.indices, id: \.self) { i in
-                            let left = i == 0 ? 0 : (centres[i] + centres[i - 1]) / 2
-                            let right = i == entries.count - 1 ? 1 : (centres[i] + centres[i + 1]) / 2
-                            Color.clear.contentShape(Rectangle())
-                                .frame(width: max(0, (right - left) * width))
-                                .onTapGesture { select(entries[i]) }
-                                .accessibilityLabel(entries[i].description)
-                                .accessibilityAddTraits(position == entries[i] ? [.isButton, .isSelected] : .isButton)
-                        }
-                    }
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.vertical, 4)
         }
         .background(RoundedRectangle(cornerRadius: Radius.small).fill(ink.opacity(0.06)))
-        .accessibilityElement(children: compact ? .ignore : .contain)
-        .accessibilityLabel(compact ? "Bag position: \(position.description)" : "")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Bag position: \(position.description)")
     }
 }
 
@@ -258,14 +236,13 @@ struct BagSideLine: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        SideViewCanvas(position: position, compact: true, mirrored: position == .CLOSE, ink: palette.onSurfaceVariant, inline: true)
+        SideViewCanvas(position: position, mirrored: position == .CLOSE, ink: palette.onSurfaceVariant, inline: true)
             .accessibilityLabel("Bag position: \(position.description)")
     }
 }
 
 private struct SideViewCanvas: View {
     let position: BagPosition
-    let compact: Bool
     let mirrored: Bool
     let ink: Color
     var inline = false
@@ -277,8 +254,7 @@ private struct SideViewCanvas: View {
             let view = SideView(width, inline: inline)
             func at(_ fraction: CGFloat) -> CGFloat { mirrored ? width - view.x(fraction) : view.x(fraction) }
             let pen = SideViewPen
-            let radius: CGFloat = 5.5
-            let ground = max(0, size.height - (compact ? pen : radius + pen))
+            let ground = max(0, size.height - pen)
             let lineEnd = mirrored ? width - view.end : view.end
             let baseX = at(0)
             func line(_ a: CGPoint, _ b: CGPoint, _ color: Color, _ width: CGFloat) {
@@ -303,13 +279,6 @@ private struct SideViewCanvas: View {
             }
             let netX = at(1)
             line(CGPoint(x: netX, y: ground), CGPoint(x: netX, y: ground * 0.26), ink, 3)
-            if !compact {
-                for item in centredBagPositions(sport) where item != position {
-                    let c = CGPoint(x: view.x(sideFraction(item)), y: ground)
-                    context.stroke(Path(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius, width: 2 * radius, height: 2 * radius)),
-                                   with: .color(ink.opacity(0.7)), lineWidth: pen)
-                }
-            }
             // An inline view is as short as a line of text, so its bag takes more of the height to stay easy to see.
             let height = min(ground * (inline ? InlineBagShare : 0.64), 32)
             let halfWidth = height * BagAspect / 2
@@ -502,8 +471,8 @@ struct TopDownBagCourt: View {
             let ray = courtH * 0.34
             let rayEnd = CGPoint(x: bag.x + ray * CGFloat(sin(pose.yaw)), y: bag.y + ray * CGFloat(cos(pose.yaw)))
             line(bag, rayEnd, AdvancedRed.opacity(0.85), 1.6, round: true)
-            context.fill(Path(ellipseIn: CGRect(x: bag.x - 3.8, y: bag.y - 3.8, width: 7.6, height: 7.6)), with: .color(halo))
-            context.fill(Path(ellipseIn: CGRect(x: bag.x - 2.9, y: bag.y - 2.9, width: 5.8, height: 5.8)), with: .color(AdvancedRed))
+            context.fill(circlePath(bag, 3.8), with: .color(halo))
+            context.fill(circlePath(bag, 2.9), with: .color(AdvancedRed))
         }
     }
 }
@@ -772,7 +741,7 @@ struct FilterChip<Leading: View>: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if selected { Icon(.check, size: 16).foregroundStyle(palette.secondary) } else { leading() }
-                Text(label).textStyle(Typo.labelLarge.with { $0.size = 14; $0.weight = .medium })
+                Text(label).textStyle(Typo.materialLabel)
                     .oneLineButtonText()
                     .foregroundStyle(selected ? palette.onSecondaryContainer : palette.onSurfaceVariant)
             }
@@ -782,7 +751,7 @@ struct FilterChip<Leading: View>: View {
             .overlay(RoundedRectangle(cornerRadius: Radius.extraSmall)
                 .strokeBorder(selected ? palette.secondary : palette.outlineVariant, lineWidth: selected ? 1.5 : 1))
         }
-        .buttonStyle(CardPressStyle(scale: 0.96))
+        .buttonStyle(PressScaleStyle(scale: 0.96))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

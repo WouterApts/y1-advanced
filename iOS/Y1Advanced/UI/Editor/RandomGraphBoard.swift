@@ -107,9 +107,18 @@ private final class BoardTouchUIView: UIView {
         return index < visible ? state.members[index] : nil
     }
 
-    func cancelActiveGesture() {
+    private func cancelSingleTap() {
+        singleTapTask?.cancel()
+        singleTapTask = nil
+    }
+
+    private func cancelLongPress() {
         longPressTask?.cancel()
         longPressTask = nil
+    }
+
+    func cancelActiveGesture() {
+        cancelLongPress()
         let previous = mode
         mode = .idle
         activeTouch = nil
@@ -145,8 +154,7 @@ private final class BoardTouchUIView: UIView {
                     try? await Task.sleep(for: .milliseconds(Self.longPressMillis))
                     guard !Task.isCancelled, let self, self.activeTouch != nil,
                           case let .pendingNode(src, _, down) = self.mode, src.id == sourceId else { return }
-                    self.singleTapTask?.cancel()
-                    self.singleTapTask = nil
+                    self.cancelSingleTap()
                     self.mode = .linking(source: src)
                     self.snapshot?.onLinkBegan(src, down)
                 }
@@ -163,18 +171,15 @@ private final class BoardTouchUIView: UIView {
         switch mode {
         case let .pendingNode(source, _, down):
             if !snap.grouping && hypot(point.x - down.x, point.y - down.y) >= Self.nodeTouchSlop * invScale {
-                longPressTask?.cancel()
-                longPressTask = nil
-                singleTapTask?.cancel()
-                singleTapTask = nil
+                cancelLongPress()
+                cancelSingleTap()
                 mode = .moving(source: source)
                 snap.onMoveBegan(source, down)
                 snap.onMoveChanged(point)
             }
         case let .pendingBackground(down):
             if hypot(point.x - down.x, point.y - down.y) >= Self.panTouchSlop * invScale {
-                singleTapTask?.cancel()
-                singleTapTask = nil
+                cancelSingleTap()
                 mode = .panning(last: point)
                 snap.onPanBy(CGPoint(x: point.x - down.x, y: point.y - down.y))
             }
@@ -194,8 +199,7 @@ private final class BoardTouchUIView: UIView {
         guard let activeTouch, touches.contains(activeTouch) else { return }
         let point = boardPoint(of: activeTouch)
         let tapCount = activeTouch.tapCount
-        longPressTask?.cancel()
-        longPressTask = nil
+        cancelLongPress()
         let finished = mode
         mode = .idle
         self.activeTouch = nil
@@ -209,12 +213,10 @@ private final class BoardTouchUIView: UIView {
             break
         case let .pendingNode(source, member, _):
             if snap.grouping {
-                singleTapTask?.cancel()
-                singleTapTask = nil
+                cancelSingleTap()
                 snap.onPick(source, member)
             } else if tapCount >= 2 {
-                singleTapTask?.cancel()
-                singleTapTask = nil
+                cancelSingleTap()
                 snap.onDoubleTap()
             } else {
                 singleTapTask?.cancel()
@@ -228,12 +230,10 @@ private final class BoardTouchUIView: UIView {
         case .pendingBackground:
             if let route = snap.routePills.first(where: { $0.pill.insetBy(dx: -10, dy: -10).contains(point) }),
                let state = snap.states.first(where: { $0.id == route.sourceId }) {
-                singleTapTask?.cancel()
-                singleTapTask = nil
+                cancelSingleTap()
                 snap.onOpenConnections(state)
             } else if tapCount >= 2 {
-                singleTapTask?.cancel()
-                singleTapTask = nil
+                cancelSingleTap()
                 snap.onDoubleTap()
             }
         }
@@ -284,7 +284,7 @@ struct RandomGraphBoard: View {
                         while x < size.width {
                             var y = pan.y.truncatingRemainder(dividingBy: grid)
                             while y < size.height {
-                                context.fill(Path(ellipseIn: CGRect(x: x - 1, y: y - 1, width: 2, height: 2)), with: .color(palette.outlineVariant))
+                                context.fill(circlePath(CGPoint(x: x, y: y), 1), with: .color(palette.outlineVariant))
                                 y += grid
                             }
                             x += grid
@@ -305,7 +305,7 @@ struct RandomGraphBoard: View {
                             let end = hover.flatMap { centres[$0] } ?? onBoard(finger)
                             var line = Path(); line.move(to: from); line.addLine(to: end)
                             context.stroke(line, with: .color(palette.secondary), lineWidth: 3)
-                            context.fill(Path(ellipseIn: CGRect(x: end.x - 5, y: end.y - 5, width: 10, height: 10)), with: .color(palette.secondary))
+                            context.fill(circlePath(end, 5), with: .color(palette.secondary))
                         }
                     }
                     .accessibilityLabel("Drill pattern board")
@@ -409,7 +409,7 @@ struct RandomGraphBoard: View {
             // Wait for the shot editor to slide away, then bob the new node.
             Task {
                 try? await Task.sleep(for: .milliseconds(180))
-                withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.17)) { bob = -10 }
+                withAnimation(.fastOutSlowIn(duration: 0.17)) { bob = -10 }
                 try? await Task.sleep(for: .milliseconds(170))
                 withAnimation(.easeInOut(duration: 0.27)) { bob = 0 }
             }

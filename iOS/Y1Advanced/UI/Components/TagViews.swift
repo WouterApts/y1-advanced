@@ -240,7 +240,7 @@ struct TagSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             Divider().overlay(palette.outlineVariant.opacity(0.7)).padding(.top, 8)
-            BottomAction { PrimaryButton(label: "Done", action: finish) }
+            BottomAction { PrimaryButton(label: "Done", action: { dismiss() }) }
             Spacer().frame(height: 16)
         }
         .background(palette.surface)
@@ -276,8 +276,6 @@ struct TagSheet: View {
         chosen.append(typed)
         query = ""
     }
-
-    private func finish() { dismiss() }
 }
 
 /// A field that shows a drill's tags as pills and opens the tag sheet when tapped.
@@ -323,7 +321,7 @@ struct TagEditDialog: View {
         if confirming {
             AlertDialog(title: "Delete “\(tag)”?", container: palette.surface) {
                 DialogDismissButton("Cancel") { confirming = false }
-                TextButton(uses == 1 ? "Delete from 1 drill" : "Delete from \(uses) drills", action: delete)
+                TextButton("Delete from \(drillCountText(uses))", action: delete)
             }
         } else {
             VStack(alignment: .leading, spacing: 0) {
@@ -333,7 +331,7 @@ struct TagEditDialog: View {
                     Button { if uses > 0 { confirming = true } else { delete() } } label: {
                         HStack(spacing: 6) {
                             Icon(.trash, size: 18)
-                            Text("Delete").textStyle(Typo.labelLarge.with { $0.size = 14; $0.weight = .medium })
+                            Text("Delete").textStyle(Typo.materialLabel)
                         }
                         .padding(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 12))
                     }

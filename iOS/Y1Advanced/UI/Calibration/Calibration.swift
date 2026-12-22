@@ -172,7 +172,10 @@ private extension CalibrationSample {
     }
 }
 
-private func metres(_ value: CGFloat) -> String { String(format: "%.1f m", locale: Locale(identifier: "en_US"), abs(Double(value))) }
+/// Distances and angles are written with a decimal point, whatever the phone's region.
+private let UsNumbers = Locale(identifier: "en_US")
+
+private func metres(_ value: CGFloat) -> String { String(format: "%.1f m", locale: UsNumbers, abs(Double(value))) }
 
 /// `at` is in court metres: x to the right, y from the net towards the receiving baseline.
 private func bounceText(_ at: CGPoint) -> String {
@@ -269,10 +272,6 @@ private func line(_ context: GraphicsContext, _ color: Color, _ a: CGPoint, _ b:
                   dash: [CGFloat] = [], cap: CGLineCap = .butt) {
     var p = Path(); p.move(to: a); p.addLine(to: b)
     context.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: cap, dash: dash))
-}
-
-private func circle(_ center: CGPoint, _ r: CGFloat) -> Path {
-    Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
 }
 
 private func drawWholeCourt(_ context: GraphicsContext, _ size: CGSize, _ view: CourtView, _ colours: CourtPalette, _ pen: CGFloat) {
@@ -388,18 +387,18 @@ private struct CalibrationCourt: View {
             if !flight.stopped {
                 let ring = max(CGFloat(ShotGeometry.landingRadius) * view.scale, 12)
                 let at = view.pt(end.x, end.z)
-                context.fill(circle(at, ring), with: .color(.white.opacity(0.14)))
-                context.stroke(circle(at, ring), with: .color(.white.opacity(0.85)), style: StrokeStyle(lineWidth: 1.8, dash: [7, 6]))
+                context.fill(circlePath(at, ring), with: .color(.white.opacity(0.14)))
+                context.stroke(circlePath(at, ring), with: .color(.white.opacity(0.85)), style: StrokeStyle(lineWidth: 1.8, dash: [7, 6]))
             }
             if let mark {
                 let at = view.pt(mark.x, mark.y)
                 if dragging {
                     drawGuides(context, size, at: at, mark: mark, centre: view.pt(0, mark.y), net: view.pt(mark.x, 0), pill: colours.deep)
                 }
-                context.fill(circle(at, 14), with: .color(AdvancedRed.opacity(dragging ? 0.14 : 0.26)))
-                context.stroke(circle(at, 14), with: .color(AdvancedRed), lineWidth: 2.8)
-                context.fill(circle(at, 3), with: .color(AdvancedRed))
-                context.fill(circle(at, 1.5), with: .color(.white))
+                context.fill(circlePath(at, 14), with: .color(AdvancedRed.opacity(dragging ? 0.14 : 0.26)))
+                context.stroke(circlePath(at, 14), with: .color(AdvancedRed), lineWidth: 2.8)
+                context.fill(circlePath(at, 3), with: .color(AdvancedRed))
+                context.fill(circlePath(at, 1.5), with: .color(.white))
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
@@ -473,25 +472,25 @@ private struct CalibrationDemo: View {
                 let expected = frame.padel ? view.pt(CGFloat(0), 5.5) : view.pt(CGFloat(0), 7)
                 let actual = frame.padel ? view.pt(CGFloat(1), 6.6) : view.pt(CGFloat(1.2), 8.4)
                 line(context, .white.opacity(0.7), bag, expected, 1.3, dash: [5, 4])
-                context.stroke(circle(expected, 7), with: .color(.white.opacity(0.85)), style: StrokeStyle(lineWidth: 1.3, dash: [5, 4]))
+                context.stroke(circlePath(expected, 7), with: .color(.white.opacity(0.85)), style: StrokeStyle(lineWidth: 1.3, dash: [5, 4]))
                 // Animation stages: the ball flies from 0 to 0.35 and bounces from 0.35 to 0.5, a tap shows at 0.55, then
                 // the mark holds.
                 if t < 0.35 {
                     let u = t / 0.35
-                    context.fill(circle(CGPoint(x: bag.x + (actual.x - bag.x) * u, y: bag.y + (actual.y - bag.y) * u), 3.5),
+                    context.fill(circlePath(CGPoint(x: bag.x + (actual.x - bag.x) * u, y: bag.y + (actual.y - bag.y) * u), 3.5),
                                  with: .color(.white))
                 } else if t < 0.5 {
                     let u = (t - 0.35) / 0.15
-                    context.stroke(circle(actual, 3.5 + u * 9), with: .color(.white.opacity(1 - u)), lineWidth: 1.5)
+                    context.stroke(circlePath(actual, 3.5 + u * 9), with: .color(.white.opacity(1 - u)), lineWidth: 1.5)
                 }
                 if (0.55...0.7).contains(t) {
                     let u = (t - 0.55) / 0.15
-                    context.fill(circle(actual, 9 + u * 12), with: .color(.white.opacity(0.35 * (1 - u))))
+                    context.fill(circlePath(actual, 9 + u * 12), with: .color(.white.opacity(0.35 * (1 - u))))
                 }
                 if t >= 0.55 {
-                    context.fill(circle(actual, 9), with: .color(AdvancedRed.opacity(0.26)))
-                    context.stroke(circle(actual, 9), with: .color(AdvancedRed), lineWidth: 2)
-                    context.fill(circle(actual, 1.4), with: .color(.white))
+                    context.fill(circlePath(actual, 9), with: .color(AdvancedRed.opacity(0.26)))
+                    context.stroke(circlePath(actual, 9), with: .color(AdvancedRed), lineWidth: 2)
+                    context.fill(circlePath(actual, 1.4), with: .color(.white))
                 }
             }
         }
@@ -519,10 +518,9 @@ private struct CalibrationSummary: View {
             return hypot(Double(end.x), Double(end.z - ShotGeometry.bagZ(bag)))
         }
         let distance = (reach(profile) / reach(nil) - 1) * 100
-        let us = Locale(identifier: "en_US")
         let aimCentre = abs(profile.aimOffsetDeg) < 0.05 ? "Centre"
-            : profile.aimOffsetDeg < 0 ? String(format: "%.1f° left", locale: us, -profile.aimOffsetDeg)
-            : String(format: "%.1f° right", locale: us, profile.aimOffsetDeg)
+            : profile.aimOffsetDeg < 0 ? String(format: "%.1f° left", locale: UsNumbers, -profile.aimOffsetDeg)
+            : String(format: "%.1f° right", locale: UsNumbers, profile.aimOffsetDeg)
         let card = RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
         return VStack(spacing: 0) {
             PageTitle(title: TrajectoryCalibration.title, back: done, section: machineName)
@@ -585,7 +583,7 @@ private extension View {
     func entrance(_ shown: Bool, delay: Double) -> some View {
         opacity(shown ? 1 : 0)
             .offset(y: shown ? 0 : 14)
-            .animation(.timingCurve(0, 0, 0.2, 1, duration: 0.36).delay(delay), value: shown)
+            .animation(.linearOutSlowIn(duration: 0.36).delay(delay), value: shown)
     }
 }
 
@@ -614,10 +612,10 @@ private struct SavedCheck: View {
         .task {
             withAnimation(.spring(response: 0.36, dampingFraction: 0.55)) { pop = 1 }
             try? await Task.sleep(for: .milliseconds(160))
-            withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.3)) { tick = 1 }
+            withAnimation(.fastOutSlowIn(duration: 0.3)) { tick = 1 }
             try? await Task.sleep(for: .milliseconds(300))
             confirmHaptic()
-            withAnimation(.timingCurve(0, 0, 0.2, 1, duration: 0.7)) { ring = 1 }
+            withAnimation(.linearOutSlowIn(duration: 0.7)) { ring = 1 }
         }
     }
 }
@@ -660,7 +658,6 @@ private struct AverageMiss: View {
     }
 
     var body: some View {
-        let us = Locale(identifier: "en_US")
         VStack(spacing: 8) {
             Text("Average miss").textStyle(Typo.titleSmall).foregroundStyle(palette.onSurfaceVariant)
             HStack(spacing: 20) {
@@ -671,10 +668,10 @@ private struct AverageMiss: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(format: "Average miss: %.1f m before, %.1f m after", locale: us, before, after))
+        .accessibilityLabel(String(format: "Average miss: %.1f m before, %.1f m after", locale: UsNumbers, before, after))
         .task {
             try? await Task.sleep(for: .milliseconds(Int((summaryMissDelay + 0.22) * 1000)))
-            withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.7)) { shown = after }
+            withAnimation(.fastOutSlowIn(duration: 0.7)) { shown = after }
         }
     }
 }
@@ -692,7 +689,7 @@ private struct MissValue: View, Animatable {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(String(format: "%.1f m", locale: Locale(identifier: "en_US"), value))
+            Text(String(format: "%.1f m", locale: UsNumbers, value))
                 .textStyle(NumberStyle.large).foregroundStyle(tint).lineLimit(1)
             Text(label).textStyle(Typo.labelMedium).foregroundStyle(palette.onSurfaceVariant)
         }
@@ -700,7 +697,7 @@ private struct MissValue: View, Animatable {
 }
 
 private func signed(_ value: Double, _ decimals: Int, _ unit: String) -> String {
-    let text = String(format: "%.\(decimals)f", locale: Locale(identifier: "en_US"), abs(value))
+    let text = String(format: "%.\(decimals)f", locale: UsNumbers, abs(value))
     if Double(text) == 0 { return "0\(unit)" }
     return value < 0 ? "−\(text)\(unit)" : "+\(text)\(unit)"
 }

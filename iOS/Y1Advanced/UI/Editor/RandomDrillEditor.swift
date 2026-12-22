@@ -512,14 +512,7 @@ private struct DynamicHelpDialog: View {
         }) {
             Button { onPreferenceChange(!showOnOpen) } label: {
                 HStack(spacing: 8) {
-                    let checked = !showOnOpen
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 2)
-                            .strokeBorder(checked ? palette.primary : palette.onSurfaceVariant, lineWidth: 2)
-                            .background(RoundedRectangle(cornerRadius: 2).fill(checked ? palette.primary : .clear))
-                            .frame(width: 18, height: 18)
-                        if checked { Icon(.check, size: 14).foregroundStyle(palette.onPrimary) }
-                    }
+                    CheckboxMark(checked: !showOnOpen, fill: palette.primary, mark: palette.onPrimary)
                     Text("Don’t show this again").textStyle(Typo.bodyLarge).foregroundStyle(palette.onSurface)
                 }
                 .frame(minHeight: 48)

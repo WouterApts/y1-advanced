@@ -4,7 +4,6 @@ import Observation
 /// The first-start steps: pick a sport, then learn where to change it.
 enum Welcome: String, CaseIterable, Sendable { case ChooseSport, SportTip, Done }
 
-/// How drill cards show where the bag stands: written out, or as a small side view.
 let Favourites = "Favourites"
 let AllDrills = "All drills"
 
@@ -14,6 +13,7 @@ struct DrillCollection: Codable, Hashable, Sendable, Copyable {
     var ids: Set<String>
 }
 
+/// How drill cards show where the bag stands: written out, or as a small side view.
 enum BagStyle: String, CaseIterable, Sendable { case Graphic, Text }
 
 /// Playback speed of the flying ball in 3D previews.
@@ -582,7 +582,6 @@ final class AdvancedStore {
         write("seenMachines", seenMachines.sorted())
     }
 
-    /// The profile calibrated on `sport`'s court. Tennis profiles keep the machine's name as their key.
     func changeFeedSeconds(_ value: Bool) {
         feedSeconds = value
         prefs.set("feedSeconds", value)
@@ -593,6 +592,7 @@ final class AdvancedStore {
         prefs.set("kitchenStyle", value.rawValue)
     }
 
+    /// The profile calibrated on `sport`'s court. Tennis profiles keep the machine's name as their key.
     func calibrationFor(_ machine: String?, _ sport: Sport = .Tennis) -> CalibrationProfile? {
         machine.flatMap { calibrations[sport.key($0)] } ?? calibrations[sport.key("default")]
     }

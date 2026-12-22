@@ -51,56 +51,54 @@ struct HomeScreen: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    SportSwitcher(sport: sport) { sportMenu = true }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    IconButton(.settings, "Settings", tint: palette.onSurfaceVariant, action: onSettings)
-                }
-                .padding(.trailing, 6).padding(.top, 4)
-                .frame(minHeight: 58)
-                .headerBand()
-                // Drawn over the Start area, so the tiles' shadows can reach into it.
-                VStack(spacing: 0) {
-                    HeroLayout {
-                        MachineHero(link: link, onConnect: onConnect, sport: sport)
-                        HomeSelection(selection: selection, onClick: selection != nil ? onSelection : onTrainings)
-                        // Behind the hero and the selection, as Android places it with zIndex -1.
-                        SelectionBand().zIndex(-1)
-                    }
-                    .frame(maxHeight: .infinity)
-                    HStack(spacing: TileGap) {
-                        LibraryTile(title: "Training", description: trainingCount == 0 ? "Ready-to-play drills"
-                                    : trainingCount == 1 ? "1 saved training" : "\(trainingCount) saved trainings",
-                                    click: onTrainings) { TileArtwork(ground: .court, sport: sport) }
-                        LibraryTile(title: "My Drills", description: drillCount == 1 ? "1 saved drill" : "\(drillCount) saved drills",
-                                    click: onDrills) { TileArtwork(ground: .bounce, sport: sport) }
-                    }
-                    Spacer().frame(height: 10)
-                    HStack(spacing: TileGap) {
-                        LibraryTile(title: "New Drill", description: hasDraft ? "Continue draft" : "Pick your targets",
-                                    click: onProgram, artworkBottomPadding: 8) { TileImage(name: "tile_sequence") }
-                        LibraryTile(title: "Quick Shot", description: "Set up a feed", click: onQuick, artworkBottomPadding: 8) {
-                            TileImage(name: "tile_sliders")
-                        }
-                    }
-                }
-                .frame(maxWidth: 600)
-                .padding(.horizontal, PageSide)
-                .padding(.top, HeroTopGap)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .zIndex(1)
-                BottomAction {
-                    let label = selection?.training?.size == 0 ? "Open training"
-                        : selection?.training?.current != nil ? "Continue training"
-                        : selection == nil || selection?.training != nil ? "Start training"
-                        : selection?.drill?.id == CUSTOM_ID ? "Start Quick Shot" : "Start drill"
-                    PrimaryButton(label: label, action: onStart, large: true, icon: .play)
-                }
-                .background(LinearGradient(easedColors: [palette.background, palette.washFoot], startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea(edges: .bottom))
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                SportSwitcher(sport: sport) { sportMenu = true }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                IconButton(.settings, "Settings", tint: palette.onSurfaceVariant, action: onSettings)
             }
+            .padding(.trailing, 6).padding(.top, 4)
+            .frame(minHeight: 58)
+            .headerBand()
+            // Drawn over the Start area, so the tiles' shadows can reach into it.
+            VStack(spacing: 0) {
+                HeroLayout {
+                    MachineHero(link: link, onConnect: onConnect, sport: sport)
+                    HomeSelection(selection: selection, onClick: selection != nil ? onSelection : onTrainings)
+                    // Behind the hero and the selection, as Android places it with zIndex -1.
+                    SelectionBand().zIndex(-1)
+                }
+                .frame(maxHeight: .infinity)
+                HStack(spacing: TileGap) {
+                    LibraryTile(title: "Training", description: trainingCount == 0 ? "Ready-to-play drills"
+                                : trainingCount == 1 ? "1 saved training" : "\(trainingCount) saved trainings",
+                                click: onTrainings) { TileArtwork(ground: .court, sport: sport) }
+                    LibraryTile(title: "My Drills", description: drillCount == 1 ? "1 saved drill" : "\(drillCount) saved drills",
+                                click: onDrills) { TileArtwork(ground: .bounce, sport: sport) }
+                }
+                Spacer().frame(height: 10)
+                HStack(spacing: TileGap) {
+                    LibraryTile(title: "New Drill", description: hasDraft ? "Continue draft" : "Pick your targets",
+                                click: onProgram, artworkBottomPadding: 8) { TileImage(name: "tile_sequence") }
+                    LibraryTile(title: "Quick Shot", description: "Set up a feed", click: onQuick, artworkBottomPadding: 8) {
+                        TileImage(name: "tile_sliders")
+                    }
+                }
+            }
+            .frame(maxWidth: 600)
+            .padding(.horizontal, PageSide)
+            .padding(.top, HeroTopGap)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .zIndex(1)
+            BottomAction {
+                let label = selection?.training?.size == 0 ? "Open training"
+                    : selection?.training?.current != nil ? "Continue training"
+                    : selection == nil || selection?.training != nil ? "Start training"
+                    : selection?.drill?.id == CUSTOM_ID ? "Start Quick Shot" : "Start drill"
+                PrimaryButton(label: label, action: onStart, large: true, icon: .play)
+            }
+            .background(LinearGradient(easedColors: [palette.background, palette.washFoot], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea(edges: .bottom))
         }
         // Earlier versions saved a step that pointed out the sport switcher; the welcome now says where it is instead.
         .task(id: welcome) { if welcome == .SportTip { onWelcome(.Done) } }
@@ -336,7 +334,7 @@ private struct MachineHero: View {
                 .frame(minHeight: bagHeight - BagLift)
             }
         }
-        .frame(maxHeight: heroFullHeight(UIScreenWidth.value))
+        .frame(maxHeight: heroFullHeight(screenWidth()))
     }
 }
 
@@ -350,7 +348,6 @@ private struct BatteryReading: View {
     var body: some View {
         let percent = link.connected != nil ? link.batteryPercent : nil
         let loading = percent == nil && link.connected != nil && !link.batteryMissing
-        let label = percent.map { "\($0)%" } ?? "—"
         let base = NumberStyle.battery
         let iconSlot = base.size * 0.76
         // Room for a two-digit percentage until the first reading arrives, and below 10 %.
@@ -369,7 +366,7 @@ private struct BatteryReading: View {
                 (Text("\(percent)").textStyle(style) + Text("%").textStyle(NumberStyle.batteryPercent(style)))
                     .foregroundStyle(palette.onSurface).lineLimit(1)
             } else {
-                Text(label).textStyle(style).foregroundStyle(palette.onSurfaceVariant).lineLimit(1)
+                Text("—").textStyle(style).foregroundStyle(palette.onSurfaceVariant).lineLimit(1)
             }
         }
         .opacity(loading ? 0 : 1)
@@ -495,15 +492,6 @@ private struct ConnectCard: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(pending ? "Connecting" : "Connect")
         .accessibilityValue(pending ? "Looking for your Y1" : "Disconnected")
-    }
-}
-
-/// A small press scale for buttons that draw their own finish.
-struct PressScaleStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: configuration.isPressed ? 0.065 : 0.1), value: configuration.isPressed)
     }
 }
 

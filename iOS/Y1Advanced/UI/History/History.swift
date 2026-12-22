@@ -225,13 +225,13 @@ struct MonthKey: Hashable, Comparable {
     func day(_ number: Int) -> Day { Day(year: year, month: month, day: number) }
 }
 
-private struct DayGroup {
+struct DayGroup {
     let day: Day
     let records: [SessionRecord]
 }
 
 /// Groups records by day, keeping the order of first appearance as Kotlin's groupBy does.
-private func groupedByDay(_ records: [SessionRecord]) -> [DayGroup] {
+func groupedByDay(_ records: [SessionRecord]) -> [DayGroup] {
     var order: [Day] = []
     var groups: [Day: [SessionRecord]] = [:]
     for record in records {
@@ -410,7 +410,7 @@ private struct HistoryRow: View {
         let caption: String = {
             guard record.training else { return "Drill · \(startTime(record))" }
             let drills = record.complete
-                ? (record.drillCount == 1 ? "1 drill" : "\(record.drillCount) drills")
+                ? drillCountText(record.drillCount)
                 : "\(record.drillsPlayed) of \(record.drillCount) drills"
             return "Training · \(drills) · \(startTime(record))"
         }()
@@ -523,6 +523,8 @@ private let RevealSeconds = 1.3
 private let ScrubCountSeconds = 0.38
 private let ChartHeight: CGFloat = 210
 private let BallSize: CGFloat = 22
+/// The gap the chart leaves around the ball.
+private let BallRing: CGFloat = 2
 
 /// The chart's geometry for a width: axis texts, scale and the line from zero to today.
 private struct ChartFrame {
@@ -533,10 +535,9 @@ private struct ChartFrame {
     let first: Day
     let days: Int
     let top: Int
-    let line: BallsLine
+    private(set) var line = BallsLine([])
 
     init(points: [BallsPoint], today: Day, width: CGFloat, axisWidth: CGFloat, axisHeight: CGFloat) {
-        let ring: CGFloat = 2
         let total = points.last!.total
         let last = max(today, points.last!.day)
         first = points.first!.day
@@ -544,21 +545,15 @@ private struct ChartFrame {
         top = max(ballTicks(total).last!, 1)
         self.width = width
         left = axisWidth + 8
-        plotTop = BallSize / 2 + ring
+        plotTop = BallSize / 2 + BallRing
         bottom = ChartHeight - axisHeight - 6
-        let base = (left: left, bottom: bottom, plotTop: plotTop, first: first, days: days, top: top, width: width)
-        func x(_ day: Day) -> CGFloat {
-            let right = base.width - BallSize / 2 - ring
-            return base.left + (right - base.left) * CGFloat(day.epochDay - base.first.epochDay + 1) / CGFloat(base.days)
-        }
-        func y(_ balls: Int) -> CGFloat { base.bottom - (base.bottom - base.plotTop) * CGFloat(balls) / CGFloat(base.top) }
         line = BallsLine([LinePoint(x: left, y: bottom, balls: 0)]
                          + points.map { LinePoint(x: x($0.day), y: y($0.total), balls: CGFloat($0.total)) }
                          + [LinePoint(x: x(last), y: y(total), balls: CGFloat(total))])
     }
 
     func x(_ day: Day) -> CGFloat {
-        let right = width - BallSize / 2 - 2
+        let right = width - BallSize / 2 - BallRing
         return left + (right - left) * CGFloat(day.epochDay - first.epochDay + 1) / CGFloat(days)
     }
 
@@ -620,7 +615,7 @@ private struct BallsChart<Details: View>: View {
             guard ready, reveal == 0 else { return }
             counted = CGFloat(total)
             heatUp(true)
-            withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: RevealSeconds).delay(0.12)) {
+            withAnimation(.fastOutSlowIn(duration: RevealSeconds).delay(0.12)) {
                 reveal = 1
             } completion: {
                 if scrub == nil { heatUp(false) }
@@ -629,7 +624,7 @@ private struct BallsChart<Details: View>: View {
         .onChange(of: scrubbed) { _, point in
             if point != nil { tickHaptic(); heatUp(true) }
             let target = CGFloat(point?.total ?? total)
-            withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: ScrubCountSeconds)) {
+            withAnimation(.fastOutSlowIn(duration: ScrubCountSeconds)) {
                 counted = target
             } completion: {
                 if scrub == nil && reveal >= 1 { heatUp(false) }
@@ -728,12 +723,10 @@ private struct ChartPlot: View, Animatable {
                 var mark = Path()
                 mark.move(to: CGPoint(x: at.x, y: frame.plotTop)); mark.addLine(to: CGPoint(x: at.x, y: frame.bottom))
                 context.stroke(mark, with: .color(palette.onSurfaceVariant.opacity(0.5)), lineWidth: 1)
-                context.fill(Path(ellipseIn: CGRect(x: at.x - 6, y: at.y - 6, width: 12, height: 12)), with: .color(palette.surface))
-                context.fill(Path(ellipseIn: CGRect(x: at.x - 4, y: at.y - 4, width: 8, height: 8)), with: .color(palette.secondary))
+                context.fill(circlePath(at, 6), with: .color(palette.surface))
+                context.fill(circlePath(at, 4), with: .color(palette.secondary))
             }
-            let ring = BallSize / 2 + 2
-            context.fill(Path(ellipseIn: CGRect(x: head.x - ring, y: head.y - ring, width: ring * 2, height: ring * 2)),
-                         with: .color(palette.surface))
+            context.fill(circlePath(CGPoint(x: head.x, y: head.y), BallSize / 2 + BallRing), with: .color(palette.surface))
             context.draw(Image(ballMark), in: CGRect(x: head.x - BallSize / 2, y: head.y - BallSize / 2,
                                                        width: BallSize, height: BallSize))
         }

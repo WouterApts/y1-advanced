@@ -49,10 +49,7 @@ final class BackHandlers {
         return !topRoute.blocksNativePop && handlers[topRoute] == nil
     }
 
-    var allowsContentPop: Bool {
-        guard let topRoute else { return false }
-        return topRoute.allowsContentSwipe && !topRoute.blocksNativePop && handlers[topRoute] == nil
-    }
+    var allowsContentPop: Bool { allowsNativePop && allowsInterceptedContentSwipe }
 
     /// Whether an armed back handler may also be triggered by a mid-screen right swipe outside blocked controls
     /// (everything except live playback, which requires an intentional left-edge swipe).
@@ -233,7 +230,7 @@ extension View {
 /// zone (`edgeWidth`) anywhere, plus mid-screen touches outside blocked controls when the route permits content swipe;
 /// fails immediately in `touchesBegan` everywhere else so sliders, 3D courts, and the graph board incur zero latency.
 private final class SwipeBackPanGestureRecognizer: UIPanGestureRecognizer {
-    var edgeWidth: CGFloat = 22
+    private let edgeWidth: CGFloat = 22
     var allowsContentSwipe: (() -> Bool)?
     var isBlockedAt: ((UITouch) -> Bool)?
     private(set) var startedAtEdge = false

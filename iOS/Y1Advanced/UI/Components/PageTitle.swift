@@ -117,6 +117,13 @@ struct HeaderBand: ViewModifier {
 
 extension View {
     func headerBand(showDivider: Bool = false) -> some View { modifier(HeaderBand(showDivider: showDivider)) }
+
+    /// Keeps `scrolled` true while this scroll view is away from its top, for the divider under the page's header.
+    func marksScrolled(_ scrolled: Binding<Bool>) -> some View {
+        onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, now in
+            scrolled.wrappedValue = now
+        }
+    }
 }
 
 struct Caption: View {

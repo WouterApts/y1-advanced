@@ -154,12 +154,8 @@ private struct AppDialogs: ViewModifier {
 
     /// The full-screen warnings: before a live session and before each test shot.
     private var warningBinding: Binding<AppDialog?> {
-        Binding(get: {
-            switch app.dialog {
-            case .warning, .confirmTestShot, .confirmCalibrationShot: app.dialog
-            default: nil
-            }
-        }, set: { if $0 == nil, let dialog = app.dialog, isWarning(dialog) { app.dialog = nil } })
+        Binding(get: { app.dialog.flatMap { isWarning($0) ? $0 : nil } },
+                set: { if $0 == nil, let dialog = app.dialog, isWarning(dialog) { app.dialog = nil } })
     }
 
     private func isWarning(_ dialog: AppDialog) -> Bool {

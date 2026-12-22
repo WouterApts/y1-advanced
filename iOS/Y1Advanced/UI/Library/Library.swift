@@ -242,9 +242,7 @@ struct DrillsScreen: View {
                     .contentMargins(.horizontal, 16, for: .scrollContent)
                     .contentMargins(.bottom, 16 + max(barHeight, keyboardHeight), for: .scrollContent)
                     .scrollDismissesKeyboard(.interactively)
-                    .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, now in
-                        scrolled = now
-                    }
+                    .marksScrolled($scrolled)
                     .scrollPosition($position)
                     .opacity(placed ? 1 : 0)
                     .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, now in
@@ -358,9 +356,7 @@ struct DrillsScreen: View {
     }
 
     private func setFilter(_ change: (inout DrillFilter) -> Void) {
-        var next = store.drillFilter
-        change(&next)
-        store.drillFilter = next
+        store.drillFilter = store.drillFilter.with(change)
     }
 
     private func toggleTag(_ tag: String) {
@@ -440,7 +436,7 @@ private struct InputChip: View {
             HStack(spacing: 8) {
                 if bagIcon { BagIcon(width: 12, height: 15) }
                 else if let icon { Icon(icon, size: 16).foregroundStyle(palette.secondary) }
-                Text(label).textStyle(Typo.labelLarge.with { $0.size = 14; $0.weight = .medium }).lineLimit(1)
+                Text(label).textStyle(Typo.materialLabel).lineLimit(1)
                     .foregroundStyle(palette.onSecondaryContainer)
                 Icon(.close, size: 16).foregroundStyle(palette.secondary)
             }
@@ -549,8 +545,7 @@ private struct DrillSortFilterSheet: View {
             }
             Divider().overlay(palette.outlineVariant.opacity(0.7))
             BottomAction {
-                PrimaryButton(label: shownCount == 1 ? "Show 1 drill" : "Show \(shownCount) drills",
-                              action: dismiss, enabled: shownCount > 0)
+                PrimaryButton(label: "Show \(drillCountText(shownCount))", action: dismiss, enabled: shownCount > 0)
             }
             Spacer().frame(height: 16)
         }
@@ -609,7 +604,7 @@ private struct DrillSortFilterSheet: View {
                 } label: {
                     HStack(spacing: 6) {
                         BagIcon(width: 12, height: 15)
-                        Text(activeCustom?.label ?? "Custom").textStyle(Typo.labelLarge.with { $0.size = 14; $0.weight = .medium })
+                        Text(activeCustom?.label ?? "Custom").textStyle(Typo.materialLabel)
                         Icon(.dropDown, size: 18)
                     }
                     .foregroundStyle(activeCustom != nil ? palette.onPrimaryContainer : palette.onSurfaceVariant)

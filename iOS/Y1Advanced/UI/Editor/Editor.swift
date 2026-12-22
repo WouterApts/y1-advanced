@@ -49,22 +49,20 @@ struct SequenceEditor: View {
                     }
                 }
                 .headerBand()
-                ZStack(alignment: .bottom) {
-                    DrillEditorPane(expanded: $expanded, title: "Sequence", expandLabel: "Expand sequence",
-                                    aspect: courtAspect(drill.placement.sport)) {
-                        Caption(summary)
-                    } court: {
-                        TargetCourt(steps: drill.steps, sport: drill.placement.sport,
-                                    reachable: ShotGeometry.cachedReachableTargets(drill.placement, drill.customBag)) { target in
-                            guard hasRoom() else { return }
-                            let step = ShotGeometry.newShot(CourtPosition.all[target - 1], drill.placement,
-                                                            previous: drill.steps.last, customBag: drill.customBag)
-                            withAnimation(StepAnimation) { onChange(drill.with { $0.steps.append(step) }) }
-                            appendedId = step.id
-                        }
-                    } content: { extraHeight in
-                        rows(extraHeight)
+                DrillEditorPane(expanded: $expanded, title: "Sequence", expandLabel: "Expand sequence",
+                                aspect: courtAspect(drill.placement.sport)) {
+                    Caption(summary)
+                } court: {
+                    TargetCourt(steps: drill.steps, sport: drill.placement.sport,
+                                reachable: ShotGeometry.cachedReachableTargets(drill.placement, drill.customBag)) { target in
+                        guard hasRoom() else { return }
+                        let step = ShotGeometry.newShot(CourtPosition.all[target - 1], drill.placement,
+                                                        previous: drill.steps.last, customBag: drill.customBag)
+                        withAnimation(StepAnimation) { onChange(drill.with { $0.steps.append(step) }) }
+                        appendedId = step.id
                     }
+                } content: { extraHeight in
+                    rows(extraHeight)
                 }
                 .frame(maxHeight: .infinity)
                 Group {
@@ -221,7 +219,7 @@ struct SequenceEditor: View {
                     .onChange(of: appendedId) { _, id in
                         guard let id else { return }
                         // A new step comes in from below; the list scrolls just enough to show it.
-                        withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.45)) { scroller.scrollTo(id, anchor: .bottom) }
+                        withAnimation(.fastOutSlowIn(duration: 0.45)) { scroller.scrollTo(id, anchor: .bottom) }
                         appendedId = nil
                     }
                 }
@@ -306,9 +304,9 @@ private struct StepRow: View {
             try? await Task.sleep(for: .milliseconds(700))
             for side: CGFloat in [-1, 1] {
                 if Task.isCancelled { return }
-                withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.32)) { peek = side * 64 }
+                withAnimation(.fastOutSlowIn(duration: 0.32)) { peek = side * 64 }
                 try? await Task.sleep(for: .milliseconds(320 + 420))
-                withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.24)) { peek = 0 }
+                withAnimation(.fastOutSlowIn(duration: 0.24)) { peek = 0 }
                 try? await Task.sleep(for: .milliseconds(240 + 160))
             }
             if !Task.isCancelled { onHintDone() }

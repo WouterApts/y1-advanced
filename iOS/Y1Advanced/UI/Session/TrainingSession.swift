@@ -77,7 +77,9 @@ struct TrainingSessionScreen: View {
         model.reportProgress(direct ? control.y1Count : nil, now: sessionNow(), tell: progress)
     }
 
-    private var switching: Bool { (model.pendingLeave.flatMap { $0 != .Back ? $0 : nil } ?? (active ? nil : departed)) != nil }
+    /// The move to another drill, or to the summary, that is waiting for the Y1 or sliding away.
+    private var turning: PendingLeave? { model.pendingLeave.flatMap { $0 != .Back ? $0 : nil } ?? (active ? nil : departed) }
+    private var switching: Bool { turning != nil }
     private var canChange: Bool { !running && !model.playWhenLoaded && !reloadToPlay && !switching }
 
     private func navigate(_ action: PendingLeave) {
@@ -130,7 +132,6 @@ struct TrainingSessionScreen: View {
         let dynamicNodes = model.nodes
         let controlLimit = direct ? machine?.controlLimit(program!) : nil
         let ownsSession = control.configured || control.pending != nil || control.leaving
-        let turning = model.pendingLeave.flatMap { $0 != .Back ? $0 : nil } ?? (active ? nil : departed)
         let clock = session.clock
         // Until the Y1 reports a ball of this load, its first report still shows where the previous run stopped.
         let started = report?.state == .Active || report?.state == .Paused
@@ -163,8 +164,8 @@ struct TrainingSessionScreen: View {
                                       limitReached: limitReached, multi: multi, dynamicNodes: dynamicNodes,
                                       currentSlot: currentSlot)
             let controls = controlsView(diameter: diameter, status: status, notice: notice,
-                                        controlLimit: controlLimit, switching: switching, turning: turning, launched: launched,
-                                        limitReached: limitReached, toggleMode: toggleMode, ownsSession: ownsSession,
+                                        controlLimit: controlLimit, launched: launched, limitReached: limitReached,
+                                        toggleMode: toggleMode, ownsSession: ownsSession,
                                         goNext: goNext, goPrevious: goPrevious, goFinish: goFinish)
             if landscape {
                 HStack(spacing: 0) {
@@ -264,7 +265,7 @@ struct TrainingSessionScreen: View {
             .environment(\.palette, palette)
         }
         .materialDialog(item: Binding(get: { active && saveChanges != nil ? confirmLeave : nil },
-                                      set: { if $0 == nil { confirmLeave = nil } }), dismissOnScrim: true) { leaving in
+                                      set: { if $0 == nil { confirmLeave = nil } })) { leaving in
             if let saveChanges {
                 saveChanges({ confirmLeave = nil }, {
                     confirmLeave = nil
@@ -288,7 +289,7 @@ struct TrainingSessionScreen: View {
     // MARK: Parts
 
     private func sessionSelection() -> Selection? {
-        let summaryDrill = graph != nil && drill != nil ? drill!.with { $0.graph = graph; $0.steps = [] } : drill
+        let summaryDrill = graph != nil ? drill?.with { $0.graph = graph; $0.steps = [] } : drill
         guard var made = selectionOf(summaryDrill, preset, feeds: graph != nil ? nil : session.feeds) else { return nil }
         if randomized {
             made.randomized = true
@@ -386,7 +387,7 @@ struct TrainingSessionScreen: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.leading, 4).padding(.top, 12)
                     } else if direct, let link, let name = link.connected {
-                        let sport = selection.map { $0.customBag?.sport ?? $0.placement.sport } ?? .Tennis
+                        let sport = selection?.sport ?? .Tennis
                         MachineLine(name: name, percent: link.batteryPercent, batteryReadable: !link.batteryMissing, sport: sport)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.leading, 4).padding(.top, 12)
@@ -412,14 +413,13 @@ struct TrainingSessionScreen: View {
                 .padding(.horizontal, 16).padding(.vertical, 4)
                 .frame(minHeight: geo.size.height)
             }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, on in scrolled = on }
+            .marksScrolled($scrolled)
         }
     }
 
-    private func controlsView(diameter: CGFloat, status: String, notice: String, controlLimit: String?, switching: Bool,
-                              turning: PendingLeave?, launched: Int?, limitReached: Bool, toggleMode: (() -> Void)?,
-                              ownsSession: Bool, goNext: (() -> Void)?, goPrevious: (() -> Void)?,
-                              goFinish: (() -> Void)?) -> some View {
+    private func controlsView(diameter: CGFloat, status: String, notice: String, controlLimit: String?, launched: Int?,
+                              limitReached: Bool, toggleMode: (() -> Void)?, ownsSession: Bool,
+                              goNext: (() -> Void)?, goPrevious: (() -> Void)?, goFinish: (() -> Void)?) -> some View {
         VStack(spacing: 12) {
             if link == nil {
                 SessionAction(icon: running ? .pause : .play, description: running ? "Pause preview" : "Play preview",
@@ -599,7 +599,7 @@ private struct PlaybackWaves: View {
                 for index in 0..<2 {
                     let progress = (phase + Double(index) * 0.5).truncatingRemainder(dividingBy: 1)
                     let r = max(0, face + WaveReach * progress - stroke / 2)
-                    context.stroke(Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r)),
+                    context.stroke(circlePath(centre, r),
                                    with: .color(color.opacity(0.38 * (1 - progress))), lineWidth: stroke)
                 }
             }

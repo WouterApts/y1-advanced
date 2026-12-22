@@ -32,7 +32,7 @@ struct SelectionSummary: View {
             } else {
                 let source = selection.drill ?? selection.preset?.cardDrill()
                 let spots = source.map { cardLandingSpots($0, selection.preset) } ?? []
-                let sport = selection.customBag?.sport ?? selection.placement.sport
+                let sport = selection.sport
                 let sideView = settings.bagStyle == .Graphic && selection.customBag == nil && selection.placement.x == 0
                 SelectionLayout(courtWidth: HomeCourtHeight * LandingCourt.aspect(sport)) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -267,7 +267,7 @@ struct TargetTrail: View {
     @ViewBuilder private func tappable(_ i: Int, _ pill: some View) -> some View {
         if !dynamic, let onEdit {
             Button { onEdit(i) } label: { pill.contentShape(Capsule()) }
-                .buttonStyle(CardPressStyle(scale: 0.92))
+                .buttonStyle(PressScaleStyle(scale: 0.92))
                 .accessibilityHint("Edit shot \(i + 1)")
         } else {
             pill
@@ -451,13 +451,13 @@ struct SelectionCard: View {
 
     var body: some View {
         let mark: DynamicMark? = selection.drill?.graph != nil ? DynamicMark.current : nil
-        let green = palette.shotCourt(selection.customBag?.sport ?? selection.placement.sport).surface
+        let green = palette.shotCourt(selection.sport).surface
         let edge = mark == .Tint ? palette.secondary.opacity(0.45) : palette.outlineVariant
         let source = selection.drill ?? selection.preset?.cardDrill()
         let spots = source.map { cardLandingSpots($0, selection.preset) } ?? []
         VStack(alignment: .leading, spacing: 0) {
             DrillCardHeader(name: selection.name, placement: selection.placement, customBag: selection.customBag, spots: spots,
-                            sport: selection.customBag?.sport ?? selection.placement.sport,
+                            sport: selection.sport,
                             stats: selection.targets.isEmpty ? selection.stats : [], tags: selection.tags, mark: mark,
                             mode: selection.runMode, balls: selection.balls, caption: selection.note)
             if !selection.targets.isEmpty || selection.randomized {

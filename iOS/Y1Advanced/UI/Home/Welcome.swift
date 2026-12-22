@@ -56,7 +56,7 @@ private struct SportChoices: View {
                 SportChoice(sport: sport, current: sport == current) { choose(sport) }
                     .opacity(risen ? 1 : 0)
                     .offset(y: risen ? 0 : 14)
-                    .animation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.26).delay(0.04 + Double(index) * 0.055), value: risen)
+                    .animation(.fastOutSlowIn(duration: 0.26).delay(0.04 + Double(index) * 0.055), value: risen)
             }
         }
         .onAppear { risen = true }

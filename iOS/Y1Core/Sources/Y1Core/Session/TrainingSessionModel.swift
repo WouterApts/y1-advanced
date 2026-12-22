@@ -125,8 +125,6 @@ final class TrainingSessionModel {
         return cachedVisits
     }
 
-    var currentVisits: [SessionVisit] { visits(state) }
-
     func changeFeed(_ slot: Int, _ feed: Int, now: Int) {
         let (feeds, clock) = changeSessionFeed(visits(state), state.feeds, state.clock, now, slot, feed,
                                                nodes != nil ? visitNodes : [])

@@ -205,6 +205,8 @@ func copyName(_ base: String, _ taken: [String]) -> String {
 }
 
 extension Drill {
+    var sport: Sport { customBag?.sport ?? placement.sport }
+
     func syncCustomBag(_ updated: CustomBagPosition) -> Drill {
         customBag?.id == updated.id ? withBag(placement, updated) : self
     }

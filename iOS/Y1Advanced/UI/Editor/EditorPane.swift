@@ -45,7 +45,7 @@ struct DrillEditorPane<Actions: View, Court: View, Content: View>: View {
                     .allowsHitTesting(visible > 0)
                     .accessibilityHidden(visible <= 0)
                 VStack(spacing: 0) {
-                    header(wide: wide, extent: extent, visible: visible)
+                    header(wide: wide, extent: extent)
                     content(wide ? 0 : extent - visible)
                         .padding(.horizontal, contentInset)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -57,7 +57,7 @@ struct DrillEditorPane<Actions: View, Court: View, Content: View>: View {
         }
     }
 
-    private func header(wide: Bool, extent: CGFloat, visible: CGFloat) -> some View {
+    private func header(wide: Bool, extent: CGFloat) -> some View {
         let label = expanded ? "Show court" : expandLabel
         return HStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -98,7 +98,7 @@ struct DrillEditorPane<Actions: View, Court: View, Content: View>: View {
                     open = end < extent * 0.6
                 }
                 dragBase = nil
-                withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.22)) {
+                withAnimation(.fastOutSlowIn(duration: 0.22)) {
                     expanded = open
                     dragged = nil
                 }
@@ -112,7 +112,7 @@ struct DrillEditorPane<Actions: View, Court: View, Content: View>: View {
 
     private func toggle() {
         dragBase = nil
-        withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.22)) {
+        withAnimation(.fastOutSlowIn(duration: 0.22)) {
             dragged = nil
             expanded.toggle()
         }
@@ -143,14 +143,6 @@ func courtAspect(_ sport: Sport) -> CGFloat {
     case .Padel: PadelAspect
     case .Pickleball: PickleballAspect
     }
-}
-
-/// Where the editor draws `target`: x is the fraction of the court's width from the left sideline, and y is metres
-/// from the net.
-func targetSpot(_ target: Int, _ sport: Sport) -> CGPoint {
-    let position = CourtPosition.all[min(max(target, 1), CourtPosition.all.count) - 1]
-    let columns = sport == .Tennis ? ColumnFractions : PadelColumnFractions
-    return CGPoint(x: columns[position.column], y: CGFloat(position.depthCentre(sport)))
 }
 
 /// A finger dragged from one of the court's targets, in the `EditorSpace` coordinate space.

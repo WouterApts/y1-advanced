@@ -21,17 +21,16 @@ enum BallLimit {
     }
 }
 
-/// Preview timing only: Feed 1 to 9 spread over the 1.5 to 10 s per ball that the maker gives.
 struct SessionVisit: Hashable, Sendable, Copyable {
     var feed: Int
     var count: Int = 1
-
     var extraSeconds: Int = 0
 
     init(_ feed: Int, _ count: Int = 1, extraSeconds: Int = 0) {
         self.feed = feed; self.count = count; self.extraSeconds = extraSeconds
     }
 
+    /// Preview timing only: Feed 1 to 9 spread over the 1.5 to 10 s per ball that the maker gives.
     var waitMs: Int { 10_000 - (feed.clamped(1, 9) - 1) * 8_500 / 8 + max(extraSeconds, 0) * 1_000 }
     var durationMs: Int { waitMs * count.atLeast(1) }
 }

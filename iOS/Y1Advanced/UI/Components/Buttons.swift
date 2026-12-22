@@ -35,13 +35,24 @@ struct RaisedButtonStyle: ButtonStyle {
                     shape.stroke(edge.color, lineWidth: edge.width)
                 } else if enabled {
                     // AnyShape has no strokeBorder: a 1 pt stroke inset by half its width draws the same border.
-                    shape.stroke(LinearGradient(easedColors: [rim, rim.opacity(0.15 * 1)], startPoint: .top, endPoint: .bottom),
+                    shape.stroke(LinearGradient(easedColors: [rim, rim.opacity(0.15)], startPoint: .top, endPoint: .bottom),
                                  lineWidth: 1)
                         .padding(0.5)
                 }
             }
             .contentShape(shape)
             .scaleEffect(configuration.isPressed && enabled ? 0.97 : 1)
+            .animation(.easeOut(duration: configuration.isPressed ? 0.065 : 0.1), value: configuration.isPressed)
+    }
+}
+
+/// A small press scale, instead of a highlight, for buttons that draw their own finish.
+struct PressScaleStyle: ButtonStyle {
+    var scale: CGFloat = 0.97
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
             .animation(.easeOut(duration: configuration.isPressed ? 0.065 : 0.1), value: configuration.isPressed)
     }
 }
@@ -221,7 +232,7 @@ struct TextButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(label).textStyle(Typo.labelLarge.with { $0.weight = .medium; $0.size = 14 })
+            Text(label).textStyle(Typo.materialLabel)
                 .oneLineButtonText()
                 .padding(.horizontal, 12)
                 .frame(minHeight: 40)
@@ -265,6 +276,24 @@ struct IconButton: View {
         .buttonStyle(.plain)
         .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.foreground))
         .accessibilityLabel(label)
+    }
+}
+
+/// Material's checkbox, for a row that toggles as a whole.
+struct CheckboxMark: View {
+    let checked: Bool
+    let fill: Color
+    let mark: Color
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 2)
+                .strokeBorder(checked ? fill : palette.onSurfaceVariant, lineWidth: 2)
+                .background(RoundedRectangle(cornerRadius: 2).fill(checked ? fill : .clear))
+                .frame(width: 18, height: 18)
+            if checked { Icon(.check, size: 14).foregroundStyle(mark) }
+        }
     }
 }
 

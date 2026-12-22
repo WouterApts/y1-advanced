@@ -20,6 +20,7 @@ struct Selection: Hashable, Sendable, Copyable {
     var drill: Drill? = nil
     var preset: Preset? = nil
 
+    var sport: Sport { customBag?.sport ?? placement.sport }
     var label: String? { kind != name ? kind : nil }
 
     /// A quick shot's mode, which its tags show first. Nil for a drill with targets.

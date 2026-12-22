@@ -179,7 +179,7 @@ private struct MemberChip: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if chosen { Icon(.check, size: 16).foregroundStyle(palette.secondary) }
-                Text(label).textStyle(Typo.labelLarge.with { $0.size = 14; $0.weight = .medium })
+                Text(label).textStyle(Typo.materialLabel)
                     .oneLineButtonText()
                     .foregroundStyle(chosen ? palette.onSecondaryContainer : palette.onSurfaceVariant)
             }

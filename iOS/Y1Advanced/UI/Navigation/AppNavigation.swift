@@ -285,8 +285,7 @@ final class AppNavigation {
         if let mismatch = mismatch() { dialog = mismatch; return }
         switch connection.prepareTestShot(program) {
         case .disconnected: connect()
-        case let .busy(reason): dialog = .testShot(message: reason)
-        case let .invalid(reason): dialog = .testShot(message: reason)
+        case let .busy(reason), let .invalid(reason): dialog = .testShot(message: reason)
         case let .prepared(built): ready(built)
         }
     }
@@ -313,8 +312,6 @@ final class AppNavigation {
         if let trainingId = request.trainingId, !replace {
             store.playOuting(trainingId, entryId: request.entryId, now: epochMillis())
             store.select(trainingId)
-        }
-        if let trainingId = request.trainingId, !replace {
             if case .playlist = path.last {} else { path.append(.playlist(trainingId: trainingId)) }
         }
         let route = SessionRoute(drillId: request.drillId, presetId: request.presetId, seed: request.seed, live: live,

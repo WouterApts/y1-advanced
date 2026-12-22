@@ -18,7 +18,6 @@ struct EditStep: View {
     var copy: (() -> Void)? = nil
     var shots = 0
     var goTo: ((Int) -> Void)? = nil
-    @Environment(\.palette) private var palette
 
     var body: some View {
         let shown = ProgramLevels.supported(step)
@@ -120,7 +119,7 @@ struct ShotActionRow: View {
 
     var body: some View {
         // Keep "Test shot" on one line. Narrow phones drop its icon.
-        let roomy = copy == nil || UIScreenWidth.value >= 400
+        let roomy = copy == nil || screenWidth() >= 400
         HStack(spacing: 8) {
             IconButton(.trash, removeLabel, tint: palette.primary, action: remove)
             if let copy { IconButton(.copy, copyLabel, tint: palette.onSurfaceVariant, action: copy) }
@@ -316,7 +315,6 @@ private func levelLabel(_ value: Float, _ unit: String, _ style: TextStyle) -> T
 private let sliderNumber = TextStyle(size: 25, lineHeight: 29, weight: .bold, tabular: true)
 private let LabelWidth: CGFloat = 84
 
-/// A scale of levels that scrolls under a highlighted slot; the level in the slot is the value.
 private struct FeedSecondsKey: EnvironmentKey {
     static let defaultValue = false
 }
@@ -337,6 +335,7 @@ extension Detail {
     }
 }
 
+/// A scale of levels that scrolls under a highlighted slot; the level in the slot is the value.
 struct LevelSlider: View {
     let label: String
     let value: Float

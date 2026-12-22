@@ -61,12 +61,6 @@ extension KeyedDecodingContainer {
     }
 }
 
-/// Kotlin's `Float.toString()` for the values the app shows (one decimal or none): `2.5` and `10.0`.
-func kotlinFloatText(_ value: Float) -> String {
-    if value == value.rounded() { return String(format: "%.1f", Double(value)) }
-    return "\(value)"
-}
-
 /// Kotlin's data-class `copy`: `step.with { $0.count = 3 }`.
 protocol Copyable {}
 extension Copyable {

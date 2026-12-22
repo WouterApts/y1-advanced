@@ -1,12 +1,19 @@
 import SwiftUI
 import UIKit
 
+/// The screen's size in points. Nil before the app has a window scene.
+@MainActor
+private func screenSize() -> CGSize? {
+    UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.screen.bounds.size
+}
+
+/// The screen's width in points, as Compose's `LocalConfiguration.screenWidthDp`.
+@MainActor
+func screenWidth() -> CGFloat { screenSize()?.width ?? 390 }
+
 /// The screen's height in points, as Compose's `LocalConfiguration.screenHeightDp`.
 @MainActor
-func screenHeight() -> CGFloat {
-    let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-    return scene?.screen.bounds.height ?? 800
-}
+func screenHeight() -> CGFloat { screenSize()?.height ?? 800 }
 
 /// A light tick, as Android's CLOCK_TICK haptic.
 @MainActor
@@ -27,9 +34,7 @@ struct KeyboardHeightObserver: ViewModifier {
         content
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
                 guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-                let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-                let screenH = scene?.screen.bounds.height ?? end.maxY
-                height = max(0, screenH - end.minY)
+                height = max(0, (screenSize()?.height ?? end.maxY) - end.minY)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                 height = 0
@@ -133,6 +138,16 @@ struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
             return abs(v.x) > abs(v.y)
         }
     }
+}
+
+/// "1 drill", "2 drills".
+func drillCountText(_ count: Int) -> String { count == 1 ? "1 drill" : "\(count) drills" }
+
+extension Animation {
+    /// Compose's FastOutSlowInEasing over `duration` seconds.
+    static func fastOutSlowIn(duration: Double) -> Animation { .timingCurve(0.4, 0, 0.2, 1, duration: duration) }
+    /// Compose's LinearOutSlowInEasing over `duration` seconds.
+    static func linearOutSlowIn(duration: Double) -> Animation { .timingCurve(0, 0, 0.2, 1, duration: duration) }
 }
 
 /// Kotlin's `"$float"` for whole and fractional values: "2", "2.5", "−3".

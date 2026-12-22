@@ -92,8 +92,6 @@ private func require(_ condition: Bool, _ message: @autoclosure () -> String) th
     if !condition { throw ProgramError(message: message()) }
 }
 
-let elevationRaw = MachineModel.Y1.tables.elevations
-
 func advancedLevelForNeo(_ level: Int) -> Int { MachineModel.Y1.tables.levelForNeo(level) }
 
 func wheelPair(_ speed: Int, _ spin: Int, neo: Bool = false) -> (a: Int, b: Int) {

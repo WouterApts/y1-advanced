@@ -43,5 +43,4 @@ struct FixedTagLibrary: TagLibrary {
     func uses(_ tag: String) -> Int { 0 }
     func rename(_ from: String, _ to: String) {}
     func delete(_ tag: String) {}
-    static let none = FixedTagLibrary([])
 }

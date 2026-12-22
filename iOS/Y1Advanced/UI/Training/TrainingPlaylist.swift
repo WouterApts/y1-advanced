@@ -42,7 +42,7 @@ struct PlaylistScreen: View {
         let isEditing = editing ?? (editable && mode != .View)
         // Opening a card keeps the training's place. Start here in the card starts from that drill.
         let marked = (current ?? 0).clamped(0, max(0, items.count - 1))
-        let count = items.count == 1 ? "1 drill" : "\(items.count) drills"
+        let count = drillCountText(items.count)
         let reached = !isEditing ? current.flatMap { items.indices.contains($0) ? $0 : nil } : nil
         VStack(spacing: 0) {
             VStack(spacing: 0) {
@@ -166,7 +166,7 @@ struct PlaylistScreen: View {
                 }
                 .padding(EdgeInsets(top: 8, leading: 4, bottom: 16, trailing: 16))
             }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, now in scrolled = now }
+            .marksScrolled($scrolled)
         }
     }
 
@@ -496,7 +496,7 @@ private struct AddDrillsSheet: View {
                 }
                 .padding(.vertical, 8)
             }
-            PrimaryButton(label: chosen.isEmpty ? "Add drills" : chosen.count == 1 ? "Add 1 drill" : "Add \(chosen.count) drills",
+            PrimaryButton(label: chosen.isEmpty ? "Add drills" : "Add \(drillCountText(chosen.count))",
                           action: { add(chosen) }, enabled: !chosen.isEmpty, icon: .add)
                 .padding(EdgeInsets(top: 8, leading: 18, bottom: 16, trailing: 18))
         }
@@ -525,7 +525,7 @@ private struct PickRow: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let sport = drill.customBag?.sport ?? drill.placement.sport
+        let sport = drill.sport
         Button(action: toggle) {
             HStack(spacing: 12) {
                 Image(systemName: checked ? "checkmark.square.fill" : "square")

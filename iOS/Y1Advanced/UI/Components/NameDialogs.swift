@@ -40,7 +40,6 @@ struct SaveDrillDialog: View {
     var tagLibrary: TagLibrary = FixedTagLibrary([])
     var title = "Save drill"
     var confirmLabel = "Save drill"
-    var askTags = true
     let close: () -> Void
     let save: (Drill) -> Void
     @State private var name: String?
@@ -74,7 +73,7 @@ struct SaveDrillDialog: View {
                             BagCourt(position: drill.placement, customBag: drill.customBag)
                                 .frame(height: tall ? SideViewHeight : SideViewHeight + 16)
                         }
-                        if askTags { TagsField(tags: tags) { pickingTags = true } }
+                        TagsField(tags: tags) { pickingTags = true }
                         if addingNote || !drill.note.trimmed.isEmpty {
                             DrillNoteField(note: Binding(get: { note ?? drill.note }, set: { note = $0 }), focus: addingNote,
                                            focusChanged: { noteFocused = $0; revealNote(proxy) })

@@ -97,7 +97,7 @@ private struct DangerSymbol: View {
                             let pulse = (1 - cos(2 * .pi * (wave - Double(ring) * 0.12))) / 2
                             let alpha = (0.44 - Double(ring) * 0.13) * (1 - 0.18 * pulse)
                             let r = radius * (0.64 + CGFloat(ring) * 0.155 + 0.035 * pulse)
-                            context.stroke(Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r)),
+                            context.stroke(circlePath(centre, r),
                                            with: .color(AdvancedRed.opacity(alpha)), lineWidth: 1.5)
                         }
                     }
@@ -128,7 +128,7 @@ struct SignalRings: View {
                 let centre = CGPoint(x: size.width / 2, y: size.height / 2)
                 for ring in 0..<3 {
                     let r = min(size.width, size.height) / 2 * (0.64 + CGFloat(ring) * 0.155)
-                    context.stroke(Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r)),
+                    context.stroke(circlePath(centre, r),
                                    with: .color(color.opacity(0.44 - Double(ring) * 0.13)), lineWidth: 1.5)
                 }
             }
@@ -156,7 +156,7 @@ private struct Ripples: View {
                     let phase = (wave + Double(ring) / 3).truncatingRemainder(dividingBy: 1)
                     let fade = phase < 0.18 ? phase / 0.18 : (1 - phase) / 0.82
                     let r = min(size.width, size.height) / 2 * (0.55 + 0.43 * phase)
-                    context.stroke(Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r)),
+                    context.stroke(circlePath(centre, r),
                                    with: .color(tint.opacity(0.6 * fade)), lineWidth: 1.5)
                 }
             }
@@ -417,7 +417,7 @@ private struct PoppingSportChoice: View {
             .scaleEffect(scale)
             .task {
                 try? await Task.sleep(for: .milliseconds(140 + index * 80))
-                withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.2)) { scale = 1.035 }
+                withAnimation(.fastOutSlowIn(duration: 0.2)) { scale = 1.035 }
                 try? await Task.sleep(for: .milliseconds(200))
                 // Android's spring: damping ratio 0.6, stiffness 420.
                 withAnimation(.spring(response: 2 * .pi / sqrt(420), dampingFraction: 0.6)) { scale = 1 }

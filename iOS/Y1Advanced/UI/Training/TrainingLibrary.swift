@@ -70,9 +70,7 @@ struct TrainingsScreen: View {
                     .contentMargins(.bottom, 16 + max(barHeight, keyboardHeight), for: .scrollContent)
                     .scrollDismissesKeyboard(.interactively)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
-                    .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, now in
-                        scrolled = now
-                    }
+                    .marksScrolled($scrolled)
                     .onAppear {
                         guard !loaded else { return }
                         loaded = true
@@ -239,7 +237,7 @@ struct ArrivalTimeline: ViewModifier {
                 try? await Task.sleep(for: .milliseconds(170))
                 withAnimation(.easeIn(duration: 0.27)) { lift = 0 }
                 try? await Task.sleep(for: .milliseconds(ArrivalHold - 260 - 170))
-                withAnimation(.timingCurve(0, 0, 0.2, 1, duration: Double(ArrivalFade) / 1000)) { arrival = 0 }
+                withAnimation(.linearOutSlowIn(duration: Double(ArrivalFade) / 1000)) { arrival = 0 }
             }
         }
     }
@@ -302,7 +300,7 @@ private struct TrainingCard: View {
         .buttonStyle(CardPressTracker(press: press))
         .geometryGroup()
         .scaleEffect(press.pressed ? 0.97 : 1)
-        .animation(.timingCurve(0.4, 0, 0.2, 1, duration: press.pressed ? 0.065 : 0.1), value: press.pressed)
+        .animation(.fastOutSlowIn(duration: press.pressed ? 0.065 : 0.1), value: press.pressed)
         .modifier(ArrivalEffect(arriving: arriving, shape: shape))
         .gesture(ScrollSafeLongPress {
             press.reset()
@@ -372,7 +370,7 @@ private struct DrillCountBookmark: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(count == 1 ? "1 drill" : "\(count) drills")
+        .accessibilityLabel(drillCountText(count))
     }
 }
 

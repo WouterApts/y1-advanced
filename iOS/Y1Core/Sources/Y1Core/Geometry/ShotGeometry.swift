@@ -262,6 +262,7 @@ struct ShotFlight: Hashable, Sendable {
 
     var stopped: Bool { netHit || wallHit }
     var landsShortOfNet: Bool { !stopped && points.last!.z <= 0 }
+    var missed: Bool { stopped || landsShortOfNet }
 }
 
 /// Launch point in court metres, and yaw in radians before the pan.
@@ -408,7 +409,7 @@ enum ShotGeometry {
             var vd = launch * cos(angle)
             var vy = launch * sin(angle)
             func ad(_ vd: Double, _ vy: Double) -> Double { -model.drag * hypot(vd, vy) * vd - lift * vy }
-            func ay(_ vd: Double, _ vy: Double) -> Double { -9.81 - model.drag * hypot(vd, vy) * vy + lift * vd }
+            func ay(_ vd: Double, _ vy: Double) -> Double { -gravity - model.drag * hypot(vd, vy) * vy + lift * vd }
             func at(_ d: Double, _ y: Double) -> CourtPoint {
                 CourtPoint(x: Float(startX + d * side), y: Float(y), z: Float(start + d * ahead))
             }
@@ -777,9 +778,8 @@ enum ShotGeometry {
         let flight = flight(shot.speed, shot.angle, shot.heading, shot.spin, bag, customBag: customBag)
         let bounce = flight.points.last!
         let current = CourtPosition.all.at(aimed.target - 1)
-        let missed = flight.stopped || flight.landsShortOfNet
-        let row = missed ? (current?.row ?? CourtPosition.row(bounce.z, sport)) : CourtPosition.row(bounce.z, sport)
-        let column = missed ? (current?.column ?? CourtPosition.column(aim: shot.heading))
+        let row = flight.missed ? (current?.row ?? CourtPosition.row(bounce.z, sport)) : CourtPosition.row(bounce.z, sport)
+        let column = flight.missed ? (current?.column ?? CourtPosition.column(aim: shot.heading))
             : CourtPosition.column(bounce.x, bounce.z, sport)
         return aimed.with { $0.target = 1 + row * CourtPosition.columns + column }
     }

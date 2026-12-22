@@ -43,9 +43,7 @@ struct AppearanceScreen: View {
                 }
                 .padding(.bottom, 24)
             }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, on in
-                scrolled = on
-            }
+            .marksScrolled($scrolled)
         }
     }
 }
@@ -164,10 +162,8 @@ private struct CardSketch: View {
             context.stroke(Path(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 3), with: .color(edge), lineWidth: 1)
             let dot: CGFloat = 2.6, rim: CGFloat = 0.3
             for spot in [CGPoint(x: x + width * 0.34, y: height * 0.3), CGPoint(x: x + width * 0.66, y: height * 0.72)] {
-                context.fill(Path(ellipseIn: CGRect(x: spot.x - dot - rim, y: spot.y - dot - rim, width: 2 * (dot + rim),
-                                                    height: 2 * (dot + rim))), with: .color(.white))
-                context.fill(Path(ellipseIn: CGRect(x: spot.x - dot + rim, y: spot.y - dot + rim, width: 2 * (dot - rim),
-                                                    height: 2 * (dot - rim))), with: .color(AdvancedRed))
+                context.fill(circlePath(spot, dot + rim), with: .color(.white))
+                context.fill(circlePath(spot, dot - rim), with: .color(AdvancedRed))
             }
             // The name, the bag's line and two tags.
             func bar(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ color: Color) {

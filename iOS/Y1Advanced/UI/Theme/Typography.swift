@@ -93,6 +93,8 @@ enum Typo {
     static let labelMedium = TextStyle(size: 13, lineHeight: 16, weight: .medium, tracking: 0.2)
     static let labelSmall = TextStyle(size: 11, lineHeight: 14, weight: .semibold, tracking: 0.3)
 
+    /// Material's own label size, for text buttons, dialog buttons and chips. The app's `labelLarge` is bigger.
+    static let materialLabel = labelLarge.with { $0.size = 14; $0.weight = .medium }
     static let selectedBadge = labelSmall.with { $0.italic = true }
     static let tagChip = bodyMedium.with { $0.size = 13; $0.lineHeight = 18; $0.weight = .medium; $0.tracking = 0.1 }
     static let brandTitle = titleLarge.with { $0.weight = .black; $0.lineHeight = 22; $0.tracking = -0.5 }
@@ -130,7 +132,6 @@ enum NumberStyle {
     static let suffixScale: CGFloat = 0.72
     static let suffixWeight: Font.Weight = .semibold
     static let pointScale: CGFloat = 0.7
-    static let minusScaleX: CGFloat = 0.7
 }
 
 /// Material shapes from Theme.kt.
@@ -155,8 +156,6 @@ struct BookmarkShape: Shape {
         return p
     }
 }
-
-enum ThemeMode: String, CaseIterable { case System, Light, Dark }
 
 /// AdvancedTheme: puts the sport's palette in the environment and sets the colour scheme to match.
 struct AdvancedTheme: ViewModifier {

@@ -14,7 +14,7 @@ struct LandingSpot: Hashable {
 extension PreviewShot {
     var landing: LandingSpot {
         let end = flight.points.last!
-        return LandingSpot(x: end.x, z: end.z, missed: flight.stopped || flight.landsShortOfNet, spin: spin)
+        return LandingSpot(x: end.x, z: end.z, missed: flight.missed, spin: spin)
     }
 }
 
@@ -60,7 +60,6 @@ let LandingDotRadius: CGFloat = 4.6
 struct LandingCourt: View {
     let spots: [LandingSpot]
     let sport: Sport
-    var courtPalette: CourtPalette? = nil
     var dotRadius: CGFloat = LandingDotRadius
     @Environment(\.palette) private var palette
 
@@ -69,7 +68,7 @@ struct LandingCourt: View {
     }
 
     var body: some View {
-        let colours = courtPalette ?? palette.shotCourt(sport)
+        let colours = palette.shotCourt(sport)
         let edge = palette.isLight ? colours.rim : colours.deep
         let halfWidth = CGFloat(ShotGeometry.courtHalfWidth(sport))
         let half = CGFloat(ShotGeometry.courtHalf(sport))
@@ -112,10 +111,8 @@ struct LandingCourt: View {
                 let c = CGPoint(x: raw.x.clamped(0, size.width), y: raw.y.clamped(0, size.height))
                 let color = spot.missed ? CourtColor.grey : AdvancedRed
                 if spot.spin == 0 {
-                    context.fill(Path(ellipseIn: CGRect(x: c.x - radius - rim, y: c.y - radius - rim,
-                                                        width: 2 * (radius + rim), height: 2 * (radius + rim))), with: .color(.white))
-                    context.fill(Path(ellipseIn: CGRect(x: c.x - radius + rim, y: c.y - radius + rim,
-                                                        width: 2 * (radius - rim), height: 2 * (radius - rim))), with: .color(color))
+                    context.fill(circlePath(c, radius + rim), with: .color(.white))
+                    context.fill(circlePath(c, radius - rim), with: .color(color))
                 } else {
                     let down = spot.spin > 0
                     context.fill(spinMarker(c, core, cornerRadius + 2 * rim, down), with: .color(.white))
