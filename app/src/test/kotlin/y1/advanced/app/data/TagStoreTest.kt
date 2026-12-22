@@ -29,13 +29,13 @@ class TagStoreTest {
             assertEquals(CUSTOM_ID, store.custom.id)
             assertEquals(placement, store.custom.placement)
             assertEquals(shot, store.custom.shot)
-            assertEquals(listOf("Baseline", "Forehand", "Backhand"), selectionOf(store.custom, null)?.tags)
+            assertEquals(emptyList<String>(), selectionOf(store.custom, null)?.tags)
         }
     }
 
     @Test fun reopeningKeepsTheLoadedDrillAndTheEditedQuickShot() {
         val store = AdvancedStore(app)
-        val edited = store.custom.copy(shot = BasicShot(speed = 8), tags = listOf("Practice"))
+        val edited = store.custom.copy(shot = BasicShot(speed = 8))
         store.saveCustom(edited)
         val loaded = Drill("Rally", "rally", steps = listOf(Step(7)))
         store.save(loaded)
@@ -44,6 +44,20 @@ class TagStoreTest {
         val reloaded = AdvancedStore(app)
         assertEquals(loaded.id, reloaded.selected)
         assertEquals(edited, reloaded.custom)
+    }
+
+    @Test fun theQuickShotNeverHasTags() {
+        // Earlier versions stored the Quick Shot with three tags, which every drill saved from it then got.
+        app.getSharedPreferences("advanced", Context.MODE_PRIVATE).edit()
+            .putString("custom", """{"name":"Quick Shot","id":"custom","shot":{"speed":8},"tags":["Baseline","Forehand"]}""").commit()
+        val store = AdvancedStore(app)
+        assertEquals(8, store.custom.shot?.speed)
+        assertEquals(emptyList<String>(), store.custom.tags)
+
+        // A built-in drill that is customized and started without saving becomes the Quick Shot.
+        store.saveCustom(store.custom.copy(tags = listOf("Net")))
+        assertEquals(emptyList<String>(), store.custom.tags)
+        assertEquals(emptyList<String>(), AdvancedStore(app).custom.tags)
     }
 
     @Test fun onlyAFreshInstallIsWelcomedAndTheStepIsSaved() {

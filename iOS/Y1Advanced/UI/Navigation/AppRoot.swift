@@ -140,7 +140,7 @@ private struct HomeDestination: View {
                        else if let training { app.navigate(.playlist(trainingId: training.id)) }
                        else if let preset { app.path = [.trainings(), .presetDetail(presetId: preset.id)] }
                    },
-                   onTrainings: { app.navigate(.trainings()) }, onDrills: { app.navigate(.drills()) },
+                   onTrainings: { app.navigate(.trainings()) }, onDrills: { app.library() },
                    onProgram: { app.dialog = .createDrill }, onQuick: { app.navigate(.custom(drillId: CUSTOM_ID)) },
                    onStart: {
                        if let drill, !drill.runnable { app.openDrill(drill) }

@@ -62,7 +62,8 @@ class AdvancedStore(context: Context) {
         read<Map<String, Set<String>>>(s.key("drillCollections")).orEmpty()
     private fun loadDraft(s: Sport) = read<Drill>(s.key("draft"))
     private fun loadRandomDraft(s: Sport) = read<Drill>(s.key("randomDraft"))
-    private fun loadCustom(s: Sport) = read<Drill>(s.key("custom")) ?: firstQuickShot(s)
+    /** The Quick Shot never has tags: it has no place to show or change them, and a drill saved from it would get them. */
+    private fun loadCustom(s: Sport) = read<Drill>(s.key("custom"))?.copy(tags = emptyList()) ?: firstQuickShot(s)
     private fun loadCustomPositions(s: Sport) = read<List<CustomBagPosition>>(s.key("customPositions")).orEmpty()
     private fun loadSelected(s: Sport) = prefs.getString(s.key("selected"), null) ?: CUSTOM_ID
     private fun loadOuting(s: Sport) = read<Outing>(s.key("outing"))
@@ -344,7 +345,7 @@ class AdvancedStore(context: Context) {
         randomDraft = drill
         write(sport.key("randomDraft"), drill)
     }
-    fun saveCustom(drill: Drill) { custom = drill; write(sport.key("custom"), drill) }
+    fun saveCustom(drill: Drill) { custom = drill.copy(tags = emptyList()); write(sport.key("custom"), custom) }
     fun saveCustomPosition(position: CustomBagPosition) {
         val clean = position.copy(name = position.name.trim().ifBlank { "Custom position" }, sport = sport)
         customPositions = if (customPositions.any { it.id == clean.id }) customPositions.map { if (it.id == clean.id) clean else it }

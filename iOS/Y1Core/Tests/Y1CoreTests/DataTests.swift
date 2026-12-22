@@ -437,7 +437,7 @@ final class TagStoreTests: XCTestCase {
                 XCTAssertEqual(CUSTOM_ID, store.custom.id)
                 XCTAssertEqual(placement, store.custom.placement)
                 XCTAssertEqual(shot, store.custom.shot)
-                XCTAssertEqual(["Baseline", "Forehand", "Backhand"], selectionOf(store.custom, nil)?.tags)
+                XCTAssertEqual([], selectionOf(store.custom, nil)?.tags)
             }
         }
     }
@@ -446,7 +446,7 @@ final class TagStoreTests: XCTestCase {
         MainActor.assumeIsolated {
             let prefs = MemoryStore()
             let store = AdvancedStore(prefs: prefs, presets: [])
-            let edited = store.custom.with { $0.shot = BasicShot(speed: 8); $0.tags = ["Practice"] }
+            let edited = store.custom.with { $0.shot = BasicShot(speed: 8) }
             store.saveCustom(edited)
             let loaded = Drill("Rally", id: "rally", steps: [Step(7)])
             store.save(loaded)
@@ -455,6 +455,22 @@ final class TagStoreTests: XCTestCase {
             let reloaded = AdvancedStore(prefs: prefs, presets: [])
             XCTAssertEqual(loaded.id, reloaded.selected)
             XCTAssertEqual(edited, reloaded.custom)
+        }
+    }
+
+    func testTheQuickShotNeverHasTags() {
+        MainActor.assumeIsolated {
+            // Earlier versions stored the Quick Shot with three tags, which every drill saved from it then got.
+            let prefs = MemoryStore()
+            prefs.set("custom", #"{"name":"Quick Shot","id":"custom","shot":{"speed":8},"tags":["Baseline","Forehand"]}"#)
+            let store = AdvancedStore(prefs: prefs, presets: [])
+            XCTAssertEqual(8, store.custom.shot?.speed)
+            XCTAssertEqual([], store.custom.tags)
+
+            // A built-in drill that is customized and started without saving becomes the Quick Shot.
+            store.saveCustom(store.custom.with { $0.tags = ["Net"] })
+            XCTAssertEqual([], store.custom.tags)
+            XCTAssertEqual([], AdvancedStore(prefs: prefs, presets: []).custom.tags)
         }
     }
 

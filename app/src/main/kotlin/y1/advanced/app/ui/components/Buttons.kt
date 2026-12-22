@@ -139,25 +139,22 @@ fun ColumnScope.BottomAction(content: @Composable () -> Unit) {
 }
 
 /**
- * A [BottomAction] over the bottom of a list that scrolls on underneath it. Its fill is a little see-through, so the
- * list shows faintly behind it, unless [seeThrough] is off. [onHeight] gets its height, which the list needs as extra
- * bottom padding to scroll its last item clear of it.
+ * A [BottomAction] over the bottom of a list that scrolls on underneath it. [onHeight] gets its height, which the list
+ * needs as extra bottom padding to scroll its last item clear of it.
  */
 @Composable
-fun BoxScope.FloatingBottomAction(onHeight: (Dp) -> Unit, seeThrough: Boolean = true, content: @Composable () -> Unit) {
+fun BoxScope.FloatingBottomAction(onHeight: (Dp) -> Unit, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
         .onSizeChanged { onHeight(with(density) { it.height.toDp() }) }
-        .background(colors.washFoot.copy(alpha = if (seeThrough) FloatingBarAlpha else 1f))
+        .background(colors.washFoot)
         // Taps around the button stay on the bar instead of reaching a card underneath.
         .pointerInput(Unit) { detectTapGestures {} }) {
         HorizontalDivider(color = colors.outlineVariant.copy(alpha = .7f))
         BottomAction(content)
     }
 }
-
-private const val FloatingBarAlpha = .8f
 
 @Composable
 fun SecondaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,

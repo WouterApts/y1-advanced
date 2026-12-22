@@ -5,6 +5,8 @@ private let CardGap: CGFloat = 10
 private let DiscSize: CGFloat = 28
 private let DiscCentre: CGFloat = 28
 private let MarkerHeight: CGFloat = 32
+/// The room the grabber takes under a disc while editing.
+private let GripGap: CGFloat = 28
 
 /// A training's drills in playing order, with editing.
 struct PlaylistScreen: View {
@@ -170,14 +172,16 @@ struct PlaylistScreen: View {
         }
     }
 
-    /// Editing uses the system list: press and hold a row to drag it, swipe it to copy or remove it. The list stays out
-    /// of edit mode, because UIKit turns swipe actions off in edit mode; `onMove` still allows dragging rows.
+    /// Editing uses the system list: hold a row's grabber to drag it (the card itself opens a menu), swipe the row to copy
+    /// or remove it. The list stays out of edit mode, because UIKit turns swipe actions off in edit mode; `onMove` still
+    /// allows dragging rows.
     private func editList(_ items: [TrainingItem]) -> some View {
         List {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 TrainingStep(first: index == 0, last: index == items.count - 1, moves: movesTo(items, index),
-                             nextMoves: index < items.count - 1 && items[index + 1].bagKey != item.bagKey) {
+                             nextMoves: index < items.count - 1 && items[index + 1].bagKey != item.bagKey, gap: GripGap) {
                     StepDisc(index: index, marked: false, done: false)
+                    Icon(.dragIndicator, size: 20).foregroundStyle(palette.onSurfaceVariant)
                 } card: {
                     EditCard(item: item, balls: { limiting = item.entry.id }, copy: { copyEntry(item.entry) },
                              remove: { remove(item.entry) })
@@ -289,6 +293,8 @@ private struct TrainingStep<Disc: View, Card: View>: View {
     let last: Bool
     let moves: TrainingItem?
     let nextMoves: Bool
+    /// Room on the line for what stands under the disc.
+    var gap: CGFloat = 0
     @ViewBuilder let disc: () -> Disc
     @ViewBuilder let card: () -> Card
     @Environment(\.palette) private var palette
@@ -311,7 +317,7 @@ private struct TrainingStep<Disc: View, Card: View>: View {
                     let x = Gutter / 2
                     p.move(to: CGPoint(x: x, y: first ? centre : 0))
                     p.addLine(to: CGPoint(x: x, y: centre))
-                    let resume = centre + DiscSize / 2
+                    let resume = centre + DiscSize / 2 + gap
                     if !last && resume < geo.size.height {
                         p.move(to: CGPoint(x: x, y: resume))
                         p.addLine(to: CGPoint(x: x, y: geo.size.height))

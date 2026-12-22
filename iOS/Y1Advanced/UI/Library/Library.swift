@@ -137,11 +137,13 @@ struct DrillsScreen: View {
         self.edit = edit
         self.create = create
         self.start = start
+        // A drill that has since been deleted has no card to wait for.
+        let focus = focusId.flatMap { id in store.drills.contains { $0.id == id } ? id : nil }
         // The card is open in the first layout, so the list is placed around its full height.
-        _openId = State(initialValue: focusId)
-        _focusing = State(initialValue: focusId)
-        _placed = State(initialValue: focusId == nil)
-        _arrivingId = State(initialValue: created ? focusId : nil)
+        _openId = State(initialValue: focus)
+        _focusing = State(initialValue: focus)
+        _placed = State(initialValue: focus == nil)
+        _arrivingId = State(initialValue: created ? focus : nil)
     }
 
     var body: some View {
@@ -271,7 +273,7 @@ struct DrillsScreen: View {
                         arrivingId = nil
                     }
                 }
-                FloatingBottomAction(seeThrough: false, onHeight: { barHeight = $0 }) {
+                FloatingBottomAction(onHeight: { barHeight = $0 }) {
                     CreateButton(label: "Create drill", action: create, large: true, icon: .add)
                 }
                 SnackbarView(host: messages).padding(.bottom, barHeight)
@@ -286,7 +288,7 @@ struct DrillsScreen: View {
             }
         }
         .sheet(isPresented: $sorting) {
-            DrillSortFilterSheet(store: store,
+            DrillSortFilterSheet(store: store, sort: store.drillSort,
                                  selectedType: selectedType, presentBags: filterBags, activeBag: activeBag, activeTags: activeTags,
                                  tagCounts: tagMatchCounts(candidates, selectedTypes, activeTags, activeBagKeys, store.allTags),
                                  shownCount: visible.count, dismiss: { sorting = false },
@@ -387,9 +389,11 @@ struct DrillsScreen: View {
             }
             try? await Task.sleep(for: .milliseconds(30))
             let now = places.cards[id]?.minY
+            let late = start.duration(to: .now) > .milliseconds(700)
             // A card near the end of the list cannot reach the top. It counts as placed once it has stopped moving.
-            let there = now.map { abs($0 - ListGap) < 1 || start.duration(to: .now) > .milliseconds(700) } ?? false
-            if there { placed = true }
+            let there = now.map { abs($0 - ListGap) < 1 || late } ?? false
+            // The list never stays hidden for longer than this, even if the card is not found.
+            if there || late { placed = true }
             steady = there && now == last ? steady + 1 : 0
             last = now
         }
@@ -470,7 +474,7 @@ struct SegmentedRow<Option: Hashable>: View {
                         .background(chosen ? palette.secondaryContainer : palette.surface)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(InstantStyle())
                 .accessibilityAddTraits(chosen ? .isSelected : [])
                 if index < options.count - 1 { Rectangle().fill(palette.outlineVariant).frame(width: 1) }
             }
@@ -481,10 +485,17 @@ struct SegmentedRow<Option: Hashable>: View {
     }
 }
 
+/// No press effect: the plain style dims the label and fades it back after the tap, which makes a choice look slow.
+private struct InstantStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
 private let TagSearchFrom = 12
 
 private struct DrillSortFilterSheet: View {
     let store: AdvancedStore
+    /// Passed in like `selectedType`. Read from the store here, a new choice faded in slowly.
+    let sort: DrillSort
     let selectedType: DrillType?
     let presentBags: [BagFilterOption]
     let activeBag: BagFilterOption?
@@ -511,7 +522,7 @@ private struct DrillSortFilterSheet: View {
                     .frame(minHeight: 48).padding(.horizontal, 24).padding(.top, 16)
                     Spacer().frame(height: 12)
                     heading("Sort")
-                    SegmentedRow(options: DrillSort.allCases, selected: store.drillSort, label: \.label, choose: store.chooseDrillSort)
+                    SegmentedRow(options: DrillSort.allCases, selected: sort, label: \.label, choose: store.chooseDrillSort)
                         .padding(.horizontal, 16)
                     Spacer().frame(height: 16)
                     heading("Type")

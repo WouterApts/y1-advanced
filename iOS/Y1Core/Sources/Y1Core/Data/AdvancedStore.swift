@@ -230,7 +230,8 @@ final class AdvancedStore {
             : [DrillCollection(name: Favourites, ids: [])] + stored
         draft = read(Drill.self, s.key("draft"))
         randomDraft = read(Drill.self, s.key("randomDraft"))
-        custom = read(Drill.self, s.key("custom")) ?? firstQuickShot(s)
+        // The Quick Shot never has tags: it has no place to show or change them, and a drill saved from it would get them.
+        custom = read(Drill.self, s.key("custom"))?.with { $0.tags = [] } ?? firstQuickShot(s)
         customPositions = read([CustomBagPosition].self, s.key("customPositions")) ?? []
         selected = prefs.string(s.key("selected")) ?? CUSTOM_ID
         trainings = read([Training].self, s.key("trainings")) ?? []
@@ -513,8 +514,8 @@ final class AdvancedStore {
     }
 
     func saveCustom(_ drill: Drill) {
-        custom = drill
-        write(sport.key("custom"), drill)
+        custom = drill.with { $0.tags = [] }
+        write(sport.key("custom"), custom)
     }
 
     func saveCustomPosition(_ position: CustomBagPosition) {

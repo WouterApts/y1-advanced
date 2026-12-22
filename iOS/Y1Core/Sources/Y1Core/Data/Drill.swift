@@ -186,8 +186,7 @@ let CUSTOM_ID = "custom"
 /// missing fields.
 func firstQuickShot(_ sport: Sport) -> Drill {
     Drill("Quick Shot", id: CUSTOM_ID, bagPosition: sport.newDrillBag,
-          shot: BasicShot(speed: sport == .Pickleball ? 8 : 10, angle: 30, spin: 0, feed: 7, runMode: .TWO_LINE, aim: 0),
-          tags: ["Baseline", "Forehand", "Backhand"])
+          shot: BasicShot(speed: sport == .Pickleball ? 8 : 10, angle: 30, spin: 0, feed: 7, runMode: .TWO_LINE, aim: 0))
 }
 
 func uniqueName(_ base: String, _ taken: [String]) -> String {

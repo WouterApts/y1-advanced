@@ -309,11 +309,9 @@ struct BottomAction<Content: View>: View {
     }
 }
 
-/// A [BottomAction] over the bottom of a list that scrolls on underneath it. Its fill is a little see-through, so the
-/// list shows faintly behind it, unless `seeThrough` is off. `onHeight` gets its height, which the list needs as extra
-/// bottom padding to scroll its last item clear of it.
+/// A [BottomAction] over the bottom of a list that scrolls on underneath it. `onHeight` gets its height, which the
+/// list needs as extra bottom padding to scroll its last item clear of it.
 struct FloatingBottomAction<Content: View>: View {
-    var seeThrough = true
     var onHeight: (CGFloat) -> Void = { _ in }
     @ViewBuilder let content: () -> Content
     @Environment(\.palette) private var palette
@@ -323,7 +321,7 @@ struct FloatingBottomAction<Content: View>: View {
             Divider().overlay(palette.outlineVariant.opacity(0.7))
             BottomAction(content: content)
         }
-        .background(palette.washFoot.opacity(seeThrough ? 0.8 : 1).ignoresSafeArea(edges: .bottom))
+        .background(palette.washFoot.ignoresSafeArea(edges: .bottom))
         .contentShape(Rectangle())
         .onTapGesture {}
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeight($0) }

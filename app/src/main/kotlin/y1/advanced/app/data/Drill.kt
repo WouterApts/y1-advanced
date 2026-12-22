@@ -106,8 +106,7 @@ const val CUSTOM_ID = "custom"
  */
 internal fun firstQuickShot(sport: Sport) = Drill("Quick Shot", CUSTOM_ID, bagPosition = sport.newDrillBag,
     shot = BasicShot(speed = if (sport == Sport.Pickleball) 8 else 10, angle = 30, spin = 0, feed = 7,
-        runMode = RunMode.TWO_LINE, aim = 0f),
-    tags = listOf("Baseline", "Forehand", "Backhand"))
+        runMode = RunMode.TWO_LINE, aim = 0f))
 
 internal fun uniqueName(base: String, taken: Collection<String>): String {
     val used = taken.map { it.trim().lowercase() }.toSet()
