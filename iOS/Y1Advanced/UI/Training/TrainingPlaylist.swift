@@ -465,6 +465,8 @@ private struct BallLimitDialog: View {
     }
 }
 
+private let PickCourtWidth: CGFloat = 58
+
 private struct AddDrillsSheet: View {
     let store: AdvancedStore
     let training: Training
@@ -483,15 +485,12 @@ private struct AddDrillsSheet: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if !drills.isEmpty { heading("My Drills") }
                     ForEach(drills) { drill in
-                        PickRow(name: drill.name.ifBlank("Untitled drill"),
-                                details: [drill.type.label, drill.placementLabel].joined(separator: " · "),
-                                icon: drillTypeIcon(drill.type), checked: chosen.contains(drill.id),
+                        PickRow(drill: drill, checked: chosen.contains(drill.id),
                                 times: training.entries.filter { $0.drillId == drill.id }.count) { toggle(drill.id) }
                     }
                     if !builtIns.isEmpty { heading("Built-in") }
                     ForEach(builtIns) { preset in
-                        PickRow(name: preset.name, details: preset.placement.shortName, icon: .gridView,
-                                checked: chosen.contains(preset.id),
+                        PickRow(drill: preset.cardDrill(), preset: preset, checked: chosen.contains(preset.id),
                                 times: training.entries.filter { $0.drillId == preset.id }.count) { toggle(preset.id) }
                     }
                 }
@@ -518,33 +517,41 @@ private struct AddDrillsSheet: View {
 }
 
 private struct PickRow: View {
-    let name: String
-    let details: String
-    let icon: AppIcon
+    let drill: Drill
+    var preset: Preset? = nil
     let checked: Bool
     let times: Int
     let toggle: () -> Void
     @Environment(\.palette) private var palette
 
     var body: some View {
+        let sport = drill.customBag?.sport ?? drill.placement.sport
         Button(action: toggle) {
             HStack(spacing: 12) {
                 Image(systemName: checked ? "checkmark.square.fill" : "square")
                     .font(.system(size: 22))
                     .foregroundStyle(checked ? palette.secondary : palette.onSurfaceVariant)
-                    .frame(width: 40, height: 40)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(name).textStyle(Typo.titleMedium).lineLimit(1)
-                    HStack(spacing: 4) {
-                        Icon(icon, size: 14).foregroundStyle(palette.onSurfaceVariant)
-                        Caption(details)
+                    .frame(width: 24, height: 24)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(preset?.name ?? drill.name.ifBlank("Untitled drill")).textStyle(Typo.titleMedium)
+                        .lineLimit(2).truncationMode(.tail).multilineTextAlignment(.leading)
+                    FlowLayout(spacing: 12, lineSpacing: 4) {
+                        HStack(spacing: 4) {
+                            Icon(drillTypeIcon(drill.type), size: 14).foregroundStyle(palette.onSurfaceVariant)
+                            Caption(drill.type.label)
+                        }
+                        HStack(spacing: 4) {
+                            BagIcon(width: 12, height: 14)
+                            Caption(drill.placementLabel)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if times > 0 { TimesPill(times: times) }
+                LandingCourt(spots: cardLandingSpots(drill, preset), sport: sport, dotRadius: 3)
+                    .frame(width: PickCourtWidth, height: PickCourtWidth / LandingCourt.aspect(sport))
             }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 60)
+            .padding(.horizontal, 16).padding(.vertical, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

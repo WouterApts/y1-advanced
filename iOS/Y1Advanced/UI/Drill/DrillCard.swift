@@ -20,6 +20,9 @@ let BadgeOverhang: CGFloat = 7
 /// The card's open and close animation: Compose's FastOutSlowIn over 220 ms.
 let CardAnimation = Animation.timingCurve(0.4, 0, 0.2, 1, duration: Double(CardMillis) / 1000)
 
+/// A deleted card fades while the others close the gap. It starts once the dialog that asked has faded.
+let DeleteAnimation = Animation.timingCurve(0.4, 0, 0.2, 1, duration: 0.2).delay(0.1)
+
 /// A press scales the card instead of showing a highlight.
 struct CardPressStyle: ButtonStyle {
     var scale: CGFloat = CardPressScale

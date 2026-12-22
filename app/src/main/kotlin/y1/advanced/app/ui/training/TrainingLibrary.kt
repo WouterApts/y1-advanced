@@ -25,7 +25,9 @@ import y1.advanced.app.ui.components.CreateButton
 import y1.advanced.app.ui.components.PageTitle
 import y1.advanced.app.ui.components.SlideUpOverlay
 import y1.advanced.app.ui.components.TrainingNameDialog
+import y1.advanced.app.ui.components.deleteMotion
 import y1.advanced.app.ui.components.headerBand
+import y1.advanced.app.ui.components.rememberDeleteMotion
 import y1.advanced.app.ui.drill.ArrivalWash
 import y1.advanced.app.ui.drill.DrillArrivalMillis
 import y1.advanced.app.ui.drill.TrainingProgressBar
@@ -115,6 +117,7 @@ internal fun Trainings(store: AdvancedStore, selectedId: String, detail: String?
     fun gridIndex(id: String) = own.indexOfFirst { it.id == id }.takeIf { it >= 0 }
         ?.let { builtIn.size + (if (builtIn.isNotEmpty()) 1 else 0) + it }
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex = arrivingId?.let(::gridIndex) ?: 0)
+    val deletionRuns = rememberDeleteMotion(asking = deletingId != null)
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     LaunchedEffect(arrivingId) {
@@ -155,9 +158,11 @@ internal fun Trainings(store: AdvancedStore, selectedId: String, detail: String?
                     horizontalArrangement = Arrangement.spacedBy(CardGap), verticalArrangement = Arrangement.spacedBy(CardGap)) {
                     itemsIndexed(builtIn, key = { _, it -> it.id }) { i, training ->
                         val items = store.itemsOf(training)
-                        TrainingCard(training, items, training.id == selectedId, store.sport,
-                            rowLines(builtIn, i), fitName(training.name).first, store.placeIn(training, items),
-                            copy = { copyingId = training.id }) { open(training) }
+                        Box(deleteMotion(deletionRuns)) {
+                            TrainingCard(training, items, training.id == selectedId, store.sport,
+                                rowLines(builtIn, i), fitName(training.name).first, store.placeIn(training, items),
+                                copy = { copyingId = training.id }) { open(training) }
+                        }
                     }
                     if (builtIn.isNotEmpty() && (needle.isEmpty() || own.isNotEmpty())) {
                         item(key = "own-line", span = { GridItemSpan(maxLineSpan) }) {
@@ -166,11 +171,13 @@ internal fun Trainings(store: AdvancedStore, selectedId: String, detail: String?
                     }
                     itemsIndexed(own, key = { _, it -> it.id }) { i, training ->
                         val items = store.itemsOf(training)
-                        TrainingCard(training, items, training.id == selectedId, store.sport,
-                            rowLines(own, i), fitName(training.name).first, store.placeIn(training, items),
-                            arriving = arrivingId == training.id, copy = { copyingId = training.id },
-                            rename = { renamingId = training.id }, cover = { coveringId = training.id },
-                            delete = { deletingId = training.id }) { open(training) }
+                        Box(deleteMotion(deletionRuns)) {
+                            TrainingCard(training, items, training.id == selectedId, store.sport,
+                                rowLines(own, i), fitName(training.name).first, store.placeIn(training, items),
+                                arriving = arrivingId == training.id, copy = { copyingId = training.id },
+                                rename = { renamingId = training.id }, cover = { coveringId = training.id },
+                                delete = { deletingId = training.id }) { open(training) }
+                        }
                     }
                     if (needle.isNotEmpty() && own.isEmpty() && builtIn.isEmpty()) {
                         item(key = "no-match", span = { GridItemSpan(maxLineSpan) }) { EmptyLine("No trainings match") }

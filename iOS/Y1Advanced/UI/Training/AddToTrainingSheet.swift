@@ -1,7 +1,10 @@
 import SwiftUI
 
+private let TrainingPictureWidth: CGFloat = 72
+
 struct AddToTrainingSheet: View {
     let trainings: [Training]
+    let sport: Sport
     let drillId: String
     let dismiss: () -> Void
     let newTraining: () -> Void
@@ -18,6 +21,7 @@ struct AddToTrainingSheet: View {
                         HStack(spacing: 16) {
                             Icon(.add).foregroundStyle(palette.secondary)
                                 .frame(width: 36, height: 36).background(Circle().fill(palette.secondaryContainer))
+                                .frame(width: TrainingPictureWidth)
                             Text("New training").textStyle(Typo.titleMedium)
                             Spacer()
                         }
@@ -25,10 +29,12 @@ struct AddToTrainingSheet: View {
                     }
                     .buttonStyle(.plain)
                     ForEach(trainings) { training in
-                        Divider().overlay(palette.outlineVariant).padding(.leading, 76).padding(.trailing, 24)
+                        Divider().overlay(palette.outlineVariant).padding(.leading, 24 + TrainingPictureWidth + 16).padding(.trailing, 24)
                         Button { pick(training) } label: {
                             HStack(spacing: 16) {
-                                Icon(.playlistPlay).foregroundStyle(palette.onSurfaceVariant).frame(width: 36, height: 36)
+                                TrainingCoverImage(cover: training.cover, sport: sport)
+                                    .frame(width: TrainingPictureWidth, height: 56)
+                                    .clipShape(RoundedRectangle(cornerRadius: Radius.small))
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(training.name).textStyle(Typo.titleMedium).lineLimit(1)
                                     Caption(training.entries.count == 1 ? "1 drill" : "\(training.entries.count) drills")
@@ -37,7 +43,7 @@ struct AddToTrainingSheet: View {
                                 let times = training.entries.filter { $0.drillId == drillId }.count
                                 if times > 0 { TimesPill(times: times) }
                             }
-                            .padding(.horizontal, 24).frame(minHeight: 64).contentShape(Rectangle())
+                            .padding(.horizontal, 24).frame(minHeight: 80).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }

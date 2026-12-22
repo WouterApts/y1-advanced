@@ -34,12 +34,52 @@ private struct DialogScrim<Content: View>: View {
                 .ignoresSafeArea()
                 // The first tap beside a dialog only lowers the keyboard, so typed text is not lost.
                 .onTapGesture { if keyboardHeight > 0 { dismissKeyboard() } else { dismiss?() } }
-            content()
+            // Grouped with a fixed order: SwiftUI draws contents that are being removed behind the scrim otherwise.
+            ZStack { content() }
                 .scaleEffect(shown ? 1 : 0.92)
                 .opacity(shown ? 1 : 0)
+                .zIndex(1)
         }
         .modifier(KeyboardHeightObserver(height: $keyboardHeight))
+        .background(DialogFadeOut())
         .onAppear { withAnimation(.easeOut(duration: 0.15)) { shown = true } }
+    }
+}
+
+/// Fades a closing dialog out, as Android does. The dialog itself is gone at once, so another one can open straight away;
+/// what fades is a picture of it that takes no touches.
+private struct DialogFadeOut: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView { Probe() }
+    func updateUIView(_ view: UIView, context: Context) {}
+
+    private final class Probe: UIView {
+        override func willMove(toWindow newWindow: UIWindow?) {
+            super.willMove(toWindow: newWindow)
+            guard newWindow == nil, let window, let page = presentedPage else { return }
+            let format = UIGraphicsImageRendererFormat.preferred()
+            format.opaque = false
+            let picture = UIImageView(image: UIGraphicsImageRenderer(bounds: page.bounds, format: format).image { _ in
+                page.drawHierarchy(in: page.bounds, afterScreenUpdates: false)
+            })
+            picture.frame = page.convert(page.bounds, to: window)
+            picture.isUserInteractionEnabled = false
+            window.addSubview(picture)
+            UIView.animate(withDuration: 0.15, delay: 0, options: .curveEaseIn) {
+                picture.alpha = 0
+            } completion: { _ in
+                picture.removeFromSuperview()
+            }
+        }
+
+        private var presentedPage: UIView? {
+            var next: UIResponder? = self
+            while let responder = next {
+                if let controller = responder as? UIViewController, controller.presentingViewController != nil,
+                   controller.parent == nil { return controller.view }
+                next = responder.next
+            }
+            return nil
+        }
     }
 }
 

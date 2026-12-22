@@ -33,6 +33,8 @@ import y1.advanced.app.ui.components.SecondaryButton
 import y1.advanced.app.ui.components.SelectedBadge
 import y1.advanced.app.ui.components.TagChip
 import y1.advanced.app.ui.components.TagEditDialog
+import y1.advanced.app.ui.components.deleteMotion
+import y1.advanced.app.ui.components.rememberDeleteMotion
 import y1.advanced.app.ui.components.TagSearchField
 import y1.advanced.app.ui.components.TrainingNameDialog
 import y1.advanced.app.ui.components.holdHeight
@@ -241,6 +243,7 @@ fun Drills(store: AdvancedStore, selectedId: String, focusId: String?, created: 
         delay(DrillArrivalMillis.toLong())
         arrivingId = null
     }
+    val deletionRuns = rememberDeleteMotion(asking = deleting != null)
     fun toggle(drill: Drill) {
         openId = if (openId == drill.id) null else drill.id
         if (openId == null) return
@@ -342,11 +345,13 @@ fun Drills(store: AdvancedStore, selectedId: String, focusId: String?, created: 
                 }
             }
             items(visibleDrills, key = { it.id }) { drill ->
-                LibraryDrillCard(drill, selectedId == drill.id, openId == drill.id,
-                    inlinePreview = store.inlineDrillPreview, arriving = arrivingId == drill.id, toggle = { toggle(drill) },
-                    edit = { edit(drill) }, duplicate = { duplicating = drill.id },
-                    start = { seed -> start(drill, seed) }, delete = { deleting = drill.id },
-                    addToTraining = { addingToTraining = drill.id }, collections = { collecting = drill.id })
+                Box(deleteMotion(deletionRuns)) {
+                    LibraryDrillCard(drill, selectedId == drill.id, openId == drill.id,
+                        inlinePreview = store.inlineDrillPreview, arriving = arrivingId == drill.id, toggle = { toggle(drill) },
+                        edit = { edit(drill) }, duplicate = { duplicating = drill.id },
+                        start = { seed -> start(drill, seed) }, delete = { deleting = drill.id },
+                        addToTraining = { addingToTraining = drill.id }, collections = { collecting = drill.id })
+                }
             }
         }
         FloatingBottomAction({ barHeight = it }, seeThrough = false) {

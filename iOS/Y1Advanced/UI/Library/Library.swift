@@ -316,7 +316,7 @@ struct DrillsScreen: View {
             }
         }
         .sheet(item: $addingToTraining) { drillId in
-            AddToTrainingSheet(trainings: store.trainings, drillId: drillId, dismiss: { addingToTraining = nil },
+            AddToTrainingSheet(trainings: store.trainings, sport: store.sport, drillId: drillId, dismiss: { addingToTraining = nil },
                                newTraining: {
                                    addingToTraining = nil
                                    namingTrainingFor = drillId
@@ -346,9 +346,11 @@ struct DrillsScreen: View {
                 }) {
                     DialogDismissButton("Keep drill") { deleting = nil }
                     TextButton("Delete") {
-                        store.remove(drill)
                         deleting = nil
-                        if openId == drill.id { openId = nil }
+                        withAnimation(DeleteAnimation) {
+                            store.remove(drill)
+                            if openId == drill.id { openId = nil }
+                        }
                     }
                 }
             }
@@ -457,8 +459,6 @@ struct SegmentedRow<Option: Hashable>: View {
     let options: [Option]
     let selected: Option
     let label: (Option) -> String
-    /// Four or more choices: a smaller label that shortens instead of widening the row.
-    var compact = false
     let choose: (Option) -> Void
     @Environment(\.palette) private var palette
 
@@ -467,19 +467,12 @@ struct SegmentedRow<Option: Hashable>: View {
             ForEach(Array(options.enumerated()), id: \.offset) { index, option in
                 let chosen = option == selected
                 Button { choose(option) } label: {
-                    HStack(spacing: 4) {
-                        if chosen && !compact { Icon(.check, size: 16) }
-                        if compact {
-                            Text(label(option)).textStyle(Typo.labelMedium).lineLimit(1).truncationMode(.tail)
-                                .padding(.horizontal, 4)
-                        } else {
-                            Text(label(option)).textStyle(Typo.titleSmall).lineLimit(1).fixedSize()
-                        }
-                    }
-                    .foregroundStyle(chosen ? palette.onSecondaryContainer : palette.onSurfaceVariant)
-                    .frame(maxWidth: .infinity, minHeight: 40)
-                    .background(chosen ? palette.secondaryContainer : palette.surface)
-                    .contentShape(Rectangle())
+                    Text(label(option)).textStyle(Typo.labelMedium).lineLimit(1).truncationMode(.tail)
+                        .padding(.horizontal, 4)
+                        .foregroundStyle(chosen ? palette.onSecondaryContainer : palette.onSurfaceVariant)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background(chosen ? palette.secondaryContainer : palette.surface)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(chosen ? .isSelected : [])
@@ -527,7 +520,7 @@ private struct DrillSortFilterSheet: View {
                     Spacer().frame(height: 16)
                     heading("Type")
                     SegmentedRow(options: [nil] + DrillType.allCases.map(Optional.some), selected: selectedType,
-                                 label: { $0?.label ?? "All" }, compact: true) { type in
+                                 label: { $0?.label ?? "All" }) { type in
                         store.drillFilter = store.drillFilter.with { $0.type = type }
                     }
                     .padding(.horizontal, 16)

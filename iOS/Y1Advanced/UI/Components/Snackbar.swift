@@ -71,12 +71,17 @@ struct SnackbarView: View {
 struct SlideUpOverlay<Item, Content: View>: View {
     let item: Item?
     @ViewBuilder let content: (Item, Bool) -> Content
-    @State private var shown: Item?
+    @State private var last = Last()
+    @State private var leaving = false
     @State private var visible = false
 
+    /// The newest item. It is not observed: the overlay already draws again for every new item.
+    private final class Last { var item: Item? }
+
     var body: some View {
+        if let item { let _ = last.item = item }
         ZStack {
-            if let current = item ?? shown {
+            if let current = item ?? (leaving ? last.item : nil) {
                 content(current, item != nil)
                     .contentShape(Rectangle())
                     .onTapGesture {}
@@ -87,14 +92,14 @@ struct SlideUpOverlay<Item, Content: View>: View {
         }
         .onChange(of: item != nil, initial: true) { _, present in
             if present {
-                shown = item
+                leaving = true
                 visible = false
                 withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.22)) { visible = true }
-            } else if shown != nil {
+            } else if leaving {
                 withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.18)) { visible = false }
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(200))
-                    if item == nil { shown = nil }
+                    if item == nil { leaving = false }
                 }
             }
         }

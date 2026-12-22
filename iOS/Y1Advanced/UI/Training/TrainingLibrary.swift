@@ -133,7 +133,7 @@ struct TrainingsScreen: View {
                     TextButton("Delete") {
                         deletingId = nil
                         if store.outing?.trainingId == training.id { _ = store.endOuting(epochMillis()) }
-                        store.removeTraining(training)
+                        withAnimation(DeleteAnimation) { store.removeTraining(training) }
                     }
                 }
             }
