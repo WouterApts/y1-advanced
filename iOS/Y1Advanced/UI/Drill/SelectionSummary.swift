@@ -5,15 +5,24 @@ let SideViewHeight: CGFloat = 42
 private let BagFrameMaxWidth: CGFloat = 172
 /// The most two lines of the name take, when a size allows it.
 private let NameCap: CGFloat = 52
+/// The smallest size at which one line still comes before two. Two lines within NameCap can be a step larger.
+private let OneLineLeast: CGFloat = 21
+
+/// Level with the title. The court's width follows from its sport.
+private let HomeCourtHeight: CGFloat = 67
+private let HomeCourtInset: CGFloat = 3
+/// The least white space between the name and the court. A name that would come closer takes a smaller size.
+private let HomeCourtGap: CGFloat = 18
 
 /// A step smaller than the drill cards' dots, for the smaller court.
 private let HomeDotRadius: CGFloat = 3.5
 
-/// The selected drill on Home, below the training context: the name with where the bag stands under it and the landing
-/// court on its right, as tall as those two, then a full-width line under all three. That line holds a quick shot's settings, or the
+/// The selected drill on Home, below the training context: the name, where the bag stands level with the foot of the
+/// landing court on their right, then a full-width line under all three. That line holds a quick shot's settings, or the
 /// Dynamic tag and the drill's tags.
 struct SelectionSummary: View {
     let selection: Selection
+    @Environment(\.cardSettings) private var settings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -24,15 +33,17 @@ struct SelectionSummary: View {
                 let source = selection.drill ?? selection.preset?.cardDrill()
                 let spots = source.map { cardLandingSpots($0, selection.preset) } ?? []
                 let sport = selection.customBag?.sport ?? selection.placement.sport
-                SelectionLayout {
+                let sideView = settings.bagStyle == .Graphic && selection.customBag == nil && selection.placement.x == 0
+                SelectionLayout(courtWidth: HomeCourtHeight * LandingCourt.aspect(sport)) {
                     VStack(alignment: .leading, spacing: 0) {
                         SelectionName(name: selection.name)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        HStack(spacing: 10) {
+                        Spacer(minLength: 0)
+                        HStack(alignment: sideView ? .bottom : .center, spacing: 10) {
                             FramedBagLine(selection: selection)
                             if let balls = selection.balls { BallLimitTag(balls: balls).fixedSize() }
                         }
-                        .padding(.top, 6)
+                        .padding(.top, sideView ? 22 : 6)
                         if let note = selection.note { Caption(note).padding(.top, 4) }
                     }
                     VStack(alignment: .leading, spacing: 0) {
@@ -50,26 +61,24 @@ struct SelectionSummary: View {
     }
 }
 
-/// The court beside the name and bag line, as tall as they are, and the settings or tags below all three, the full width.
+/// The court beside the name and bag line, and the settings or tags below all three, the full width.
 private struct SelectionLayout: Layout {
+    let courtWidth: CGFloat
+
     private func arrange(_ width: CGFloat, _ views: Subviews, at origin: CGPoint? = nil) -> CGFloat {
-        // The name keeps clear of this column, so a long name takes two smaller lines and the court stays small.
-        let column = min(width / 3, 112)
-        let textWidth = max(0, width - column - 12)
+        let textWidth = max(0, width - courtWidth - HomeCourtGap)
         let details = ProposedViewSize(width: textWidth, height: nil)
         let footer = ProposedViewSize(width: width, height: nil)
-        let top = views[0].sizeThatFits(details).height
+        let top = max(HomeCourtHeight + HomeCourtInset, views[0].sizeThatFits(details).height)
         let bottom = views[1].sizeThatFits(footer).height
         let height = top + (bottom > 0 ? 9 + bottom : 0)
         if let origin {
-            views[0].place(at: origin, proposal: details)
+            // The full height puts the bag line at the foot, level with the court.
+            views[0].place(at: origin, proposal: ProposedViewSize(width: textWidth, height: top))
             views[1].place(at: CGPoint(x: origin.x, y: origin.y + height - bottom), proposal: footer)
-            // The court runs from the top of the title's capitals to the bottom of the bag line, in its sport's aspect
-            // ratio. Only a court held back by its width is centred.
-            let inset: CGFloat = 3
-            let court = ProposedViewSize(width: min(column, 84), height: max(0, top - inset))
-            views[2].place(at: CGPoint(x: origin.x + width, y: origin.y + (top + inset) / 2), anchor: .trailing,
-                           proposal: court)
+            // The court starts at the top of the title's capitals.
+            views[2].place(at: CGPoint(x: origin.x + width, y: origin.y + HomeCourtInset), anchor: .topTrailing,
+                           proposal: ProposedViewSize(width: courtWidth, height: HomeCourtHeight))
         }
         return height
     }
@@ -128,6 +137,8 @@ private struct SelectionName: View {
             ?? small.first { whole(layout($0, 2)) }
             ?? small.first { !layout($0, 2).overflow }
         if let least {
+            // One line at a slightly smaller size comes before two lines, so a name does not wrap for a few pixels.
+            if let one = styles.first(where: { $0.size >= OneLineLeast && !layout($0, 1).overflow }) { return (one, 1) }
             return (styles.first { let m = layout($0, 2); return whole(m) && m.height <= NameCap } ?? least, 2)
         }
         return (small.first { !layout($0, 3).overflow } ?? small.last!, 3)
