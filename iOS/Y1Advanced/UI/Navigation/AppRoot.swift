@@ -27,12 +27,7 @@ struct AppRoot: View {
     @ViewBuilder private func destination(_ route: Route) -> some View {
         switch route {
         case let .drills(focusId, created):
-            DrillsScreen(store: store, selected: store.selected, focusId: focusId, created: created, back: app.back,
-                         edit: app.openDrill, create: { app.dialog = .createDrill },
-                         start: { chosen, seed in
-                             store.select(chosen.id)
-                             app.start(app.request(chosen, seed: seed))
-                         })
+            DrillsDestination(app: app, store: store, focusId: focusId, created: created)
         case let .trainings(arrivingId):
             TrainingsScreen(store: store, selected: store.selected, arrivingId: arrivingId, back: app.back,
                             open: { app.navigate(.playlist(trainingId: $0.id)) },
@@ -314,5 +309,26 @@ private struct SummaryDestination: View {
         } else {
             Color.clear.onAppear { if case .summary(recordId, _) = app.path.last { app.back() } }
         }
+    }
+}
+
+/// My Drills, as a new screen for every visit, like Android's new back stack entry. When the editor closes over an open My
+/// Drills, SwiftUI keeps the screen it already had, so the visit and the drill to open at are read from `app` here.
+private struct DrillsDestination: View {
+    let app: AppNavigation
+    let store: AdvancedStore
+    let focusId: String?
+    let created: Bool
+
+    var body: some View {
+        let visit = app.libraryVisit
+        DrillsScreen(store: store, selected: store.selected, focusId: visit.map(\.focusId) ?? focusId,
+                     created: visit?.created ?? created, back: app.back,
+                     edit: app.openDrill, create: { app.dialog = .createDrill },
+                     start: { chosen, seed in
+                         store.select(chosen.id)
+                         app.start(app.request(chosen, seed: seed))
+                     })
+            .id(visit?.id)
     }
 }

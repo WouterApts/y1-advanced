@@ -11,7 +11,9 @@ let RuleInset: CGFloat = 6
 let InlinePreviewHeight: CGFloat = 190
 private let CardPressScale: CGFloat = 0.98
 let CardMillis = 220
-let DrillArrivalMillis = 900 + 1100
+let ArrivalHold = 900
+let ArrivalFade = 1100
+let DrillArrivalMillis = ArrivalHold + ArrivalFade
 let ArrivalWash = 0.55
 let BadgeOverhang: CGFloat = 7
 
@@ -139,7 +141,6 @@ struct DrillCard<Actions: View>: View {
     @State private var playing: PreviewVisit?
     @State private var arrival: Double = 0
     @State private var lift: CGFloat = 0
-    @State private var arrived = false
     @State private var retainDetails = false
     /// Whether the targets are wider than their row.
     @State private var trailScrolls = false
@@ -165,6 +166,11 @@ struct DrillCard<Actions: View>: View {
         let borderColor = marked ? palette.primary : palette.outlineVariant
         let mark: DynamicMark? = dynamic ? DynamicMark.current : nil
         let shape = RoundedRectangle(cornerRadius: DrillCardRadius)
+        // On the parts without buttons of their own, so a hold that ends on Start can never also press it.
+        let hold = ScrollSafeLongPress(enabled: onLongClick != nil) {
+            press.reset()
+            onLongClick?()
+        }
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 press.performTap(toggle)
@@ -175,6 +181,7 @@ struct DrillCard<Actions: View>: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(CardPressTracker(press: press))
+            .gesture(hold)
             .accessibilityHint(toggleLabel ?? (expanded ? "Hide actions" : "Show actions"))
             .accessibilityValue(selected ? selectedLabel : "")
             .accessibilityAction(named: longClickLabel ?? "") { onLongClick?() }
@@ -190,11 +197,14 @@ struct DrillCard<Actions: View>: View {
                                     WithDrillNote(name: name, note: drill.note, separator: trailScrolls) {
                                         TargetTrail(targets: targets, dynamic: dynamic, active: active, popIn: true,
                                                     onScrollable: { trailScrolls = $0 })
+                                            .gesture(hold)
                                     }
                                     .frame(maxWidth: .infinity, alignment: previewShown ? .leading : .center)
                                 }
                                 if previewShown {
                                     InlineDrillPreview(drill: drill, preset: preset) { playing = $0.visit }
+                                        .contentShape(Rectangle())
+                                        .gesture(hold)
                                 }
                             }
                             .frame(maxWidth: .infinity)
@@ -236,18 +246,7 @@ struct DrillCard<Actions: View>: View {
             }
         }
         .onDisappear { press.reset() }
-        .onAppear {
-            guard arriving, !arrived else { return }
-            arrived = true
-            arrival = 1
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(260))
-                withAnimation(.easeOut(duration: 0.17)) { lift = -4 }
-                try? await Task.sleep(for: .milliseconds(170))
-                withAnimation(.easeIn(duration: 0.27)) { lift = 0 }
-            }
-            withAnimation(.timingCurve(0, 0, 0.2, 1, duration: 1.1).delay(0.9)) { arrival = 0 }
-        }
+        .modifier(ArrivalTimeline(arriving: arriving, arrival: $arrival, lift: $lift))
     }
 }
 
@@ -259,6 +258,11 @@ extension DrillCard where Actions == EmptyView {
 
 func playingIndex(_ visit: PreviewVisit, _ targets: [TargetPreview], _ dynamic: Bool) -> Int? {
     dynamic ? targets.firstIndex { $0.target == visit.target.target } : visit.stepIndex
+}
+
+extension EnvironmentValues {
+    /// Whether a long press has just opened the card's menu. The finger lifting must then not press anything on the card.
+    @Entry var cardMenuOpen = false
 }
 
 struct LibraryDrillCard: View {
@@ -274,13 +278,15 @@ struct LibraryDrillCard: View {
     let addToTraining: () -> Void
     let collections: () -> Void
     var arriving = false
+    @State private var menu = false
     @Environment(\.palette) private var palette
 
     var body: some View {
         let name = drill.name.ifBlank("Untitled drill")
-        let shape = RoundedRectangle(cornerRadius: DrillCardRadius)
-        DrillCard(drill: drill, selected: selected, expanded: expanded, toggle: toggle, inlinePreview: inlinePreview,
-                  selectedLabel: "Selected for training", selectedEdge: false, arriving: arriving) { previewShown in
+        // Lifting the finger after a long press must not also open or close the card behind the dialog.
+        DrillCard(drill: drill, selected: selected, expanded: expanded, toggle: { if !menu { toggle() } },
+                  inlinePreview: inlinePreview, selectedLabel: "Selected for training", selectedEdge: false,
+                  arriving: arriving, onLongClick: { menu = true }, longClickLabel: "More actions") { previewShown in
             DrillMenu(name: name, collections: collections, addToTraining: addToTraining, duplicate: duplicate, delete: delete)
             if !previewShown { DrillPreviewButton(drill: drill, start: start) }
             SecondaryButton(label: "Edit", action: edit, minHeight: CardActionHeight,
@@ -294,14 +300,14 @@ struct LibraryDrillCard: View {
             }
             .disabled(!drill.runnable)
         }
-        .contentShape(.contextMenuPreview, shape)
-        .contextMenu {
-            ActionMenuItem(label: "Add to collection", icon: .createFolder, action: collections)
-            ActionMenuItem(label: "Add to training", icon: .playlistAdd, action: addToTraining)
-            ActionMenuItem(label: "Copy", icon: .copy, action: duplicate)
-            Divider()
-            ActionMenuItem(label: "Delete", icon: .trash, destructive: true, action: delete)
-        }
+        .environment(\.cardMenuOpen, menu)
+        .cardActions(isPresented: $menu, name: name,
+                     section: drill.graph != nil ? "Dynamic drill" : drill.shot != nil ? "Quick Shot" : "Sequence drill", [
+            CardAction(label: "Add to collection", icon: .createFolder, run: collections),
+            CardAction(label: "Add to training", icon: .playlistAdd, run: addToTraining),
+            CardAction(label: "Copy", icon: .copy, run: duplicate),
+            CardAction(label: "Delete", icon: .trash, destructive: true, run: delete),
+        ])
     }
 }
 
@@ -713,9 +719,10 @@ struct DrillNoteButton: View {
     var floating = false
     @State private var reading = false
     @Environment(\.palette) private var palette
+    @Environment(\.cardMenuOpen) private var cardMenuOpen
 
     var body: some View {
-        Button { reading = true } label: {
+        Button { if !cardMenuOpen { reading = true } } label: {
             Icon(.note).foregroundStyle(palette.onSurfaceVariant)
                 .padding(floating ? 6 : 0)
                 .background {

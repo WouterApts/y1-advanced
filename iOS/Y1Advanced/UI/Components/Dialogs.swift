@@ -6,12 +6,13 @@ import UIKit
 private struct DialogPresenter<Dialog: View>: ViewModifier {
     @Binding var isPresented: Bool
     var dismissOnScrim = true
+    var onDismiss: (() -> Void)? = nil
     let dialog: () -> Dialog
 
     func body(content: Content) -> some View {
         content.background {
             Color.clear
-                .fullScreenCover(isPresented: $isPresented) {
+                .fullScreenCover(isPresented: $isPresented, onDismiss: onDismiss) {
                     DialogScrim(dismiss: dismissOnScrim ? { isPresented = false } : nil, content: dialog)
                         .presentationBackground(.clear)
                 }
@@ -43,9 +44,9 @@ private struct DialogScrim<Content: View>: View {
 }
 
 extension View {
-    func materialDialog<D: View>(isPresented: Binding<Bool>, dismissOnScrim: Bool = true,
+    func materialDialog<D: View>(isPresented: Binding<Bool>, dismissOnScrim: Bool = true, onDismiss: (() -> Void)? = nil,
                                  @ViewBuilder _ dialog: @escaping () -> D) -> some View {
-        modifier(DialogPresenter(isPresented: isPresented, dismissOnScrim: dismissOnScrim, dialog: dialog))
+        modifier(DialogPresenter(isPresented: isPresented, dismissOnScrim: dismissOnScrim, onDismiss: onDismiss, dialog: dialog))
     }
 
     func materialDialog<Item, D: View>(item: Binding<Item?>, dismissOnScrim: Bool = true,

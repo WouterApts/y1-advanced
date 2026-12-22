@@ -83,6 +83,12 @@ struct NavigationSnapshot: Codable, Equatable {
     let editors: [String: EditorSnapshot]
 }
 
+struct LibraryVisit {
+    let id = UUID()
+    let focusId: String?
+    let created: Bool
+}
+
 /// Moves between screens, and runs the steps before a session: connecting, the danger warning and the upload.
 @MainActor
 @Observable
@@ -100,6 +106,8 @@ final class AppNavigation {
     }
     var dialog: AppDialog?
     var historyNotice: HistoryNotice?
+    /// The last request to open My Drills, and the drill to open it at.
+    private(set) var libraryVisit: LibraryVisit?
     /// Counts calibration shots sent, so the calibration screen can mark its current shot as launched.
     private(set) var calibrationShotSent = 0
     /// Route-scoped back handlers consulted by the navigation controller's swipe-back delegates.
@@ -174,6 +182,7 @@ final class AppNavigation {
 
     func library(focusId: String? = nil, created: Bool = false) {
         if let focusId { store.revealDrill(focusId) }
+        libraryVisit = LibraryVisit(focusId: focusId, created: created)
         navigateFromHome(.drills(focusId: focusId, created: created))
     }
 

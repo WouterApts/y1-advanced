@@ -81,18 +81,37 @@ func drillTypeIcon(_ type: DrillType) -> AppIcon {
 
 private let ListTop = "list-top"
 
+/// The gap between the header and a card the list opens at, the same as above the first card.
+private let ListGap: CGFloat = 12
+
+/// Where the list and its cards are. It is not observed, so scrolling does not redraw the list.
+@MainActor
+private final class ListPlaces {
+    var height: CGFloat = 0
+    var offset: CGFloat = 0
+    var maxOffset: CGFloat = 0
+    /// Set once a finger moves the list, so opening it at a card never works against the user.
+    var touched = false
+    /// The cards the list has built, in the visible part of the list.
+    var cards: [String: CGRect] = [:]
+
+    func shows(_ id: String) -> Bool { cards[id].map { $0.maxY > 0 && $0.minY < height } ?? false }
+}
+
 /// My Drills: the saved drills, with collections, search, sort and filters.
 struct DrillsScreen: View {
     let store: AdvancedStore
     let selected: String
-    let focusId: String?
-    let created: Bool
     let back: () -> Void
     let edit: (Drill) -> Void
     let create: () -> Void
     let start: (Drill, Int) -> Void
     @State private var openId: String?
     @State private var arrivingId: String?
+    /// The card the list still has to open at.
+    @State private var focusing: String?
+    /// False until that card is in place, so the top of the list does not flash by first.
+    @State private var placed: Bool
     @State private var deleting: String?
     @State private var duplicating: String?
     @State private var addingToTraining: String?
@@ -104,10 +123,26 @@ struct DrillsScreen: View {
     @State private var keyboardHeight: CGFloat = 0
     @State private var scrolled = false
     @State private var messages = SnackbarHost()
-    @State private var loaded = false
+    @State private var places = ListPlaces()
+    @State private var position = ScrollPosition()
     @State private var collection = AllDrills
     @State private var collecting: String?
     @Environment(\.palette) private var palette
+
+    init(store: AdvancedStore, selected: String, focusId: String?, created: Bool, back: @escaping () -> Void,
+         edit: @escaping (Drill) -> Void, create: @escaping () -> Void, start: @escaping (Drill, Int) -> Void) {
+        self.store = store
+        self.selected = selected
+        self.back = back
+        self.edit = edit
+        self.create = create
+        self.start = start
+        // The card is open in the first layout, so the list is placed around its full height.
+        _openId = State(initialValue: focusId)
+        _focusing = State(initialValue: focusId)
+        _placed = State(initialValue: focusId == nil)
+        _arrivingId = State(initialValue: created ? focusId : nil)
+    }
 
     var body: some View {
         let filter = store.drillFilter
@@ -192,10 +227,14 @@ struct DrillsScreen: View {
                                                  duplicate: { duplicating = drill.id }, start: { start(drill, $0) },
                                                  delete: { deleting = drill.id }, addToTraining: { addingToTraining = drill.id },
                                                  collections: { collecting = drill.id }, arriving: arrivingId == drill.id)
+                                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView(axis: .vertical)) } action: {
+                                        places.cards[drill.id] = $0
+                                    }
+                                    .onDisappear { places.cards[drill.id] = nil }
                                     .id(drill.id)
                             }
                         }
-                        .padding(.top, 12)
+                        .padding(.top, ListGap)
                         .id(ListTop)
                     }
                     // Margins rather than padding in the content, so scrolling to a card stops above the floating button and
@@ -206,18 +245,29 @@ struct DrillsScreen: View {
                     .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0 } action: { _, now in
                         scrolled = now
                     }
-                    .onAppear {
-                        guard !loaded else { return }
-                        loaded = true
-                        openId = focusId
-                        if created { arrivingId = focusId }
-                        if let focusId { proxy.scrollTo(focusId, anchor: .top) }
+                    .scrollPosition($position)
+                    .opacity(placed ? 1 : 0)
+                    .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, now in
+                        places.height = now.containerSize.height - now.contentInsets.top - now.contentInsets.bottom
+                        places.offset = now.contentOffset.y
+                        places.maxOffset = max(0, now.contentSize.height - places.height)
+                    }
+                    .onScrollPhaseChange { _, phase in if phase == .interacting { places.touched = true } }
+                    .task(id: focusing) {
+                        guard let id = focusing else { return }
+                        await settle(on: id, proxy)
+                        placed = true
+                        if !Task.isCancelled { focusing = nil }
                     }
                     .onChange(of: collection) { _, _ in proxy.scrollTo(ListTop, anchor: .top) }
                     .task(id: arrivingId) {
                         guard let id = arrivingId else { return }
-                        // A copy can sort out of view.
-                        withAnimation { proxy.scrollTo(id) }
+                        // A copy can sort out of view. Wait until the list has placed it, then bring it to the top, or
+                        // only as far as needed when part of it already shows.
+                        if focusing != id {
+                            try? await Task.sleep(for: .milliseconds(CardMillis))
+                            withAnimation { proxy.scrollTo(id, anchor: places.shows(id) ? nil : .top) }
+                        }
                         // Clear it once it has played, so coming back to this screen does not play it again.
                         try? await Task.sleep(for: .milliseconds(DrillArrivalMillis))
                         arrivingId = nil
@@ -318,6 +368,32 @@ struct DrillsScreen: View {
             } else {
                 filter.tags.append(tag)
             }
+        }
+    }
+
+    /// Puts a card at the top of the list. One scroll is not enough: it is ignored until the list has a size, and it lands on
+    /// a guess until the cards above have been measured. This repeats it until the card stays where it should be.
+    private func settle(on id: String, _ proxy: ScrollViewProxy) async {
+        places.touched = false
+        let start = ContinuousClock.now
+        var last: CGFloat?
+        var steady = 0
+        // Cards above can still change height for a while on a busy device, so it watches for at least a second.
+        while !Task.isCancelled, !places.touched, openId == id, start.duration(to: .now) < .seconds(3),
+              steady < 4 || start.duration(to: .now) < .seconds(1) {
+            if let card = places.cards[id] {
+                let y = min(max(0, places.offset + card.minY - ListGap), places.maxOffset)
+                if abs(y - places.offset) >= 0.5 { position.scrollTo(y: y) }
+            } else {
+                proxy.scrollTo(id, anchor: .top)
+            }
+            try? await Task.sleep(for: .milliseconds(30))
+            let now = places.cards[id]?.minY
+            // A card near the end of the list cannot reach the top. It counts as placed once it has stopped moving.
+            let there = now.map { abs($0 - ListGap) < 1 || start.duration(to: .now) > .milliseconds(700) } ?? false
+            if there { placed = true }
+            steady = there && now == last ? steady + 1 : 0
+            last = now
         }
     }
 

@@ -86,7 +86,7 @@ struct EditorDestination: View {
                                onTestShot: test, testingShot: testingShot, existing: existing, hasChanges: model.hasChanges,
                                swipeHint: !store.stepSwipeHintSeen,
                                onSwipeHintShown: store.markStepSwipeHintSeen, start: start, discard: discard, back: close,
-                               finish: finish, latest: latest)
+                               finish: finish)
                 // A session started from this editor can overwrite the saved sequence.
                 .onChange(of: saved, initial: true) { _, saved in
                     if let saved, saved != model.original { model.acceptSaved(saved) }

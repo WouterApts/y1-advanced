@@ -108,11 +108,12 @@ struct TagChip: View {
     var onLongClick: (() -> Void)? = nil
     var count: Int? = nil
     var countWidth: CGFloat = 0
+    @State private var held = false
     @Environment(\.palette) private var palette
 
     var body: some View {
         let ink = selected ? palette.onSecondaryContainer : palette.onSurface
-        Button(action: onClick) {
+        Button { if !held { onClick() } } label: {
             HStack(spacing: 7) {
                 TagMark(selected: selected, size: TagMarkSize)
                 Text(tag).textStyle(Typo.tagChip).foregroundStyle(ink).lineLimit(1)
@@ -133,7 +134,7 @@ struct TagChip: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .gesture(ScrollSafeLongPress(enabled: onLongClick != nil) { onLongClick?() })
+        .gesture(ScrollSafeLongPress(enabled: onLongClick != nil, held: $held) { onLongClick?() })
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(named: "Edit tag") { onLongClick?() }

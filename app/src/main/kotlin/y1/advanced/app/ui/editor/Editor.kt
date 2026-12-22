@@ -27,7 +27,6 @@ import y1.advanced.app.ui.components.SaveDrillDialog
 import y1.advanced.app.ui.components.SecondaryButton
 import y1.advanced.app.ui.components.SlideUpOverlay
 import y1.advanced.app.ui.components.UnsavedChangesDialog
-import y1.advanced.app.ui.components.showBriefSnackbar
 import y1.advanced.app.ui.drill.BagPositionButton
 import y1.advanced.app.ui.drill.DrillPreviewButton
 import y1.advanced.app.ui.drill.EditStep
@@ -110,34 +109,16 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
     BackHandler(onBack = leave)
     val list = rememberLazyListState()
     val latestDrill by rememberUpdatedState(drill)
-    val messages = remember(drill.id) { SnackbarHostState() }
     var full by remember(drill.id) { mutableStateOf(false) }
     fun hasRoom() = (latestDrill.steps.size < MaxSequenceSteps).also { if (!it) full = true }
     val reorder = rememberReorderableLazyListState(list) { from, to ->
-        messages.currentSnackbarData?.dismiss()
         val current = latestDrill
         onChange(current.move(current.steps.indexOfFirst { it.id == from.key }, current.steps.indexOfFirst { it.id == to.key }))
     }
     fun remove(step: Step) {
         val current = latestDrill
-        val index = current.steps.indexOfFirst { it.id == step.id }
-        if (index < 0) return
-        val nextId = current.steps.getOrNull(index + 1)?.id
-        val previousId = current.steps.getOrNull(index - 1)?.id
         onChange(current.copy(steps = current.steps.filterNot { it.id == step.id }))
         editing = null
-        messages.currentSnackbarData?.dismiss()
-        scope.launch {
-            if (messages.showBriefSnackbar("Step removed", "Undo", 1200L) == SnackbarResult.ActionPerformed) {
-                val updated = latestDrill
-                val next = updated.steps.indexOfFirst { it.id == nextId }
-                val previous = updated.steps.indexOfFirst { it.id == previousId }
-                val at = when { next >= 0 -> next; previous >= 0 -> previous + 1; else -> index.coerceAtMost(updated.steps.size) }
-                if (updated.steps.none { it.id == step.id } && hasRoom()) {
-                    onChange(updated.copy(steps = updated.steps.toMutableList().apply { add(at, step) }))
-                }
-            }
-        }
     }
     var appendedId by remember(drill.id) { mutableStateOf<String?>(null) }
     fun copyStep(step: Step) {
@@ -147,7 +128,6 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
         val copy = current.steps[index].copy(id = UUID.randomUUID().toString())
         onChange(current.copy(steps = current.steps.toMutableList().apply { add(index + 1, copy) }))
         appendedId = copy.id
-        messages.currentSnackbarData?.dismiss()
     }
     LaunchedEffect(appendedId, drill.steps.size) {
         val id = appendedId ?: return@LaunchedEffect
@@ -179,7 +159,6 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
             val step = ShotGeometry.newShot(CourtPosition.all[target - 1], current.placement, current.steps.lastOrNull(), current.customBag)
             onChange(current.copy(steps = current.steps + step))
             appendedId = step.id
-            messages.currentSnackbarData?.dismiss()
         }
     }
     val rows: @Composable ColumnScope.(Dp) -> Unit = { extraHeight ->
@@ -210,7 +189,7 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
                                 hint = swipeHint && index == 0, onHintDone = onSwipeHintShown,
                                 copy = { copyStep(step) }, remove = { remove(step) }) {
                                 Row(Modifier.fillMaxSize().background(colors.surface), verticalAlignment = Alignment.CenterVertically) {
-                                    Row(Modifier.weight(1f).fillMaxHeight().clickable { messages.currentSnackbarData?.dismiss(); editing = step.id }
+                                    Row(Modifier.weight(1f).fillMaxHeight().clickable { editing = step.id }
                                         .semantics { contentDescription = "Edit shot ${index + 1}, target ${step.target}"; customActions = actions }
                                         .padding(start = RowStart, end = RowEnd), verticalAlignment = Alignment.CenterVertically) {
                                         Text("${index + 1}", Modifier.width(StepNumberWidth), color = colors.onSurfaceVariant,
@@ -248,7 +227,6 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
                 DrillEditorPane(Modifier.fillMaxSize(), expansion, title = "Sequence", expandLabel = "Expand sequence",
                     aspect = courtAspect(drill.placement.sport),
                     actions = { Caption(summary) }, court = court, content = rows)
-                SnackbarHost(messages, Modifier.align(Alignment.BottomCenter))
             }
             if (existing) {
                 Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.sequencePanel)
@@ -334,7 +312,7 @@ internal fun StepSwipe(modifier: Modifier, gesturesEnabled: Boolean = true, hint
     val density = LocalDensity.current
     // A swipe must cross 40 % of the row, so a sideways brush while scrolling does not copy the step.
     fun restingState() = SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, density, positionalThreshold = { it * .4f })
-    // Undo brings back the step, but not its swiped position.
+    // Undoing a removed training drill brings it back, but not its swiped position.
     var swipe by remember(density) { mutableStateOf(restingState()) }
     val action = swipe.currentValue
     LaunchedEffect(swipe, action) {

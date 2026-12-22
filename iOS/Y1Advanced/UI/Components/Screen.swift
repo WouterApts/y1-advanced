@@ -46,6 +46,8 @@ func confirmHaptic() { UIImpactFeedbackGenerator(style: .medium).impactOccurred(
 /// is dragging/decelerating.
 struct ScrollSafeLongPress: UIGestureRecognizerRepresentable {
     var enabled = true
+    /// True from the long press until just after the finger lifts, for a button that has to ignore that tap.
+    var held: Binding<Bool>? = nil
     let action: () -> Void
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
@@ -65,9 +67,19 @@ struct ScrollSafeLongPress: UIGestureRecognizerRepresentable {
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
-        guard recognizer.state == .began else { return }
-        confirmHaptic()
-        action()
+        switch recognizer.state {
+        case .began:
+            held?.wrappedValue = true
+            confirmHaptic()
+            action()
+        case .ended, .cancelled, .failed:
+            guard let held else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(100))
+                held.wrappedValue = false
+            }
+        default: break
+        }
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
@@ -80,10 +92,10 @@ struct ScrollSafeLongPress: UIGestureRecognizerRepresentable {
             return true
         }
 
+        // A SwiftUI button tracks its own touch, and without this it would win and the long press would never start. The
+        // button still sees the finger lift, so callers ignore its tap after a long press.
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            other is UIPanGestureRecognizer
-        }
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 }
 

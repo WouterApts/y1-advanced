@@ -117,3 +117,46 @@ struct ActionGroupDivider: View {
             .padding(.leading, 48).padding(.trailing, 12)
     }
 }
+
+/// One action of a card's hold-down dialog.
+struct CardAction {
+    let label: String
+    let icon: AppIcon
+    var destructive = false
+    let run: () -> Void
+}
+
+/// The hold-down actions of a drill or training card, in a centred dialog as on Android. The system's context menu would
+/// lift a copy of the card over the header and open its menu from behind an open card's 3D view.
+private struct CardActionsPresenter: ViewModifier {
+    @Binding var isPresented: Bool
+    let name: String
+    let section: String
+    let actions: [CardAction]
+    @State private var chosen: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content.materialDialog(isPresented: $isPresented, onDismiss: {
+            // Most actions open a dialog or sheet of their own, which has to wait until this one is gone.
+            let run = chosen
+            chosen = nil
+            run?()
+        }) {
+            CardActionsDialog(name: name, section: section, dismiss: { isPresented = false }) {
+                ForEach(actions, id: \.label) { action in
+                    if action.destructive { ActionGroupDivider() }
+                    CardActionItem(label: action.label, icon: action.icon, destructive: action.destructive) {
+                        chosen = action.run
+                        isPresented = false
+                    }
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    func cardActions(isPresented: Binding<Bool>, name: String, section: String, _ actions: [CardAction]) -> some View {
+        modifier(CardActionsPresenter(isPresented: isPresented, name: name, section: section, actions: actions))
+    }
+}

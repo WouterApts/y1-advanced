@@ -20,8 +20,6 @@ struct SequenceEditor: View {
     let discard: () -> Void
     let back: () -> Void
     let finish: () -> Void
-    /// The drill as it is now. An undo runs seconds after its row went, when this view's `drill` may be old.
-    var latest: (() -> Drill)? = nil
 
     private var isExisting: Bool { existing ?? !isDraft }
 
@@ -33,7 +31,6 @@ struct SequenceEditor: View {
     @State private var full = false
     @State private var expanded = false
     @State private var appendedId: String?
-    @State private var messages = SnackbarHost()
 
     var body: some View {
         let title = isDraft ? suggestedName : drill.name.ifBlank(suggestedName)
@@ -62,13 +59,12 @@ struct SequenceEditor: View {
                             guard hasRoom() else { return }
                             let step = ShotGeometry.newShot(CourtPosition.all[target - 1], drill.placement,
                                                             previous: drill.steps.last, customBag: drill.customBag)
-                            onChange(drill.with { $0.steps.append(step) })
+                            withAnimation(StepAnimation) { onChange(drill.with { $0.steps.append(step) }) }
                             appendedId = step.id
                         }
                     } content: { extraHeight in
                         rows(extraHeight)
                     }
-                    SnackbarView(host: messages)
                 }
                 .frame(maxHeight: .infinity)
                 Group {
@@ -240,41 +236,20 @@ struct SequenceEditor: View {
     }
 
     private func remove(_ step: Step) {
-        guard let index = drill.steps.firstIndex(where: { $0.id == step.id }) else { return }
-        let nextId = drill.steps.indices.contains(index + 1) ? drill.steps[index + 1].id : nil
-        let previousId = index > 0 ? drill.steps[index - 1].id : nil
-        onChange(drill.with { $0.steps.removeAll { $0.id == step.id } })
+        withAnimation(StepAnimation) { onChange(drill.with { $0.steps.removeAll { $0.id == step.id } }) }
         editing = nil
-        Task {
-            guard await messages.showBrief("Step removed", action: "Undo", millis: 2200) else { return }
-            restore(step, at: index, nextId: nextId, previousId: previousId)
-        }
-    }
-
-    private func restore(_ step: Step, at index: Int, nextId: String?, previousId: String?) {
-        let updated = latest?() ?? drill
-        guard !updated.steps.contains(where: { $0.id == step.id }) else { return }
-        guard updated.steps.count < MaxSequenceSteps else { full = true; return }
-        let at = nextId.flatMap { id in updated.steps.firstIndex { $0.id == id } }
-            ?? previousId.flatMap { id in updated.steps.firstIndex { $0.id == id }.map { $0 + 1 } }
-            ?? min(index, updated.steps.count)
-        onChange(updated.with { $0.steps.insert(step, at: at) })
     }
 
     private func copyStep(_ step: Step) {
         guard let index = drill.steps.firstIndex(where: { $0.id == step.id }), hasRoom() else { return }
         let copy = drill.steps[index].with { $0.id = newId() }
-        onChange(drill.with { $0.steps.insert(copy, at: index + 1) })
+        withAnimation(StepAnimation) { onChange(drill.with { $0.steps.insert(copy, at: index + 1) }) }
         appendedId = copy.id
-        Task {
-            guard await messages.showBrief("Step copied", action: "Undo", millis: 1800) else { return }
-            let updated = latest?() ?? drill
-            if updated.steps.contains(where: { $0.id == copy.id }) {
-                onChange(updated.with { $0.steps.removeAll { $0.id == copy.id } })
-            }
-        }
     }
 }
+
+/// A new step fades in while the steps under it slide down, as Android's list items do.
+private let StepAnimation = Animation.spring(response: 0.32, dampingFraction: 1)
 
 /// One step: its number, target and values, and the drag handle. Press and hold a row to move it; swipe right to copy
 /// it and left to remove it. `hint` peeks the row both ways once, to show the swipes.

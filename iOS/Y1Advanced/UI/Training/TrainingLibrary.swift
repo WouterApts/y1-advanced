@@ -209,25 +209,39 @@ struct ArrivalEffect<S: InsettableShape>: ViewModifier {
     let shape: S
     @State private var arrival: Double = 0
     @State private var lift: CGFloat = 0
-    @State private var arrived = false
     @Environment(\.palette) private var palette
 
     func body(content: Content) -> some View {
         content
             .overlay(shape.strokeBorder(palette.secondary.opacity(arrival), lineWidth: 2))
             .offset(y: lift)
-            .onAppear {
-                guard arriving, !arrived else { return }
-                arrived = true
-                arrival = 1
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(260))
-                    withAnimation(.easeOut(duration: 0.17)) { lift = -4 }
-                    try? await Task.sleep(for: .milliseconds(170))
-                    withAnimation(.easeIn(duration: 0.27)) { lift = 0 }
-                }
-                withAnimation(.timingCurve(0, 0, 0.2, 1, duration: 1.1).delay(0.9)) { arrival = 0 }
+            .modifier(ArrivalTimeline(arriving: arriving, arrival: $arrival, lift: $lift))
+    }
+}
+
+/// Plays a new card's arrival once: `arrival` holds at 1 and then fades, and `lift` bobs the card. The list may name the
+/// new card only after the card has appeared, so this also starts when `arriving` turns true later.
+struct ArrivalTimeline: ViewModifier {
+    let arriving: Bool
+    @Binding var arrival: Double
+    @Binding var lift: CGFloat
+    @State private var arrived = false
+
+    func body(content: Content) -> some View {
+        content.onChange(of: arriving, initial: true) { _, now in
+            guard now, !arrived else { return }
+            arrived = true
+            arrival = 1
+            // The fade starts in a later update. In this one, SwiftUI would only see the value end at 0 and draw nothing.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(260))
+                withAnimation(.easeOut(duration: 0.17)) { lift = -4 }
+                try? await Task.sleep(for: .milliseconds(170))
+                withAnimation(.easeIn(duration: 0.27)) { lift = 0 }
+                try? await Task.sleep(for: .milliseconds(ArrivalHold - 260 - 170))
+                withAnimation(.timingCurve(0, 0, 0.2, 1, duration: Double(ArrivalFade) / 1000)) { arrival = 0 }
             }
+        }
     }
 }
 
@@ -246,6 +260,7 @@ private struct TrainingCard: View {
     var delete: (() -> Void)? = nil
     let open: () -> Void
     @State private var press = CardPressState()
+    @State private var menu = false
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -255,7 +270,8 @@ private struct TrainingCard: View {
         let nameHeight = Typo.drillNames[0].lineHeight * CGFloat(rowLines)
         let tagRow = max(TagRowHeight, Typo.labelSmall.lineHeight + 6)
         let shape = RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
-        Button { press.performTap(open) } label: {
+        // Lifting the finger after a long press must not also open the training behind the dialog.
+        Button { if !menu { press.performTap(open) } } label: {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack(alignment: .topLeading) {
                     TrainingCoverImage(cover: training.cover, sport: sport)
@@ -288,16 +304,17 @@ private struct TrainingCard: View {
         .scaleEffect(press.pressed ? 0.97 : 1)
         .animation(.timingCurve(0.4, 0, 0.2, 1, duration: press.pressed ? 0.065 : 0.1), value: press.pressed)
         .modifier(ArrivalEffect(arriving: arriving, shape: shape))
-        .contentShape(.contextMenuPreview, shape)
-        .contextMenu {
-            if let rename { ActionMenuItem(label: "Rename", icon: .edit, action: rename) }
-            if let cover { ActionMenuItem(label: "Cover", icon: .image, action: cover) }
-            if let copy { ActionMenuItem(label: "Copy", icon: .copy, action: copy) }
-            if let delete {
-                Divider()
-                ActionMenuItem(label: "Delete", icon: .trash, destructive: true, action: delete)
-            }
-        }
+        .gesture(ScrollSafeLongPress {
+            press.reset()
+            menu = true
+        })
+        .accessibilityAction(named: "More actions") { menu = true }
+        .cardActions(isPresented: $menu, name: training.name, section: "Training", [
+            rename.map { CardAction(label: "Rename", icon: .edit, run: $0) },
+            cover.map { CardAction(label: "Cover", icon: .image, run: $0) },
+            copy.map { CardAction(label: "Copy", icon: .copy, run: $0) },
+            delete.map { CardAction(label: "Delete", icon: .trash, destructive: true, run: $0) },
+        ].compactMap { $0 })
         .onDisappear { press.reset() }
         .accessibilityValue(progress.map { "In progress, drill \($0.current + 1) of \(items.count)" }
                             ?? (selected ? "Selected for training" : ""))
