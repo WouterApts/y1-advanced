@@ -174,7 +174,7 @@ jobs:
 
   # The app for a real iPhone or iPad, as an unsigned .ipa. A sideloading tool signs it while installing it.
   ipa:
-    runs-on: xcode-27
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
