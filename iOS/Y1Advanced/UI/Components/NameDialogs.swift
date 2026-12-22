@@ -28,6 +28,8 @@ struct DrillNameDialog: View {
     }
 }
 
+private let NoteId = "note"
+
 /// Names a drill before it is saved, with its bag position and tags. The dialog hides while the tag sheet is open,
 /// as Android's does, and comes back measured for the new tags.
 struct SaveDrillDialog: View {
@@ -46,6 +48,7 @@ struct SaveDrillDialog: View {
     @State private var pickingTags = false
     @State private var note: String?
     @State private var addingNote = false
+    @State private var noteFocused = false
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -54,44 +57,56 @@ struct SaveDrillDialog: View {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         let duplicate = !trimmed.isEmpty && taken(text)
         AlertDialog(title: title, container: palette.surface, text: {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    OutlinedTextField(label: "Drill name", text: Binding(get: { text }, set: { name = $0 }), isError: duplicate,
-                                      supporting: duplicate ? "You already have a drill with this name." : nil,
-                                      autofocus: true, selectAllOnFocus: true, maxLength: DrillNameMaxLength,
-                                      showsCount: true)
-                    if showPosition {
-                        HStack {
-                            Text("Bag position").textStyle(Typo.titleSmall).foregroundStyle(palette.onSurface)
-                            Spacer()
-                            Text(drill.placementLabel).textStyle(Typo.bodyMedium)
+            ScrollViewReader { proxy in
+                DialogScroll {
+                    VStack(alignment: .leading, spacing: 10) {
+                        OutlinedTextField(label: "Drill name", text: Binding(get: { text }, set: { name = $0 }), isError: duplicate,
+                                          supporting: duplicate ? "You already have a drill with this name." : nil,
+                                          autofocus: true, selectAllOnFocus: true, maxLength: DrillNameMaxLength,
+                                          showsCount: true)
+                        if showPosition {
+                            HStack {
+                                Text("Bag position").textStyle(Typo.titleSmall).foregroundStyle(palette.onSurface)
+                                Spacer()
+                                Text(drill.placementLabel).textStyle(Typo.bodyMedium)
+                            }
+                            let tall = drill.customBag != nil || drill.placement.x != 0
+                            BagCourt(position: drill.placement, customBag: drill.customBag)
+                                .frame(height: tall ? SideViewHeight : SideViewHeight + 16)
                         }
-                        let tall = drill.customBag != nil || drill.placement.x != 0
-                        BagCourt(position: drill.placement, customBag: drill.customBag)
-                            .frame(height: tall ? SideViewHeight : SideViewHeight + 16)
-                    }
-                    if askTags { TagsField(tags: tags) { pickingTags = true } }
-                    if addingNote || !drill.note.trimmed.isEmpty {
-                        DrillNoteField(note: Binding(get: { note ?? drill.note }, set: { note = $0 }), focus: addingNote)
-                    } else {
-                        OutlinedActionField(label: "Note", icon: .note, action: { addingNote = true }) {
-                            Text("Add note").textStyle(Typo.bodyLarge).foregroundStyle(palette.onSurfaceVariant)
+                        if askTags { TagsField(tags: tags) { pickingTags = true } }
+                        if addingNote || !drill.note.trimmed.isEmpty {
+                            DrillNoteField(note: Binding(get: { note ?? drill.note }, set: { note = $0 }), focus: addingNote,
+                                           focusChanged: { noteFocused = $0; revealNote(proxy) })
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in revealNote(proxy) }
+                                .id(NoteId)
+                        } else {
+                            OutlinedActionField(label: "Note", icon: .note, action: { addingNote = true }) {
+                                Text("Add note").textStyle(Typo.bodyLarge).foregroundStyle(palette.onSurfaceVariant)
+                            }
                         }
                     }
                 }
+                // The keyboard makes the fields' space smaller only after the note has it.
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in revealNote(proxy) }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .fixedSize(horizontal: false, vertical: true)
         }) {
             DialogDismissButton("Cancel", action: close)
             FilledButton(confirmLabel, enabled: !trimmed.isEmpty && !duplicate) {
                 save(drill.with { $0.name = trimmed; $0.tags = cleanTags(tags); $0.note = (note ?? drill.note).trimmed })
             }
         }
+        .padding(.vertical, 8)
         .opacity(pickingTags ? 0 : 1)
         .sheet(isPresented: $pickingTags) {
             TagSheet(library: tagLibrary, initial: tags) { selectedTags = $0 }
         }
+    }
+
+    /// Keeps the whole note in view while it is typed, on a small screen too.
+    private func revealNote(_ proxy: ScrollViewProxy) {
+        guard noteFocused else { return }
+        Task { @MainActor in withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(NoteId, anchor: .bottom) } }
     }
 }
 

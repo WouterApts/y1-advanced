@@ -421,6 +421,8 @@ struct TargetPreviewChip: View {
                     let badgeWidth = ball == nil ? 22 : textWidth("\(item.count)/\(item.count)", NumberStyle.badge) + 10
                     Text(ball.map { $0 > 0 ? "\($0)/\(item.count)" : "\(item.count)×" } ?? "\(item.count)×")
                         .textStyle(NumberStyle.badge).foregroundStyle(ink)
+                        // The row offers only the least width, and "2×" is a little wider: it would break into two lines.
+                        .lineLimit(1).fixedSize()
                         .padding(.horizontal, 5)
                         .frame(minWidth: badgeWidth, minHeight: 22)
                         .background(Capsule().fill(played ? palette.onPrimary.opacity(0.24) : palette.surface))

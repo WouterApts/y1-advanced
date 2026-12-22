@@ -239,7 +239,7 @@ struct CollectionEditor: View {
                 } else if !store.drills.isEmpty {
                     Text("Drills · \(ids.count)").textStyle(Typo.titleMedium).foregroundStyle(palette.onSurface)
                         .padding(.top, 14).padding(.bottom, 4)
-                    ScrollView {
+                    DialogScroll(limit: 320) {
                         LazyVStack(spacing: 0) {
                             ForEach(store.drills) { drill in
                                 CheckRow(label: drill.name.ifBlank("Untitled drill"), checked: ids.contains(drill.id)) { on in
@@ -248,8 +248,6 @@ struct CollectionEditor: View {
                             }
                         }
                     }
-                    .frame(maxHeight: 320)
-                    .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
@@ -260,6 +258,7 @@ struct CollectionEditor: View {
                         selected(clean)
                     }
                 }
+                .overlay(alignment: .leading) { HideKeyboardButton().padding(.leading, -12) }
                 .padding(.top, 24)
             }
             .padding(24)

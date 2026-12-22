@@ -311,6 +311,7 @@ private struct TargetButton: View {
             }
             if visits > 1 {
                 Text("\(visits)×").textStyle(Typo.labelSmall.with { $0.weight = .black }).foregroundStyle(AdvancedRed)
+                    .lineLimit(1).fixedSize()
                     .padding(.horizontal, 5).padding(.vertical, 1.5)
                     .background(RoundedRectangle(cornerRadius: Radius.extraSmall, style: .continuous).fill(.white)
                         .shadow(color: .black.opacity(0.2), radius: 1, y: 0.5))

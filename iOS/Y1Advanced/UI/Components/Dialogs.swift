@@ -24,17 +24,20 @@ private struct DialogScrim<Content: View>: View {
     let dismiss: (() -> Void)?
     @ViewBuilder let content: () -> Content
     @State private var shown = false
+    @State private var keyboardHeight: CGFloat = 0
     @Environment(\.palette) private var palette
 
     var body: some View {
         ZStack {
             Color.black.opacity(shown ? 0.32 : 0)
                 .ignoresSafeArea()
-                .onTapGesture { dismiss?() }
+                // The first tap beside a dialog only lowers the keyboard, so typed text is not lost.
+                .onTapGesture { if keyboardHeight > 0 { dismissKeyboard() } else { dismiss?() } }
             content()
                 .scaleEffect(shown ? 1 : 0.92)
                 .opacity(shown ? 1 : 0)
         }
+        .modifier(KeyboardHeightObserver(height: $keyboardHeight))
         .onAppear { withAnimation(.easeOut(duration: 0.15)) { shown = true } }
     }
 }
@@ -79,6 +82,8 @@ struct AlertDialog<Body: View, Buttons: View>: View {
             }
             // Compose pads each 40 dp dialog button to a 48 dp touch target, which spaces the row out.
             .frame(minHeight: 48)
+            // Laid over the row's empty start, so it moves nothing when it comes and goes.
+            .overlay(alignment: .leading) { HideKeyboardButton().padding(.leading, -12) }
             .padding(.top, 24)
         }
         .padding(24)
@@ -87,6 +92,60 @@ struct AlertDialog<Body: View, Buttons: View>: View {
             .fill(container ?? palette.surfaceContainerHigh))
         // Android's platform dialog window leaves about 45 dp each side on a phone.
         .padding(.horizontal, DialogSideMargin)
+    }
+}
+
+/// Shows while the keyboard is up and lowers it. A note's Return key starts a new line, and iOS shows no keyboard toolbar in a
+/// dialog, so there is no other button for it.
+struct HideKeyboardButton: View {
+    @State private var keyboardHeight: CGFloat = 0
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        ZStack {
+            if keyboardHeight > 0 {
+                IconButton(.keyboardHide, "Hide keyboard", tint: palette.onSurfaceVariant) { dismissKeyboard() }
+            }
+        }
+        .modifier(KeyboardHeightObserver(height: $keyboardHeight))
+    }
+}
+
+/// The scrolling part of a dialog with text fields. It is as tall as its content, up to `limit`, and shorter where the
+/// keyboard leaves no room, so the dialog's title and buttons stay in view. A `fixedSize` scroll view would not shrink.
+struct DialogScroll<Content: View>: View {
+    var limit: CGFloat = .infinity
+    @ViewBuilder let content: () -> Content
+    @State private var contentHeight: CGFloat?
+    @State private var keyboardHeight: CGFloat = 0
+    @State private var hidden = HiddenEnds()
+    @Environment(\.palette) private var palette
+
+    /// Whether content is scrolled out of sight above and below.
+    private struct HiddenEnds: Equatable {
+        var above = false, below = false
+    }
+
+    var body: some View {
+        ScrollView {
+            content().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        }
+        .frame(maxHeight: min(limit, contentHeight ?? .infinity))
+        .onScrollGeometryChange(for: HiddenEnds.self) {
+            HiddenEnds(above: $0.visibleRect.minY > 1, below: $0.visibleRect.maxY < $0.contentSize.height - 1)
+        } action: { hidden = $1 }
+        .overlay(alignment: .top) { if hidden.above { fade(from: .bottom, to: .top) } }
+        .overlay(alignment: .bottom) { if hidden.below { fade(from: .top, to: .bottom) } }
+        // With the keyboard up a drag always moves the content, so it can pull the keyboard down.
+        .scrollBounceBehavior(keyboardHeight > 0 ? .always : .basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .modifier(KeyboardHeightObserver(height: $keyboardHeight))
+    }
+
+    private func fade(from start: UnitPoint, to end: UnitPoint) -> some View {
+        LinearGradient(easedColors: [palette.surface.opacity(0), palette.surface], startPoint: start, endPoint: end)
+            .frame(height: 20)
+            .allowsHitTesting(false)
     }
 }
 

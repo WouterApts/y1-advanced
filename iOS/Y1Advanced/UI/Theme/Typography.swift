@@ -1,3 +1,4 @@
+import CoreText
 import SwiftUI
 
 /// A Compose `TextStyle`: size, line height and tracking in points (1 sp = 1 pt).
@@ -8,12 +9,15 @@ struct TextStyle: Hashable, Sendable {
     var tracking: CGFloat = 0
     var italic = false
     var tabular = false
+    /// Android's digits and percent sign, from `RobotoNumbers`. Its digits are all equally wide.
+    var android = false
 
     func with(_ change: (inout TextStyle) -> Void) -> TextStyle { var copy = self; change(&copy); return copy }
 
     func scaled(_ factor: CGFloat) -> TextStyle { with { $0.size *= factor; $0.lineHeight *= factor } }
 
     var font: Font {
+        if android { return .custom(RobotoNumbers.name(weight), fixedSize: size) }
         var font = Font.system(size: size, weight: weight)
         if italic { font = font.italic() }
         if tabular { font = font.monospacedDigit() }
@@ -21,11 +25,27 @@ struct TextStyle: Hashable, Sendable {
     }
 
     var uiFont: UIFont {
+        if android, let font = UIFont(name: RobotoNumbers.name(weight), size: size) { return font }
         var font = UIFont.systemFont(ofSize: size, weight: weight.uiWeight)
         if italic, let descriptor = font.fontDescriptor.withSymbolicTraits(.traitItalic) {
             font = UIFont(descriptor: descriptor, size: size)
         }
         return font
+    }
+}
+
+/// The two cuts of Roboto in Resources/Fonts, which hold only the digits, "%" and the dash (tools/build_number_font.py).
+enum RobotoNumbers {
+    private static let registered: Void = {
+        for style in ["Bold", "SemiBold"] {
+            guard let url = Bundle.main.url(forResource: "RobotoNumbers-\(style)", withExtension: "ttf") else { continue }
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+    }()
+
+    static func name(_ weight: Font.Weight) -> String {
+        _ = registered
+        return weight == .semibold ? "RobotoNumbers-SemiBold" : "RobotoNumbers-Bold"
     }
 }
 
@@ -99,9 +119,14 @@ enum NumberStyle {
     static let large = TextStyle(size: 28, lineHeight: 32, weight: .bold, tabular: true)
     static let largeLong = large.with { $0.size = 23; $0.lineHeight = 27 }
     static let hero = TextStyle(size: 34, lineHeight: 38, weight: .bold, tracking: -0.8, tabular: true)
+    /// The Y1's battery on Home, in Android's own digits.
+    static let battery = hero.with { $0.android = true; $0.tracking = -0.045 * $0.size }
+    static func batteryPercent(_ digits: TextStyle) -> TextStyle {
+        digits.with { $0.size *= 0.58; $0.weight = .semibold; $0.tracking = 0 }
+    }
+    static let batterySmall = small.with { $0.android = true }
     static let giant = TextStyle(size: 60, lineHeight: 66, weight: .black, tracking: -1.2, tabular: true)
     /// Relative sizes and weights of the span styles, applied to the surrounding style's size.
-    static let batteryPercentScale: CGFloat = 0.58
     static let suffixScale: CGFloat = 0.72
     static let suffixWeight: Font.Weight = .semibold
     static let pointScale: CGFloat = 0.7

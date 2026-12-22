@@ -1,3 +1,4 @@
+import CoreText
 import Synchronization
 import SwiftUI
 import UIKit
@@ -106,4 +107,10 @@ func textWidth(_ text: String, _ style: TextStyle) -> CGFloat {
     widthCache.value(WidthKey(text: text, style: style)) {
         ceil((text as NSString).size(withAttributes: [.font: style.uiFont, .kern: style.tracking]).width)
     }
+}
+
+/// The painted bounds of one line of `text`, with y measured up from the baseline.
+func inkBounds(_ text: String, _ style: TextStyle) -> CGRect {
+    let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: style.uiFont]))
+    return CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
 }

@@ -671,6 +671,7 @@ private struct CountBadge: View {
 
     var body: some View {
         Text("\(count)×").textStyle(Typo.labelSmall).foregroundStyle(palette.onPrimaryContainer)
+            .lineLimit(1).fixedSize()
             .padding(.horizontal, 4)
             .frame(minWidth: 22, minHeight: 22)
             .background(Capsule().fill(palette.primaryContainer))

@@ -557,26 +557,31 @@ private struct SessionAction: View {
     var body: some View {
         let face = !ready ? palette.surface : tint?.0 ?? (running ? AdvancedRed : palette.sessionPlay)
         let ink = !ready ? palette.onSurfaceVariant : tint?.1 ?? (running ? .white : palette.onSessionPlay)
-        ZStack {
-            if running { PlaybackWaves(color: palette.primary) }
-            Button(action: onClick) {
+        Button(action: onClick) {
+            GeometryReader { geo in
+                let side = min(geo.size.width, geo.size.height)
                 VStack(spacing: 0) {
-                    Icon(icon, size: diameter * (label == nil ? 0.416 : 0.32))
+                    Icon(icon, size: side * (label == nil ? 0.416 : 0.32))
                     if let label { Text(label).textStyle(Typo.headlineSmall).oneLineButtonText() }
                 }
                 .foregroundStyle(ink)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Circle().fill(face))
-                .overlay { if !ready { Circle().strokeBorder(palette.outlineVariant, lineWidth: 1) } }
-                .contentShape(Circle())
+                .frame(width: geo.size.width, height: geo.size.height)
             }
-            .buttonStyle(PressScaleStyle())
-            .disabled(!enabled)
-            .padding(WaveReach)
-            .accessibilityLabel(description)
-            .accessibilityValue(status)
+            .background(Circle().fill(face))
+            .overlay { if !ready { Circle().strokeBorder(palette.outlineVariant, lineWidth: 1) } }
+            .contentShape(Circle())
         }
-        .frame(maxWidth: diameter + WaveReach * 2)
+        .buttonStyle(PressScaleStyle())
+        .disabled(!enabled)
+        .accessibilityLabel(description)
+        .accessibilityValue(status)
+        .background {
+            if running { PlaybackWaves(color: palette.primary).padding(-WaveReach).allowsHitTesting(false) }
+        }
+        .frame(maxWidth: diameter, maxHeight: diameter)
+        // The button's place on the screen includes the waves' reach. Where a small screen makes that place smaller, the
+        // circle takes all of it and the waves run past its edge, so the circle shrinks last.
+        .frame(maxWidth: diameter + WaveReach * 2, maxHeight: .infinity)
         .aspectRatio(1, contentMode: .fit)
     }
 }
@@ -777,7 +782,7 @@ private struct MachineLine: View {
             } else {
                 BatteryGauge(percent: percent, sport: sport).frame(width: 11, height: 18)
             }
-            if let percent { Text("\(percent)%").textStyle(NumberStyle.small) }
+            if let percent { Text("\(percent)%").textStyle(NumberStyle.batterySmall) }
         }
         .accessibilityElement(children: .combine)
     }

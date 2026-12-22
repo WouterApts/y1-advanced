@@ -247,6 +247,12 @@ private struct SelectionPressStyle: ButtonStyle {
     }
 }
 
+/// The space the hero keeps for the link pill with the gaps around it, and for the Y1's name.
+private let HeroPillHeight: CGFloat = 42
+private let HeroNameHeight: CGFloat = 20
+/// The least height for the battery reading beside the name.
+private let HeroLeastReading: CGFloat = 44
+
 private struct MachineHero: View {
     let link: LinkState
     let onConnect: () -> Void
@@ -263,6 +269,10 @@ private struct MachineHero: View {
             let bagCentre = width - column / 2
             let bagLeft = bagCentre - bagWidth * BagCentre
             let readingWidth = (column - 12).clamped(120, 168)
+            // On a short screen the reading gets smaller, and where that is not enough the Y1's name goes, so the pill
+            // never runs over the selected drill.
+            let showsName = geo.size.height - HeroNameHeight - HeroPillHeight >= HeroLeastReading
+            let readingHeight = max(24, geo.size.height - HeroPillHeight - (showsName ? HeroNameHeight : 0))
             ZStack(alignment: .topLeading) {
                 // The court runs past the page padding to the screen edges, and up under the header.
                 HomeCourt(sport: sport,
@@ -286,12 +296,14 @@ private struct MachineHero: View {
                 VStack(spacing: 0) {
                     Spacer().frame(height: 4)
                     if connected {
-                        BatteryReading(link: link, width: readingWidth, sport: sport)
+                        BatteryReading(link: link, width: readingWidth, maxHeight: readingHeight, sport: sport)
                         Button(action: onConnect) {
                             VStack(spacing: 0) {
                                 // Grey text on the court measured under 3.5:1 contrast.
-                                Text(link.connected ?? "").textStyle(Typo.titleSmall).foregroundStyle(palette.onSurface)
-                                    .lineLimit(1).truncationMode(.tail)
+                                if showsName {
+                                    Text(link.connected ?? "").textStyle(Typo.titleSmall).foregroundStyle(palette.onSurface)
+                                        .lineLimit(1).truncationMode(.tail)
+                                }
                                 LinkPill(link: link, sport: sport).padding(.top, 3)
                             }
                             .padding(.horizontal, 8).padding(.vertical, 2)
@@ -306,7 +318,7 @@ private struct MachineHero: View {
                         // Disconnected pill shows, where the Connected pill would.
                         ZStack {
                             VStack(spacing: 0) {
-                                BatteryReading(link: link, width: readingWidth, sport: sport)
+                                BatteryReading(link: link, width: readingWidth, maxHeight: readingHeight, sport: sport)
                                 Text(" ").textStyle(Typo.titleSmall).padding(.top, 2)
                             }
                             .hidden()
@@ -331,6 +343,7 @@ private struct MachineHero: View {
 private struct BatteryReading: View {
     let link: LinkState
     let width: CGFloat
+    let maxHeight: CGFloat
     let sport: Sport
     @Environment(\.palette) private var palette
 
@@ -338,22 +351,23 @@ private struct BatteryReading: View {
         let percent = link.connected != nil ? link.batteryPercent : nil
         let loading = percent == nil && link.connected != nil && !link.batteryMissing
         let label = percent.map { "\($0)%" } ?? "—"
-        let base = NumberStyle.hero
+        let base = NumberStyle.battery
         let iconSlot = base.size * 0.76
-        // Room for a two-digit percentage until the first reading arrives.
-        let digits = percent.map(String.init) ?? "00"
-        let textWidth = textWidth(digits, base) + textWidth("%", base.with { $0.size *= NumberStyle.batteryPercentScale })
-        let scale = width / (iconSlot + textWidth)
-        let style = base.with { $0.size *= scale; $0.lineHeight *= scale }
-        let capHeight = style.uiFont.capHeight
+        // Room for a two-digit percentage until the first reading arrives, and below 10 %.
+        let digits = percent.flatMap { $0 >= 10 ? String($0) : nil } ?? "00"
+        let textWidth = textWidth(digits, base) + textWidth("%", NumberStyle.batteryPercent(base))
+        let scale = min(width / (iconSlot + textWidth), maxHeight / base.uiFont.lineHeight)
+        let style = base.with { $0.size *= scale; $0.lineHeight *= scale; $0.tracking *= scale }
+        // The gauge's cap and base line up with the painted digits, which reach a little past the baseline.
+        let ink = inkBounds(digits, style)
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             BatteryGauge(percent: percent, sport: sport)
-                .frame(width: base.size * scale * 0.43, height: capHeight)
+                .frame(width: base.size * scale * 0.43, height: ink.height)
                 .frame(width: iconSlot * scale)
-                .alignmentGuide(.firstTextBaseline) { $0.height }
+                .alignmentGuide(.firstTextBaseline) { $0.height + ink.minY }
             if let percent {
-                (Text("\(percent)") + Text("%").font(.system(size: style.size * NumberStyle.batteryPercentScale, weight: NumberStyle.suffixWeight)))
-                    .textStyle(style).foregroundStyle(palette.onSurface).lineLimit(1)
+                (Text("\(percent)").textStyle(style) + Text("%").textStyle(NumberStyle.batteryPercent(style)))
+                    .foregroundStyle(palette.onSurface).lineLimit(1)
             } else {
                 Text(label).textStyle(style).foregroundStyle(palette.onSurfaceVariant).lineLimit(1)
             }
@@ -365,7 +379,7 @@ private struct BatteryReading: View {
         .overlay {
             if loading {
                 ProgressView().tint(palette.sportStatus(sport))
-                    .frame(width: capHeight * 0.8, height: capHeight * 0.8)
+                    .frame(width: ink.height * 0.8, height: ink.height * 0.8)
                     .accessibilityLabel("Reading battery")
             }
         }
@@ -383,11 +397,12 @@ struct BatteryGauge: View {
         Canvas { context, size in
             let w = size.width, h = size.height
             let top = h * 0.09, line = w * 0.07, halfLine = line / 2
-            var casing = Path(roundedRect: CGRect(x: halfLine, y: top + halfLine, width: w - line, height: h - top - line),
+            let body = Path(roundedRect: CGRect(x: halfLine, y: top + halfLine, width: w - line, height: h - top - line),
                               cornerRadius: w * 0.16 - halfLine)
-            casing.addPath(Path(roundedRect: CGRect(x: w * 0.33, y: halfLine, width: w * 0.34, height: top + 2 * line - halfLine),
-                                cornerRadius: line))
-            let outline = casing.union(Path())
+            let terminal = Path(roundedRect: CGRect(x: w * 0.33, y: halfLine, width: w * 0.34, height: top + 2 * line - halfLine),
+                                cornerRadius: line)
+            // One outline around both. Two shapes in one path would keep the lines where they overlap.
+            let outline = body.union(terminal)
             context.fill(outline, with: .color(palette.surface))
             context.stroke(outline, with: .color(frame), style: StrokeStyle(lineWidth: line, lineJoin: .round))
             if let percent {

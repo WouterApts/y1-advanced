@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @main
 struct Y1AdvancedApp: App {
@@ -47,6 +48,7 @@ private struct AppContent: View {
             // Android draws the app in its light theme only.
             .advancedTheme(mode: "Light", sport: store.sport, kitchenStyle: store.kitchenStyle)
             .preferredColorScheme(.light)
+            .background(MenuTextSize().allowsHitTesting(false))
             .onChange(of: model.navigation.snapshot) { _, snapshot in
                 guard restored, let data = try? JSONEncoder().encode(snapshot) else { return }
                 savedNavigation = String(decoding: data, as: UTF8.self)
@@ -65,5 +67,33 @@ private struct AppContent: View {
                 }
                 restored = true
             }
+    }
+}
+
+/// Keeps the system menus at their normal size. The app's own text has fixed sizes, but iOS draws the menus of a long press
+/// and of the ⋮ buttons at the phone's text size, and a large one makes them wrap and cover half the screen.
+private struct MenuTextSize: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView { Anchor() }
+    func updateUIView(_ view: UIView, context: Context) {}
+
+    private final class Anchor: UIView {
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            NotificationCenter.default.addObserver(self, selector: #selector(apply),
+                                                   name: UIContentSizeCategory.didChangeNotification, object: nil)
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            apply()
+        }
+
+        /// The application's category is the phone's setting; the override on the window does not change it.
+        @objc private func apply() {
+            let chosen = UIApplication.shared.preferredContentSizeCategory
+            window?.traitOverrides.preferredContentSizeCategory = chosen > .large ? .large : chosen
+        }
     }
 }

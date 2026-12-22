@@ -42,6 +42,8 @@ struct OutlinedActionField<Content: View>: View {
 struct DrillNoteField: View {
     @Binding var note: String
     var focus = false
+    /// Told when the field gains or loses the keyboard.
+    var focusChanged: (Bool) -> Void = { _ in }
     @FocusState private var focused: Bool
     @Environment(\.palette) private var palette
 
@@ -72,6 +74,7 @@ struct DrillNoteField: View {
             }
             .padding(.top, 8)
             .onAppear { if focus { focused = true } }
+            .onChange(of: focused) { _, on in focusChanged(on) }
     }
 }
 

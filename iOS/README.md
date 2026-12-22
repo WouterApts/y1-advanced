@@ -17,7 +17,7 @@ Live Bluetooth playback still needs testing on an iPhone.
 | `Y1Advanced/Bluetooth/` | `CoreBluetoothTransport`, the iOS side of the core's `Y1Transport` protocol. |
 | `Y1Advanced/UI/` | The screens, in the same folders as `app/src/main/kotlin/y1/advanced/app/ui/`. |
 | `Y1Advanced/Resources/Assets.xcassets` | Built from the Android resources by `tools/build_assets.py`. Do not edit by hand. |
-| `tools/` | `build_assets.py` (asset catalog) and `vector_to_svg.py` (Android vector drawables to SVG). |
+| `tools/` | `build_assets.py` (asset catalog), `build_number_font.py` (the battery digits) and `vector_to_svg.py` (Android vector drawables to SVG). |
 | `project.yml` | The XcodeGen project. The `.xcodeproj` is generated from it and not committed. |
 
 The app target compiles the `Y1Core` sources directly instead of linking the package, so the core's types can stay
@@ -128,18 +128,20 @@ iOS), and compare each screen. `docs/images/` has Android screenshots. Things to
 
 - **Type and icons.** Android uses Roboto and Material icons. iOS keeps the system font at the same sizes and SF
   Symbols, chosen in `UI/Components/Icons.swift`, on purpose: the app should look native on iOS and match Android
-  in layout, sizes, colours and behaviour. Icons with no close SF Symbol (Bluetooth, the sport icons, the no-ball
+  in layout, sizes, colours and behaviour. The one exception is the battery reading, which uses Android's
+  Roboto digits (`Resources/Fonts`, cut by `tools/build_number_font.py`). Icons with no close SF Symbol (Bluetooth, the sport icons, the no-ball
   icon and the Group icon) are drawn from the Android vector paths. Text runs slightly wider or narrower than
   Roboto, so check screens where a line only just fits.
 - **Dynamic Type.** Android's `sp` sizes follow the phone's font size. The iOS text styles use fixed point sizes, so
-  they do not scale yet. Decide whether to scale them (for example with `@ScaledMetric` or `Font.custom(_:size:relativeTo:)`),
+  they do not scale yet. The system menus would, so `MenuTextSize` keeps them at the normal size at most. Decide whether to scale them (for example with `@ScaledMetric` or `Font.custom(_:size:relativeTo:)`),
   and check layouts at large sizes.
 - **Home.** The court picture (`HomeCourt.swift`): the grain scale (`GrainScale`), haze, wall and shadow, and the
   frosted pills, which use `.ultraThinMaterial` instead of Android's blurred backdrop layer.
 - **Dialogs.** `materialDialog` shows Material-style dialogs in a clear full-screen cover. `AlertDialog` uses
   Material's default container (`surfaceContainerHigh`) unless the Android dialog sets `containerColor`, leaves
   the 45 point side margin of Android's dialog window, and gives the button row Compose's 48 point touch height.
-  Check the scrim, the animation, and that the keyboard does not cover text fields.
+  A dialog with
+  text fields scrolls them in `DialogScroll`, which shrinks for the keyboard so the buttons stay in view.
 - **Snackbars**, sheets and their detents, and the bottom action panels for the machine.
 - **Transitions.** Android slides and fades between screens; iOS uses the native push. The session's turn to the
   next or previous drill uses a sideways move. Decide whether the native push is what you want.

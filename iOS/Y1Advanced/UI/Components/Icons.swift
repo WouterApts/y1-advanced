@@ -10,7 +10,7 @@ enum AppIcon: Hashable {
          arrowBack, arrowForward, ball, ballOutlined, skipNext, skipPrevious, restart, remove, moreVert, share, history,
          numberedList, fileUpload, fileDownload, dragIndicator, checkCircle, tag, description, noteAdd, visibility,
          timer, timerOutlined, timeline, openWith, linkOff, image, gridView, editNote, checklist, adjust, addPhoto,
-         addCircle, settings, trash, noBall, court, note, star, folder, save, createFolder, folderOpen
+         addCircle, settings, trash, noBall, court, note, star, folder, save, createFolder, folderOpen, keyboardHide
 
     var symbol: String? {
         switch self {
@@ -78,6 +78,7 @@ enum AppIcon: Hashable {
         case .save: "square.and.arrow.down"
         case .createFolder: "folder.badge.plus"
         case .folderOpen: "folder"
+        case .keyboardHide: "keyboard.chevron.compact.down"
         case .bluetooth, .bluetoothConnected, .bluetoothDisabled, .bluetoothSearching, .tennis, .padel, .pickleball,
              .noBall, .court, .workspaces: nil
         }
