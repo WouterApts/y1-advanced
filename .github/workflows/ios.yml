@@ -171,3 +171,29 @@ jobs:
             iOS/app-build.log
             iOS/core-tests.log
           if-no-files-found: ignore
+
+  # The app for a real iPhone or iPad, as an unsigned .ipa. A sideloading tool signs it while installing it.
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the .ipa
+        run: iOS/tools/build_ipa.sh
+
+      - name: Keep the .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: iOS/build/Y1Advanced.ipa
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Keep the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa-log
+          path: iOS/build/xcodebuild.log
+          if-no-files-found: ignore
