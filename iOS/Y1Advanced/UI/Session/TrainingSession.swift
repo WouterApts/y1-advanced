@@ -1,6 +1,11 @@
 import SwiftUI
 
-private let FeedingStatus = "Y1 reports active feeding"
+private let ReadyStatus = "Ready to play"
+private let PlayingStatus = "Playing"
+private let PausedStatus = "Paused"
+
+/// The states the session button shows by itself. VoiceOver still gets them as the button's state.
+private let ButtonStatuses: Set<String> = [ReadyStatus, PlayingStatus, PausedStatus]
 private let WaveReach: CGFloat = 24
 private let LimitButtonSize: CGFloat = 34
 private let LimitIconSize: CGFloat = 18
@@ -143,7 +148,8 @@ struct TrainingSessionScreen: View {
         let trail = nextBall.map { next in trailProgress(next, selection: selection, stepOf: stepOf) }
         let toggleMode: (() -> Void)? = switchMode.map { toggle in { if active { tellProgress(); toggle() } } }
         let status = statusText(controlLimit: controlLimit)
-        let machineStatus = [link?.connected, status].compactMap { $0 }.joined(separator: " · ")
+        // The button already shows ready, playing and paused, so only waits and problems get a line under it.
+        let notice = ButtonStatuses.contains(status) ? " " : status
         let goNext = next.map { _ in { leaveThen(.Next) } }
         let goPrevious = previous.map { _ in { leaveThen(.Previous) } }
         let goFinish = finish.map { _ in { leaveThen(.Finish) } }
@@ -156,7 +162,7 @@ struct TrainingSessionScreen: View {
             let details = detailsView(selection: selection, trail: trail, launched: launched,
                                       limitReached: limitReached, multi: multi, dynamicNodes: dynamicNodes,
                                       currentSlot: currentSlot)
-            let controls = controlsView(diameter: diameter, status: status, machineStatus: machineStatus,
+            let controls = controlsView(diameter: diameter, status: status, notice: notice,
                                         controlLimit: controlLimit, switching: switching, turning: turning, launched: launched,
                                         limitReached: limitReached, toggleMode: toggleMode, ownsSession: ownsSession,
                                         goNext: goNext, goPrevious: goPrevious, goFinish: goFinish)
@@ -316,7 +322,7 @@ struct TrainingSessionScreen: View {
 
     private func statusText(controlLimit: String?) -> String {
         guard let link else {
-            return running ? "Playing" : session.clock.runMs == 0 ? "Ready to play" : "Paused"
+            return running ? PlayingStatus : session.clock.runMs == 0 ? ReadyStatus : PausedStatus
         }
         if link.connected == nil { return link.message ?? "Disconnected · Check the Y1" }
         if let controlLimit { return controlLimit }
@@ -335,9 +341,9 @@ struct TrainingSessionScreen: View {
             if case let .failure(error) = compiled { return error.localizedDescription }
             return "Check the shot settings."
         }
-        if direct && report?.state == .Idle { return "Ready to play" }
-        if running { return FeedingStatus }
-        if report?.state == .Paused { return "Y1 paused" }
+        if direct && report?.state == .Idle { return ReadyStatus }
+        if running { return PlayingStatus }
+        if report?.state == .Paused { return PausedStatus }
         if report?.state == .Idle { return "Y1 idle" }
         return "Waiting for Y1 feeding status"
     }
@@ -410,7 +416,7 @@ struct TrainingSessionScreen: View {
         }
     }
 
-    private func controlsView(diameter: CGFloat, status: String, machineStatus: String, controlLimit: String?, switching: Bool,
+    private func controlsView(diameter: CGFloat, status: String, notice: String, controlLimit: String?, switching: Bool,
                               turning: PendingLeave?, launched: Int?, limitReached: Bool, toggleMode: (() -> Void)?,
                               ownsSession: Bool, goNext: (() -> Void)?, goPrevious: (() -> Void)?,
                               goFinish: (() -> Void)?) -> some View {
@@ -423,13 +429,13 @@ struct TrainingSessionScreen: View {
                     model.togglePreview(now: sessionNow())
                     confirmHaptic()
                 }
-                // Keep the same status line height as a connected Y1 session so the button stays in place.
-                Text(running ? " " : status).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
+                // An empty line, so the button stands where it does with a Y1.
+                Text(notice).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
             } else if direct, link?.connected == nil {
-                SessionAction(icon: .bluetooth, description: "Reconnect", running: false, diameter: diameter, status: machineStatus,
+                SessionAction(icon: .bluetooth, description: "Reconnect", running: false, diameter: diameter, status: status,
                               label: "Reconnect", tint: (palette.bluetooth, palette.onBluetooth),
                               enabled: active && !switching, ready: !switching) { if active { reconnect() } }
-                Text(machineStatus).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
+                Text(status).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
             } else if direct, let machine, let program, let link {
                 let action: Y1Command = running ? .Pause : .Play
                 // The Y1 drops the drill when it goes idle by itself, for example after Out of balls.
@@ -442,7 +448,7 @@ struct TrainingSessionScreen: View {
                     (command != .Play || (machine.playTapReady && control.program == program)) &&
                     control.permits(command, link.feedReport.state, link.noBall)
                 SessionAction(icon: action == .Pause ? .pause : .play, description: label, running: running, diameter: diameter,
-                              status: machineStatus, enabled: active && ready, ready: ready) {
+                              status: status, enabled: active && ready, ready: ready) {
                     guard active else { return }
                     switch command {
                     case .Apply: loadAndPlay()
@@ -452,10 +458,10 @@ struct TrainingSessionScreen: View {
                     default: machine.playback(command, program)
                     }
                 }
-                // Normal feeding needs no line, but the line keeps its height so the button does not move.
-                Text(status == FeedingStatus ? " " : machineStatus).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
+                // The line keeps its height when empty, so the button does not move.
+                Text(notice).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
             } else {
-                Text(machineStatus).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
+                Text(status).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
                 if let toggleMode, !ownsSession {
                     SecondaryButton(label: "Preview offline", action: toggleMode, minHeight: 64, onWash: true, icon: .play)
                 }

@@ -228,6 +228,8 @@ struct TargetTrail: View {
     var active: Int? = nil
     var progress: TrailProgress? = nil
     var popIn = false
+    /// Told whether the targets are wider than their row, so it scrolls.
+    var onScrollable: ((Bool) -> Void)? = nil
     /// Tapping a pill of a sequence edits that shot.
     var onEdit: ((Int) -> Void)? = nil
     @Environment(\.palette) private var palette
@@ -251,6 +253,9 @@ struct TargetTrail: View {
                     .padding(.vertical, 2)
                 }
                 .fixedSize(horizontal: false, vertical: true)
+                .onScrollGeometryChange(for: Bool.self) { $0.contentSize.width > $0.containerSize.width + 0.5 } action: { _, new in
+                    onScrollable?(new)
+                }
             }
             .onChange(of: focus) { _, new in
                 guard let new else { return }
