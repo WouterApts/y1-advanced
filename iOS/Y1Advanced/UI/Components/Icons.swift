@@ -72,7 +72,6 @@ enum AppIcon: Hashable {
         case .addCircle: "plus.circle"
         case .settings: "gearshape"
         case .trash: "trash"
-        case .note: "note.text"
         case .star: "star.fill"
         case .folder: "folder.fill"
         case .save: "square.and.arrow.down"
@@ -80,7 +79,7 @@ enum AppIcon: Hashable {
         case .folderOpen: "folder"
         case .keyboardHide: "keyboard.chevron.compact.down"
         case .bluetooth, .bluetoothConnected, .bluetoothDisabled, .bluetoothSearching, .tennis, .padel, .pickleball,
-             .noBall, .court, .workspaces: nil
+             .noBall, .court, .workspaces, .note: nil
         }
     }
 
@@ -111,13 +110,15 @@ struct Icon: View {
                     .resizable()
                     .scaledToFit()
                     .fontWeight(.medium)
-                    .padding(size * 0.12)
+                    // The folder and its plus badge need the full icon slot in the long-press menu.
+                    .padding(icon == .createFolder ? 0 : size * 0.12)
                     .rotationEffect(icon == .moreVert ? .degrees(90) : .zero)
             } else {
                 switch icon {
                 case .play: PlayIcon()
                 case .pause: PauseIcon()
                 case .copy: CopyIcon()
+                case .note: NoteIcon()
                 case .dropDown: DropDownIcon()
                 case .tennis: TennisIcon()
                 case .padel: PadelIcon()
@@ -243,6 +244,21 @@ struct CopyIcon: View {
             let s = min(size.width, size.height) / 24
             context.stroke(Self.path(in: size), with: .foreground,
                            style: StrokeStyle(lineWidth: 2 * s, lineCap: .round, lineJoin: .round))
+        }
+    }
+}
+
+/// The same folded note as AdvancedIcons.Note on Android, on a 24 point grid.
+private struct NoteIcon: View {
+    private static let outline = svgPath(
+        "M6.5,3H17.5Q21,3 21,6.5V14Q21,15 20.25,15.75L15.75,20.25Q15,21 14,21H6.5" +
+        "Q3,21 3,17.5V6.5Q3,3 6.5,3ZM14,21V16.5Q14,14 16.5,14H21")
+
+    var body: some View {
+        Canvas { context, size in
+            let scale = min(size.width, size.height) / 24
+            context.scaleBy(x: scale, y: scale)
+            context.stroke(Self.outline, with: .foreground, lineWidth: 2)
         }
     }
 }
