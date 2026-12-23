@@ -12,8 +12,8 @@ android {
         applicationId = "y1.advanced.app"
         minSdk = 33
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.1.0"
+        versionCode = 5
+        versionName = "1.1.1"
     }
     // The release key's details live in ~/.gradle/gradle.properties, never in the repo.
     val releaseStore = providers.gradleProperty("y1.release.storeFile").orNull

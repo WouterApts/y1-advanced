@@ -1,0 +1,7 @@
+Y1 Advanced 1.1.1 polishes the app after the big pickleball update.
+• New logo, smoother colours and clearer dialogs
+• Fits small phones and large text sizes better
+• Saving a drill is simpler, and Quick Shot drills start without tags
+• Deleted drills and trainings fade out smoothly
+• New users see where to switch between tennis, padel and pickleball
+• Updated built-in drills and pickleball colours
