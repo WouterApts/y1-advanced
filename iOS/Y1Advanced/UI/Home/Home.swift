@@ -13,6 +13,8 @@ private let SelectionWashBleed: CGFloat = 6
 /// The wash reaches this far above and below, so content in a corner stays inside its rounding.
 private let SelectionWashEnds: CGFloat = 4
 private let LineGap: CGFloat = 18
+/// The most white space under the selected drill.
+private let LineGapMost: CGFloat = 23
 private let TightGaps: CGFloat = 16
 private let BagLift: CGFloat = 26
 // The image is 568 × 600 px. BagCentre is the centre of the bag body as a share of the width. The straps are to its
@@ -48,12 +50,39 @@ struct HomeScreen: View {
     var welcome: Welcome = .Done
     var onWelcome: (Welcome) -> Void = { _ in }
     @State private var sportMenu = false
+    /// Where the logo and sport name are, for the first start's tip.
+    @State private var switcher: CGRect?
     @Environment(\.palette) private var palette
 
     var body: some View {
+        ZStack(alignment: .topLeading) {
+            // While the tip shows, VoiceOver reads only the tip.
+            page.accessibilityHidden(welcome == .SportTip)
+            if welcome == .SportTip, let switcher {
+                FeatureTip(target: switcher, title: "Switch sports any time",
+                           message: "Tap here to change between tennis, padel and pickleball.", action: "Change sport",
+                           open: { onWelcome(.Done); sportMenu = true }, done: { onWelcome(.Done) })
+            }
+        }
+        .coordinateSpace(.named("home"))
+        .materialDialog(isPresented: $sportMenu) {
+            SportDialog(current: sport) { chosen in
+                sportMenu = false
+                onSport(chosen)
+            }
+        }
+        .materialDialog(isPresented: Binding(get: { welcome == .ChooseSport }, set: { _ in }), dismissOnScrim: false) {
+            WelcomeDialog { chosen in
+                onSport(chosen)
+                onWelcome(.SportTip)
+            }
+        }
+    }
+
+    private var page: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                SportSwitcher(sport: sport) { sportMenu = true }
+                SportSwitcher(sport: sport, onFrame: { switcher = $0.insetBy(dx: -8, dy: -8) }) { sportMenu = true }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 IconButton(.settings, "Settings", tint: palette.onSurfaceVariant, action: onSettings)
             }
@@ -70,17 +99,20 @@ struct HomeScreen: View {
                 }
                 .frame(maxHeight: .infinity)
                 HStack(spacing: TileGap) {
-                    LibraryTile(title: "Training", description: trainingCount == 0 ? "Ready-to-play drills"
-                                : trainingCount == 1 ? "1 saved training" : "\(trainingCount) saved trainings",
-                                click: onTrainings) { TileArtwork(ground: .court, sport: sport) }
-                    LibraryTile(title: "My Drills", description: drillCount == 1 ? "1 saved drill" : "\(drillCount) saved drills",
-                                click: onDrills) { TileArtwork(ground: .bounce, sport: sport) }
+                    LibraryTile(title: "Training", description: trainingLine, click: onTrainings) {
+                        TileWide { TileArtwork(ground: .court, sport: sport) }
+                    }
+                    LibraryTile(title: "My Drills", description: drillLine, click: onDrills) {
+                        TileWide { TileArtwork(ground: .bounce, sport: sport) }
+                    }
                 }
                 Spacer().frame(height: 10)
                 HStack(spacing: TileGap) {
-                    LibraryTile(title: "New Drill", description: hasDraft ? "Continue draft" : "Pick your targets",
-                                click: onProgram, artworkBottomPadding: 8) { TileImage(name: "tile_sequence") }
-                    LibraryTile(title: "Quick Shot", description: "Set up a feed", click: onQuick, artworkBottomPadding: 8) {
+                    LibraryTile(title: "New Drill", description: newDrillLine, click: onProgram, artworkBottomPadding: 8) {
+                        TileImage(name: "tile_sequence")
+                    }
+                    LibraryTile(title: "Quick Shot", description: brief ? "Set feed" : "Set up a feed", click: onQuick,
+                                artworkBottomPadding: 8) {
                         TileImage(name: "tile_sliders")
                     }
                 }
@@ -100,20 +132,25 @@ struct HomeScreen: View {
             .background(LinearGradient(easedColors: [palette.background, palette.washFoot], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea(edges: .bottom))
         }
-        // Earlier versions saved a step that pointed out the sport switcher; the welcome now says where it is instead.
-        .task(id: welcome) { if welcome == .SportTip { onWelcome(.Done) } }
-        .materialDialog(isPresented: $sportMenu) {
-            SportDialog(current: sport) { chosen in
-                sportMenu = false
-                onSport(chosen)
-            }
-        }
-        .materialDialog(isPresented: Binding(get: { welcome == .ChooseSport }, set: { _ in }), dismissOnScrim: false) {
-            WelcomeDialog { chosen in
-                onSport(chosen)
-                onWelcome(.Done)
-            }
-        }
+    }
+
+    /// Shorter tile descriptions on a narrow screen, so each stays on one line above its drawing.
+    private var brief: Bool { screenWidth() - 2 * PageSide < 300 }
+
+    private var trainingLine: String {
+        if trainingCount == 0 { return brief ? "Built-in drills" : "Ready-to-play drills" }
+        if brief { return "\(trainingCount) saved" }
+        return trainingCount == 1 ? "1 saved training" : "\(trainingCount) saved trainings"
+    }
+
+    private var drillLine: String {
+        if brief { return "\(drillCount) saved" }
+        return drillCount == 1 ? "1 saved drill" : "\(drillCount) saved drills"
+    }
+
+    private var newDrillLine: String {
+        if hasDraft { return brief ? "Resume" : "Continue draft" }
+        return brief ? "Pick targets" : "Pick your targets"
     }
 }
 
@@ -136,7 +173,10 @@ private struct HeroLayout: Layout {
         let heroRoom = max(0, maxHeight - selection.height + SelectionLift - gaps)
         let heroHeight = min(heroRoom, heroBagWidth(width, heroRoom) / HomeBagAspect - BagLift + 16)
         let top = max(0, heroHeight - SelectionLift)
-        let line = (top + selection.height - SelectionPad + maxHeight) / 2
+        let content = top + selection.height - SelectionPad
+        // Halfway between the drill and the tiles, but never far below the drill, so one without tags has no empty space
+        // under it. The tiles stay in place.
+        let line = min((content + maxHeight) / 2, content + LineGapMost)
         let bandTop = max(0, heroHeight - HeroFadeDepth)
         subviews[2].place(at: CGPoint(x: bounds.minX, y: bounds.minY + bandTop), anchor: .topLeading,
                           proposal: ProposedViewSize(width: width, height: max(0, line - bandTop)))
@@ -148,6 +188,7 @@ private struct HeroLayout: Layout {
 
 private struct SportSwitcher: View {
     let sport: Sport
+    let onFrame: (CGRect) -> Void
     let open: () -> Void
     @Environment(\.palette) private var palette
 
@@ -164,6 +205,7 @@ private struct SportSwitcher: View {
                     .foregroundStyle(palette.secondary)
                 }
             }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("home")) } action: { onFrame($0) }
             .padding(EdgeInsets(top: 6, leading: PageSide, bottom: 6, trailing: 12))
             .frame(minHeight: 54)
             .contentShape(Rectangle())
@@ -322,7 +364,7 @@ private struct MachineHero: View {
                             .hidden()
                             .accessibilityHidden(true)
                             // As wide as the tiles below, so both its edges line up with them.
-                            if link.radio != .Missing { ConnectCard(link: link, onConnect: onConnect) }
+                            if link.radio != .Missing { ConnectCard(link: link, onConnect: onConnect, width: column) }
                         }
                         .frame(maxWidth: .infinity)
                         if link.radio == .Missing {
@@ -449,40 +491,50 @@ private struct LinkPill: View {
     }
 }
 
-/// The Connect button and the connection state in one frosted card.
+/// The Connect button and the connection state in one frosted card, `width` wide. On a narrow screen the icon and the
+/// space around it get smaller before any text is cut off.
 private struct ConnectCard: View {
     let link: LinkState
     let onConnect: () -> Void
+    let width: CGFloat
     @Environment(\.palette) private var palette
 
     var body: some View {
         let pending = link.pending != nil
+        let title = Typo.labelLarge.with { $0.size = 17; $0.lineHeight = 21 }
+        let detail = Typo.labelMedium.with { $0.size = 14; $0.lineHeight = 17; $0.tracking = 0 }
+        // The same for both states, so the card does not change while it connects.
+        let roomy = fits("Connecting…", title, least: TitleLeast, beside: .roomy, end: 0)
+            && fits("Disconnected", detail, least: DetailLeast, beside: .roomy, end: CardSpacing.roomy.end)
+        let spacing: CardSpacing = roomy ? .roomy : .tight
+        let searching = fits("Looking for your Y1", detail, least: DetailLeast, beside: spacing, end: 0)
+            ? "Looking for your Y1" : "Searching…"
         let shape = RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
         Button(action: onConnect) {
-            FrostedPill(minHeight: 66, horizontalPadding: 12, shape: shape) {
+            FrostedPill(minHeight: 66, horizontalPadding: spacing.side, shape: shape) {
                 ZStack {
                     Circle().fill(LinearGradient(easedColors: [palette.homeConnectSheen, palette.homeConnect],
                                                  startPoint: .top, endPoint: .bottom))
                     if pending {
                         ProgressView().tint(palette.onHomeConnect)
                     } else {
-                        Icon(.bluetooth, size: 24).foregroundStyle(palette.onHomeConnect)
+                        Icon(.bluetooth, size: spacing.glyph).foregroundStyle(palette.onHomeConnect)
                     }
                 }
-                .frame(width: 42, height: 42)
-                Spacer().frame(width: 11)
+                .frame(width: spacing.icon, height: spacing.icon)
+                Spacer().frame(width: spacing.gap)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(pending ? "Connecting…" : "Connect")
-                        .textStyle(Typo.labelLarge.with { $0.size = 17; $0.lineHeight = 21 })
+                        .textStyle(title)
                         .foregroundStyle(palette.onSurface)
-                        .oneLineButtonText()
-                    Text(pending ? "Looking for your Y1" : "Disconnected")
-                        .textStyle(Typo.labelMedium.with { $0.size = 14; $0.lineHeight = 17; $0.tracking = 0 })
+                        .lineLimit(1).minimumScaleFactor(roomy ? TitleLeast : DetailLeast)
+                    Text(pending ? searching : "Disconnected")
+                        .textStyle(detail)
                         .foregroundStyle(palette.onSurfaceVariant)
                         // San Francisco is wider than Roboto, so this line shrinks a little further than a button's.
-                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .lineLimit(1).minimumScaleFactor(DetailLeast)
                 }
-                .padding(.trailing, pending ? 0 : 6)
+                .padding(.trailing, pending ? 0 : spacing.end)
                 Spacer(minLength: 0)
             }
             .contentShape(shape)
@@ -493,7 +545,27 @@ private struct ConnectCard: View {
         .accessibilityLabel(pending ? "Connecting" : "Connect")
         .accessibilityValue(pending ? "Looking for your Y1" : "Disconnected")
     }
+
+    /// Whether `text`, shrunk to `least` of its size, fits next to the icon with `spacing`.
+    private func fits(_ text: String, _ style: TextStyle, least: CGFloat, beside spacing: CardSpacing, end: CGFloat) -> Bool {
+        let room = width - spacing.side * 2 - spacing.icon - spacing.gap - end
+        return textWidth(text, style) * least <= room
+    }
 }
+
+/// The sizes around the connect card's text, as Android's `RoomyCard` and `TightCard`.
+private struct CardSpacing {
+    let side: CGFloat, icon: CGFloat, glyph: CGFloat, gap: CGFloat, end: CGFloat
+
+    static let roomy = CardSpacing(side: 12, icon: 42, glyph: 24, gap: 11, end: 6)
+    static let tight = CardSpacing(side: 9, icon: 32, glyph: 20, gap: 7, end: 0)
+}
+
+/// How far the card's first line may shrink where there is room, as any button's text.
+private let TitleLeast: CGFloat = 0.8
+
+/// How far the card's second line may shrink, and on a narrow screen its first line too.
+private let DetailLeast: CGFloat = 0.7
 
 private struct TileImage: View {
     let name: String

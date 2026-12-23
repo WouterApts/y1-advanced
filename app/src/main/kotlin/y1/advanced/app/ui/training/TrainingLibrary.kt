@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.training
 
+import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.AdvancedStore
 import y1.advanced.app.data.BagPosition
@@ -222,7 +223,7 @@ internal fun Trainings(store: AdvancedStore, selectedId: String, detail: String?
         }
     }
     store.trainings.find { it.id == deletingId }?.let { training ->
-        AlertDialog(onDismissRequest = { deletingId = null }, title = { Text("Delete this training?") },
+        AppAlertDialog(onDismissRequest = { deletingId = null }, title = { Text("Delete this training?") },
             text = { Text(training.name) },
             confirmButton = {
                 TextButton({

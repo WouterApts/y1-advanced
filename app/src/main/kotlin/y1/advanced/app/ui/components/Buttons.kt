@@ -195,25 +195,25 @@ fun DialogDismissButton(label: String, onClick: () -> Unit) {
 }
 
 /**
- * A button's text, always on one line. Where the button is too narrow, the text shrinks, down to [MinLabelScale] of its
+ * A button's text, always on one line. Where the button is too narrow, the text shrinks, down to [minScale] of its
  * size, and only then is cut off with an ellipsis.
  */
 @Composable
 fun ButtonLabel(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified,
-    style: TextStyle = LocalTextStyle.current) {
+    style: TextStyle = LocalTextStyle.current, minScale: Float = MinLabelScale) {
     val measurer = rememberTextMeasurer()
     val merged = LocalTextStyle.current.merge(style)
     val ink = color.takeOrElse { merged.color.takeOrElse { LocalContentColor.current } }
     // The layout chosen while measuring, read while drawing.
     var shown by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val policy = remember(text, merged, measurer) {
+    val policy = remember(text, merged, measurer, minScale) {
         object : MeasurePolicy {
             fun full() = measurer.measure(text, merged, maxLines = 1, softWrap = false)
 
             override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
                 val full = full()
                 val fitted = if (full.size.width <= constraints.maxWidth) full
-                    else measurer.fitOneLine(text, merged, constraints.maxWidth)
+                    else measurer.fitOneLine(text, merged, constraints.maxWidth, minScale)
                 shown = fitted
                 return layout(constraints.constrainWidth(fitted.size.width), constraints.constrainHeight(full.size.height)) {}
             }
@@ -235,12 +235,12 @@ fun ButtonLabel(text: String, modifier: Modifier = Modifier, color: Color = Colo
     }, policy)
 }
 
-/** The largest size, down to [MinLabelScale], at which [text] fits [width] on one line, or that size cut off. */
-private fun TextMeasurer.fitOneLine(text: String, style: TextStyle, width: Int): TextLayoutResult {
+/** The largest size, down to [minScale], at which [text] fits [width] on one line, or that size cut off. */
+private fun TextMeasurer.fitOneLine(text: String, style: TextStyle, width: Int, minScale: Float): TextLayoutResult {
     val bounds = Constraints(maxWidth = width.coerceAtLeast(0))
     var fitted: TextLayoutResult? = null
     for (step in 1..LabelSteps) {
-        val scale = 1f - (1f - MinLabelScale) * step / LabelSteps
+        val scale = 1f - (1f - minScale) * step / LabelSteps
         val smaller = style.copy(fontSize = style.fontSize * scale,
             letterSpacing = style.letterSpacing.let { if (it.isSpecified) it * scale else it })
         fitted = measure(text, smaller, TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = bounds)
@@ -249,6 +249,6 @@ private fun TextMeasurer.fitOneLine(text: String, style: TextStyle, width: Int):
     return fitted!!
 }
 
-private const val MinLabelScale = .8f
+internal const val MinLabelScale = .8f
 
 private const val LabelSteps = 8

@@ -153,30 +153,50 @@ class AdvancedNavigationTest {
     }
 
     @Test
-    fun aFreshInstallPicksASportAndCanChangeItFromTheHeader() {
+    fun aFreshInstallPicksASportAndIsThenShownWhereToChangeIt() {
         store.advanceWelcome(Welcome.ChooseSport)
         mountApp()
 
         rule.onNodeWithText("Welcome to Y1 Advanced!").assertIsDisplayed()
+        rule.onNodeWithText("Switch sports any time").assertDoesNotExist()
         rule.onNodeWithText("Padel").performClick()
         rule.waitForIdle()
         assertEquals(Sport.Padel, store.sport)
-        assertEquals(Welcome.Done, store.welcome)
-        rule.onNodeWithText("Switch sport here").assertDoesNotExist()
+        assertEquals(Welcome.SportTip, store.welcome)
+        rule.onNodeWithText("Switch sports any time").assertIsDisplayed()
 
-        rule.onNodeWithContentDescription("Y1 Advanced, sport: Padel").performClick()
+        rule.onNodeWithContentDescription("Change sport").performClick()
         rule.waitForIdle()
+        assertEquals(Welcome.Done, store.welcome)
+        rule.onNodeWithText("Switch sports any time").assertDoesNotExist()
         rule.onNodeWithText("Tennis").assertIsDisplayed()
         rule.onNodeWithContentDescription("Selected").assertIsDisplayed()
     }
 
     @Test
-    fun aSavedSportTipStepEndsWithoutShowingTheTip() {
+    fun theSportTipClosesWithGotItAndLeavesTheSwitcherWorking() {
         store.advanceWelcome(Welcome.SportTip)
         mountApp()
+        rule.onNodeWithText("Got it").performClick()
         rule.waitForIdle()
         assertEquals(Welcome.Done, store.welcome)
-        rule.onNodeWithText("Switch sport here").assertDoesNotExist()
+        rule.onNodeWithText("Switch sports any time").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Selected").assertDoesNotExist()
+
+        rule.onNodeWithContentDescription("Y1 Advanced, sport: Tennis").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Selected").assertIsDisplayed()
+    }
+
+    @Test
+    fun backClosesTheSportTip() {
+        store.advanceWelcome(Welcome.SportTip)
+        mountApp()
+        rule.onNodeWithText("Switch sports any time").assertIsDisplayed()
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals(Welcome.Done, store.welcome)
+        rule.onNodeWithText("Switch sports any time").assertDoesNotExist()
     }
 
     @Test
@@ -645,13 +665,13 @@ class AdvancedNavigationTest {
         rule.onNodeWithText("Edit").performClick()
         rule.onNode(hasContentDescription("Edit shot 2,", substring = true)).performClick()
         rule.onNodeWithText("Test shot").performClick()
-        rule.onNodeWithText("Extreme Danger").assertIsDisplayed()
+        rule.onNodeWithText("Danger").assertIsDisplayed()
         rule.onNodeWithText("Cancel").performClick()
         rule.onNodeWithText("Edit Shot 2").assertIsDisplayed()
         rule.onNodeWithText("Connect to your Y1").assertDoesNotExist()
         rule.onNodeWithText("Test shot").performClick()
         restore.emulateSavedInstanceStateRestore()
-        rule.onNodeWithText("Extreme Danger").assertIsDisplayed()
+        rule.onNodeWithText("Danger").assertIsDisplayed()
         rule.onNodeWithText("Continue").performClick()
         rule.onNodeWithText("Connect to your Y1").assertIsDisplayed()
         rule.onNodeWithContentDescription("Close").performClick()
@@ -876,10 +896,10 @@ class AdvancedNavigationTest {
         mountApp(restore)
         rule.onNodeWithText("Start drill").performClick()
         // No Y1 is connected, so the connect panel comes first.
-        rule.onNodeWithText("Extreme Danger").assertDoesNotExist()
+        rule.onNodeWithText("Danger").assertDoesNotExist()
         restore.emulateSavedInstanceStateRestore()
         rule.onNodeWithText("Preview offline").performClick()
-        rule.onNodeWithText("Extreme Danger").assertDoesNotExist()
+        rule.onNodeWithText("Danger").assertDoesNotExist()
         rule.onNodeWithText("Warning restore").assertIsDisplayed()
         rule.onNodeWithContentDescription("Play preview").assertIsDisplayed()
     }
@@ -1354,11 +1374,11 @@ class AdvancedNavigationTest {
         rule.waitForIdle()
         rule.onNodeWithText("Launch").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Extreme Danger").assertIsDisplayed()
+        rule.onNodeWithText("Danger").assertIsDisplayed()
         rule.onNodeWithText("Continue sends one test ball. Keep the launch path clear and stand away from the ball outlet.")
             .assertIsDisplayed()
         rule.onNodeWithText("Cancel").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Extreme Danger").assertDoesNotExist()
+        rule.onNodeWithText("Danger").assertDoesNotExist()
     }
 }

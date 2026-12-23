@@ -1,5 +1,6 @@
 package y1.advanced.app.navigation
 
+import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.geometry.ShotGeometry
 import y1.advanced.app.data.Welcome
@@ -82,7 +83,7 @@ internal fun AdvancedNavigation.AppDialogs(activity: ComponentActivity) {
                 val items = store.itemsOf(current)
                 val played = items.count { it.entry.id in outing.played }
                 val replace = panel as? AppDialog.ReplaceOuting
-                AlertDialog(onDismissRequest = dismiss,
+                AppAlertDialog(onDismissRequest = dismiss,
                     title = { Text(if (replace != null) "End ${current.name}?" else "End training?") },
                     text = { Text("$played of ${items.size} drills played") },
                     confirmButton = {
@@ -109,7 +110,7 @@ internal fun AdvancedNavigation.AppDialogs(activity: ComponentActivity) {
             message = "Continue sends one test ball. Keep the launch path clear and stand away from the ball outlet.")
         is AppDialog.ConfirmCalibrationShot -> DangerWarning(onContinue = { confirmCalibrationShot(panel) }, onCancel = dismiss,
             message = "Continue sends one test ball. Keep the launch path clear and stand away from the ball outlet.")
-        is AppDialog.TestShot -> AlertDialog(onDismissRequest = dismiss, title = { Text("Test shot") },
+        is AppDialog.TestShot -> AppAlertDialog(onDismissRequest = dismiss, title = { Text("Test shot") },
             text = { Text(panel.message) }, confirmButton = { TextButton(dismiss) { ButtonLabel("OK") } })
         is AppDialog.Connection -> ConnectionDialog(activity, panel, permissionDenied)
         is AppDialog.MachineMismatch -> MachineMismatchDialog(panel.machine, panel.model, store.sport, dismiss = dismiss,

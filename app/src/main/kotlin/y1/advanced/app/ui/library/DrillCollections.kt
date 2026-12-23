@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.library
 
+import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.AdvancedStore
 import y1.advanced.app.data.AllDrills
@@ -192,7 +193,7 @@ private fun CollectionEditor(store: AdvancedStore, original: String? = null, clo
     var deleting by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     if (deleting && original != null) {
-        AlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete “$original”?") },
+        AppAlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete “$original”?") },
             text = { Text("Your drills will stay in My Drills.") },
             confirmButton = { TextButton({
                 store.removeCollection(original)
@@ -202,8 +203,7 @@ private fun CollectionEditor(store: AdvancedStore, original: String? = null, clo
             dismissButton = { DialogDismissButton("Keep collection") { deleting = false } })
         return
     }
-    AlertDialog(onDismissRequest = close, containerColor = colors.surface,
-        title = {
+    AppAlertDialog(onDismissRequest = close, title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(when {
                     original == null -> "New collection"

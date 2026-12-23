@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.calibration
 
+import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.Sport
@@ -197,7 +198,7 @@ internal fun CalibrationScreen(
         }
     }
     if (confirmReset && onReset != null) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmReset = false },
             title = { Text("Reset trajectory calibration?") },
             confirmButton = { TextButton({ confirmReset = false; onReset() }) { ButtonLabel("Reset") } },
@@ -209,7 +210,7 @@ internal fun CalibrationScreen(
             showHelp = false
             onDismissIntro()
         }
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = dismiss,
             title = { Text("How to calibrate") },
             text = {

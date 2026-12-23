@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.settings
 
+import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.AdvancedStore
 import y1.advanced.app.data.KitchenStyle
@@ -270,7 +271,7 @@ private fun SettingsContent(
     }
 
     if (confirmReset) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmReset = false },
             title = { Text("Reset trajectory calibration?") },
             confirmButton = {

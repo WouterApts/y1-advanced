@@ -468,7 +468,7 @@ private struct BallLimitDialog: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        AlertDialog(title: "Balls", container: palette.surface, text: {
+        AlertDialog(title: "Balls", text: {
             BallLimitStepper(limit: loaded ? balls : initial, change: { balls = $0; loaded = true }, large: true)
                 .frame(maxWidth: .infinity)
         }) {

@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.library
 
+import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.AdvancedStore
 import y1.advanced.app.data.AllDrills
@@ -419,7 +420,7 @@ fun Drills(store: AdvancedStore, selectedId: String, focusId: String?, created: 
     }
     store.drills.firstOrNull { it.id == deleting }?.let {
         val uses = store.trainingsUsing(it.id)
-        AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete this drill?") },
+        AppAlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete this drill?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(it.name.ifBlank { "Untitled drill" })

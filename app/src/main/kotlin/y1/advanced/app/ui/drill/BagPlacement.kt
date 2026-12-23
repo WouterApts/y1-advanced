@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.drill
 
+import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.CustomBagPosition
@@ -866,7 +867,7 @@ private fun CustomBagPositionSheet(initial: CustomBagPosition, editing: Boolean,
         }
     }
     if (confirmDelete && onDelete != null) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete “${initial.name}”?") },
             text = if (usageCount > 0) ({

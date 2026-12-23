@@ -1,6 +1,7 @@
 package y1.advanced.app.ui.home
 
 import y1.advanced.app.ui.components.ButtonLabel
+import y1.advanced.app.ui.components.MinLabelScale
 import y1.advanced.app.R
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.BasicShot
@@ -59,6 +60,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as ScreenRect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -78,11 +80,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -100,12 +105,17 @@ fun Home(link: LinkState, selection: Selection?, drillCount: Int, trainingCount:
     sport: Sport = Sport.Tennis, onSport: (Sport) -> Unit = {}, welcome: Welcome = Welcome.Done,
     onWelcome: (Welcome) -> Unit = {}) {
     var sportMenu by remember { mutableStateOf(false) }
+    val sportTip = welcome == Welcome.SportTip
+    var switcher by remember { mutableStateOf<ScreenRect?>(null) }
+    val tipGap = with(LocalDensity.current) { 8.dp.toPx() }
+    val track = if (!sportTip) Modifier else Modifier.onGloballyPositioned { switcher = it.boundsInRoot().inflate(tipGap) }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
+        // While the tip shows, a screen reader reads only the tip.
+        Column((if (sportTip) Modifier.clearAndSetSemantics {} else Modifier).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().headerBand()
                 .padding(end = 6.dp, top = 4.dp).heightIn(min = 58.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                SportSwitcher(sport, onSport, sportMenu, { sportMenu = it }, Modifier.weight(1f))
+                SportSwitcher(sport, onSport, sportMenu, { sportMenu = it }, Modifier.weight(1f), track)
                 IconButton(onSettings) {
                     Icon(Icons.Outlined.SettingsOutline, "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -115,14 +125,17 @@ fun Home(link: LinkState, selection: Selection?, drillCount: Int, trainingCount:
                 // On short screens let the card extend below the fold instead of squeezing its court
                 // or pushing the selected label over the connection controls.
                 val width = minOf(maxWidth, 600.dp) - 2 * PageSide
-                val tilesHeight = (width - TileGap) / TileAspect + TileGap
+                val tileAspect = tileAspect((width - TileGap) / 2)
+                val tilesHeight = (width - TileGap) / tileAspect + TileGap
                 val available = maxHeight - tilesHeight
                 val compact = available < 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                 val scroll = if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier
+                // A scrolling page is cut off at the header, so there the bag stands below it.
+                val topGap = if (compact) BagLift else HeroTopGap
                 Column(Modifier.widthIn(max = 600.dp).fillMaxSize().then(scroll).padding(horizontal = PageSide)
-                    .padding(top = if (compact) BagLift else HeroTopGap)) {
+                    .padding(top = topGap)) {
                     Layout({
-                        MachineHero(link, onConnect, sport)
+                        MachineHero(link, onConnect, sport, topGap)
                         HomeSelection(selection, if (selection != null) onSelection else onTrainings)
                         SelectionBand()
                     }, if (compact) Modifier.fillMaxWidth() else Modifier.weight(1f)) { measurables, constraints ->
@@ -143,7 +156,10 @@ fun Home(link: LinkState, selection: Selection?, drillCount: Int, trainingCount:
                             loose.copy(maxHeight = (height - selectionBox.height + lift - gaps)
                                 .coerceAtLeast(0)))
                         val top = (hero.height - lift).coerceAtLeast(0)
-                        val line = (top + selectionBox.height - pad + height) / 2
+                        val content = top + selectionBox.height - pad
+                        // Halfway between the drill and the tiles, but never far below the drill, so one without tags
+                        // has no empty space under it. The tiles stay in place.
+                        val line = minOf((content + height) / 2, content + LineGapMost.roundToPx())
                         val bandTop = (hero.height - HeroFadeDepth.roundToPx()).coerceAtLeast(0)
                         val band = measurables[2].measure(Constraints.fixed(constraints.maxWidth,
                             (line - bandTop).coerceAtLeast(0)))
@@ -153,33 +169,35 @@ fun Home(link: LinkState, selection: Selection?, drillCount: Int, trainingCount:
                             selectionBox.placeRelative(0, top)
                         }
                     }
-                    val largeText = LocalDensity.current.fontScale > 1.2f
+                    val fontScale = LocalDensity.current.fontScale
+                    val brief = fontScale > 1.2f || width < 300.dp * fontScale
+                    val tile = Modifier.weight(1f).aspectRatio(tileAspect)
                     Row(horizontalArrangement = Arrangement.spacedBy(TileGap)) {
                         LibraryTile("Training", when {
-                                trainingCount == 0 -> if (largeText) "Built-in drills" else "Ready-to-play drills"
-                                largeText -> "$trainingCount saved"
+                                trainingCount == 0 -> if (brief) "Built-in drills" else "Ready-to-play drills"
+                                brief -> "$trainingCount saved"
                                 trainingCount == 1 -> "1 saved training"
                                 else -> "$trainingCount saved trainings"
-                            }, Modifier.weight(1f), onTrainings) { TileArtwork(TileGround.Court, sport) }
+                            }, tile, onTrainings) { TileArtwork(TileGround.Court, sport, Modifier.tileWide()) }
                         LibraryTile("My Drills", when {
-                                largeText -> "$drillCount saved"
+                                brief -> "$drillCount saved"
                                 drillCount == 1 -> "1 saved drill"
                                 else -> "$drillCount saved drills"
                             },
-                            Modifier.weight(1f), onDrills) { TileArtwork(TileGround.Bounce, sport) }
+                            tile, onDrills) { TileArtwork(TileGround.Bounce, sport, Modifier.tileWide()) }
                     }
                     Spacer(Modifier.height(TileGap))
                     Row(horizontalArrangement = Arrangement.spacedBy(TileGap)) {
                         LibraryTile("New Drill", when {
-                                hasDraft -> if (largeText) "Resume" else "Continue draft"
-                                largeText -> "Pick targets"
+                                hasDraft -> if (brief) "Resume" else "Continue draft"
+                                brief -> "Pick targets"
                                 else -> "Pick your targets"
                             },
-                            Modifier.weight(1f), onProgram, artworkBottomPadding = 8.dp) {
+                            tile, onProgram, artworkBottomPadding = 8.dp) {
                             TileImage(R.drawable.tile_sequence)
                         }
-                        LibraryTile("Quick Shot", if (largeText) "Set feed" else "Set up a feed",
-                            Modifier.weight(1f), onQuick, artworkBottomPadding = 8.dp) {
+                        LibraryTile("Quick Shot", if (brief) "Set feed" else "Set up a feed",
+                            tile, onQuick, artworkBottomPadding = 8.dp) {
                             TileImage(R.drawable.tile_sliders)
                         }
                     }
@@ -200,21 +218,22 @@ fun Home(link: LinkState, selection: Selection?, drillCount: Int, trainingCount:
                 }
             }
         }
+        if (sportTip) switcher?.let {
+            SportTip(it, open = { onWelcome(Welcome.Done); sportMenu = true }, done = { onWelcome(Welcome.Done) })
+        }
     }
-    // Earlier versions saved a step that pointed out the sport switcher; the welcome now says where it is instead.
-    LaunchedEffect(welcome) { if (welcome == Welcome.SportTip) onWelcome(Welcome.Done) }
-    if (welcome == Welcome.ChooseSport) WelcomeDialog { onSport(it); onWelcome(Welcome.Done) }
+    if (welcome == Welcome.ChooseSport) WelcomeDialog { onSport(it); onWelcome(Welcome.SportTip) }
 }
 
 @Composable
 private fun SportSwitcher(sport: Sport, choose: (Sport) -> Unit, open: Boolean, setOpen: (Boolean) -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, track: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Box(modifier) {
         Row(Modifier
             .clickable(role = Role.Button, onClickLabel = "Change sport") { setOpen(true) }
             .clearAndSetSemantics { contentDescription = "Y1 Advanced, sport: ${sport.label}"; role = Role.Button }
-            .heightIn(min = 54.dp).padding(start = PageSide, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            .heightIn(min = 54.dp).padding(start = PageSide, end = 12.dp, top = 6.dp, bottom = 6.dp).then(track),
             verticalAlignment = Alignment.CenterVertically) {
             val mark = remember(colors.onSurface) { AdvancedIcons.y1Mark(colors.onSurface) }
             Image(mark, null, Modifier.size(47.dp, 34.dp))
@@ -307,7 +326,8 @@ private fun HomeSelection(selection: Selection?, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MachineHero(link: LinkState, onConnect: () -> Unit, sport: Sport, modifier: Modifier = Modifier) {
+private fun MachineHero(link: LinkState, onConnect: () -> Unit, sport: Sport, topGap: Dp,
+    modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val connected = link.connected != null
     val backdrop = rememberCourtBackdrop()
@@ -320,12 +340,12 @@ private fun MachineHero(link: LinkState, onConnect: () -> Unit, sport: Sport, mo
         val bagCentre = maxWidth - column / 2
         val bagLeft = bagCentre - bagWidth * BagCentre
         val density = LocalDensity.current
-        // The court runs past the page padding to the screen edges.
-        val foot = with(density) { Offset((bagCentre + PageSide).toPx(), (HeroTopGap - BagLift + bagHeight * BagFoot).toPx()) }
+        // The court runs past the page padding to the screen edges, and up through [topGap] to the header.
+        val foot = with(density) { Offset((bagCentre + PageSide).toPx(), (topGap - BagLift + bagHeight * BagFoot).toPx()) }
         HomeCourt(backdrop, sport, foot, with(density) { bagHeight.toPx() },
             Modifier.matchParentSize().layout { measurable, constraints ->
                 val side = PageSide.roundToPx()
-                val up = HeroTopGap.roundToPx()
+                val up = topGap.roundToPx()
                 val court = measurable.measure(Constraints.fixed(constraints.maxWidth + 2 * side, constraints.maxHeight + up))
                 layout(constraints.maxWidth, constraints.maxHeight) { court.place(-side, -up) }
             })
@@ -357,7 +377,7 @@ private fun MachineHero(link: LinkState, onConnect: () -> Unit, sport: Sport, mo
                     LinkPill(link, sport, backdrop, Modifier.padding(top = 3.dp))
                 }
             } else if (compact && link.radio != Radio.Missing) {
-                ConnectCard(link, onConnect, backdrop, Modifier.fillMaxWidth())
+                ConnectCard(link, onConnect, backdrop, column)
             } else {
                 Spacer(Modifier.height(4.dp))
                 // An invisible copy of the reading and the name holds their space, so the card stands where the
@@ -370,7 +390,7 @@ private fun MachineHero(link: LinkState, onConnect: () -> Unit, sport: Sport, mo
                         Text(" ", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1)
                     }
                     // As wide as the tiles below, so both its edges line up with them.
-                    if (link.radio != Radio.Missing) ConnectCard(link, onConnect, backdrop, Modifier.fillMaxWidth())
+                    if (link.radio != Radio.Missing) ConnectCard(link, onConnect, backdrop, column)
                 }
                 if (link.radio == Radio.Missing) {
                     LinkPill(link, sport, backdrop, Modifier.offset(y = (-4).dp).padding(top = 3.dp, bottom = 2.dp))
@@ -384,6 +404,21 @@ private val TileGap = 10.dp
 private const val TileAspect = 5f / 4f
 
 private val TileLedge = 4.dp
+
+private val TileTextTop = 12.dp
+
+private val TileArtTop = 3.dp
+
+/** The least height of a tile's drawing, as a share of the tile's width. Lower than this cuts into the net and the ball. */
+private const val TileArtLeast = .33f
+
+/** The shape of the four tiles: [TileAspect], or higher where large text would leave too little room for the drawing. */
+@Composable
+private fun tileAspect(width: Dp): Float {
+    val type = MaterialTheme.typography
+    val text = with(LocalDensity.current) { type.titleLarge.lineHeight.toDp() + type.bodyMedium.lineHeight.toDp() }
+    return minOf(TileAspect, width / (TileTextTop + text + TileArtTop + width * TileArtLeast + TileLedge))
+}
 
 private val PageSide = 18.dp
 
@@ -399,6 +434,9 @@ private val SelectionWashBleed = 6.dp
 private val SelectionWashEnds = 4.dp
 
 private val LineGap = 18.dp
+
+/** The most white space under the selected drill. */
+private val LineGapMost = 23.dp
 
 private val TightGaps = 16.dp
 
@@ -540,38 +578,64 @@ private fun LinkPill(link: LinkState, sport: Sport, backdrop: CourtBackdrop?, mo
     }
 }
 
-/** The Connect button and the connection state in one frosted card. */
+/**
+ * The Connect button and the connection state in one frosted card, [width] wide. On a narrow screen the icon and the
+ * space around it get smaller before any text is cut off.
+ */
 @Composable
-private fun ConnectCard(link: LinkState, onConnect: () -> Unit, backdrop: CourtBackdrop?,
-    modifier: Modifier = Modifier) {
+private fun ConnectCard(link: LinkState, onConnect: () -> Unit, backdrop: CourtBackdrop?, width: Dp) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
     val pending = link.pending != null
     val type = MaterialTheme.typography
-    FrostedPill(backdrop, modifier.clip(shape).clickable(enabled = !pending, role = Role.Button, onClick = onConnect)
+    val title = type.labelLarge.copy(fontSize = 17.sp, lineHeight = 21.sp)
+    val detail = type.labelMedium.copy(fontSize = 14.sp, lineHeight = 17.sp)
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    fun CardSpacing.fits(text: String, style: TextStyle) = with(density) {
+        measurer.measure(text, style, maxLines = 1, softWrap = false).size.width * MinLabelScale <= (width - taken).toPx()
+    }
+    // The same for both states, so the card does not change while it connects.
+    val spacing = RoomyCard.takeIf { it.fits("Connecting…", title) && it.fits("Disconnected", detail) } ?: TightCard
+    // Enlarged text may shrink further, to the size normal text shrinks to.
+    val minScale = MinLabelScale / density.fontScale.coerceAtLeast(1f)
+    FrostedPill(backdrop, Modifier.fillMaxWidth().clip(shape)
+        .clickable(enabled = !pending, role = Role.Button, onClick = onConnect)
         .semantics { if (pending) stateDescription = "Connecting" },
-        minHeight = 66.dp, horizontalPadding = 12.dp, shape = shape) {
-        Box(Modifier.size(42.dp)
+        minHeight = 66.dp, horizontalPadding = spacing.side, shape = shape) {
+        Box(Modifier.size(spacing.icon)
             .background(Brush.easedVerticalGradient(colors.homeConnectSheen, colors.homeConnect), CircleShape),
             contentAlignment = Alignment.Center) {
             if (pending) CircularProgressIndicator(Modifier.size(20.dp).graphicsLayer(), color = colors.onHomeConnect,
                 strokeWidth = 2.dp)
-            else Icon(Icons.Rounded.Bluetooth, null, Modifier.size(24.dp), tint = colors.onHomeConnect)
+            else Icon(Icons.Rounded.Bluetooth, null, Modifier.size(spacing.glyph), tint = colors.onHomeConnect)
         }
-        Spacer(Modifier.width(11.dp))
-        Column(Modifier.padding(end = 6.dp)) {
-            ButtonLabel(if (pending) "Connecting…" else "Connect",
-                style = type.labelLarge.copy(fontSize = 17.sp, lineHeight = 21.sp), color = colors.onSurface)
-            ButtonLabel(if (pending) "Looking for your Y1" else "Disconnected",
-                style = type.labelMedium.copy(fontSize = 14.sp, lineHeight = 17.sp), color = colors.onSurfaceVariant)
+        Spacer(Modifier.width(spacing.gap))
+        Column(Modifier.padding(end = spacing.end)) {
+            ButtonLabel(if (pending) "Connecting…" else "Connect", style = title, color = colors.onSurface,
+                minScale = minScale)
+            ButtonLabel(when {
+                    !pending -> "Disconnected"
+                    spacing.fits("Looking for your Y1", detail) -> "Looking for your Y1"
+                    else -> "Searching…"
+                }, style = detail, color = colors.onSurfaceVariant, minScale = minScale)
         }
     }
 }
 
+private class CardSpacing(val side: Dp, val icon: Dp, val glyph: Dp, val gap: Dp, val end: Dp) {
+    /** The width that is not left for the text. */
+    val taken = side * 2 + icon + gap + end
+}
+
+private val RoomyCard = CardSpacing(side = 12.dp, icon = 42.dp, glyph = 24.dp, gap = 11.dp, end = 6.dp)
+
+private val TightCard = CardSpacing(side = 9.dp, icon = 32.dp, glyph = 20.dp, gap = 7.dp, end = 0.dp)
+
 @Composable
 private fun TileImage(@DrawableRes artwork: Int) {
     Image(painterResource(artwork), contentDescription = null,
-        modifier = Modifier.aspectRatio(2.25f), contentScale = ContentScale.Crop)
+        modifier = Modifier.aspectRatio(TileArtAspect), contentScale = ContentScale.Crop)
 }
 
 @Composable
@@ -581,14 +645,14 @@ private fun LibraryTile(title: String, description: String, modifier: Modifier, 
     val shape = MaterialTheme.shapes.large
     val content: @Composable () -> Unit = {
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, top = 12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, top = TileTextTop)) {
                 Text(title, style = MaterialTheme.typography.titleLarge,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(description, modifier = Modifier.offset(y = (-3).dp),
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
-            Box(Modifier.fillMaxWidth().weight(1f).padding(top = 3.dp, bottom = artworkBottomPadding),
+            Box(Modifier.fillMaxWidth().weight(1f).padding(top = TileArtTop, bottom = artworkBottomPadding),
                 contentAlignment = Alignment.BottomCenter) {
                 artwork()
             }
@@ -597,7 +661,7 @@ private fun LibraryTile(title: String, description: String, modifier: Modifier, 
     val interactions = remember { MutableInteractionSource() }
     val press by rememberPressProgress(interactions)
     val ledgePx = with(LocalDensity.current) { TileLedge.toPx() }
-    Box(modifier.aspectRatio(TileAspect).tileShadow(shape, colors.tileShadow)) {
+    Box(modifier.tileShadow(shape, colors.tileShadow)) {
         Box(Modifier.matchParentSize().padding(top = TileLedge)
             .background(Brush.easedVerticalGradient(listOf(colors.tileLedge, colors.tileLedgeFoot)), shape))
         Surface(onClick = click,

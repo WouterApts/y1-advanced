@@ -491,7 +491,7 @@ private struct DynamicHelpDialog: View {
         }
         let groupInstruction = Text("Tap ") + Text(groupIcon).baselineOffset(-2) + Text(" Group").bold()
             + Text(" to choose which shots go together. The drill picks a shot at random from the group.")
-        AlertDialog(title: "Dynamic Drills", container: palette.surface, text: {
+        AlertDialog(title: "Dynamic Drills", text: {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Connect targets and choose how often each shot follows another.")

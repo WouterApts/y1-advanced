@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.training
 
+import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.AdvancedStore
 import y1.advanced.app.data.BagPosition
@@ -294,9 +295,8 @@ internal fun Playlist(store: AdvancedStore, training: Training, current: Int?, d
     customizing?.let { id ->
         val preset = store.presets.find { it.id == id }
         if (preset == null) customizing = null
-        else AlertDialog(
+        else AppAlertDialog(
             onDismissRequest = { customizing = null },
-            containerColor = colors.surface,
             title = { Text("Customize a copy?") },
             text = {
                 Text("Built-in drills can’t be edited directly. This opens an editable copy of “${preset.name}” that you can save to My Drills.")
@@ -308,7 +308,7 @@ internal fun Playlist(store: AdvancedStore, training: Training, current: Int?, d
         )
     }
     if (deleting) {
-        AlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete this training?") },
+        AppAlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete this training?") },
             text = { Text(training.name) },
             confirmButton = { TextButton({ deleting = false; delete() }) { ButtonLabel("Delete") } },
             dismissButton = { DialogDismissButton("Keep training") { deleting = false } })
@@ -447,7 +447,7 @@ internal fun BagMovePill(where: String, modifier: Modifier = Modifier) {
 @Composable
 private fun BallLimitDialog(initial: Int?, close: () -> Unit, save: (Int?) -> Unit) {
     var balls by rememberSaveable { mutableStateOf(initial) }
-    AlertDialog(onDismissRequest = close, containerColor = MaterialTheme.colorScheme.surface, title = { Text("Balls") },
+    AppAlertDialog(onDismissRequest = close, title = { Text("Balls") },
         text = { BallLimitStepper(balls, { balls = it }, Modifier.fillMaxWidth(), large = true) },
         confirmButton = { TextButton({ save(balls) }) { ButtonLabel("Done") } },
         dismissButton = { DialogDismissButton("Cancel", close) })

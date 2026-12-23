@@ -325,7 +325,7 @@ struct TagEditDialog: View {
         let clean = normalizeTag(name)
         let other = tags.first { $0.equalsIgnoringCase(clean) && !$0.equalsIgnoringCase(tag) }
         if confirming {
-            AlertDialog(title: "Delete “\(tag)”?", container: palette.surface) {
+            AlertDialog(title: "Delete “\(tag)”?") {
                 DialogDismissButton("Cancel") { confirming = false }
                 TextButton("Delete from \(drillCountText(uses))", action: delete)
             }

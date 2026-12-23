@@ -1,5 +1,6 @@
 package y1.advanced.app.devtools
 
+import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.data.BasicShot
 import y1.advanced.app.geometry.ShotGeometry
 import y1.advanced.app.machine.FeedReport
@@ -363,7 +364,7 @@ internal fun FeedTimingTest(connection: Y1Connection, showWarning: Boolean, onCo
         )
         if (askWarning) DangerWarning(onContinue = { askWarning = false; warned = true; start() }, onCancel = { askWarning = false })
         problem?.let { message ->
-            AlertDialog(onDismissRequest = { problem = null }, title = { Text("Feed timing") }, text = { Text(message) },
+            AppAlertDialog(onDismissRequest = { problem = null }, title = { Text("Feed timing") }, text = { Text(message) },
                 confirmButton = { TextButton({ problem = null }) { Text("OK") } })
         }
     }

@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.editor
 
+import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.CustomBagPosition
@@ -179,7 +180,7 @@ internal fun RandomShotDialog(graph: RandomGraph, source: DrillState, step: Step
                 testingShot = testingShot, test = { onTestShot(supported) }, done = { finish() })
         }
     }
-    if (showTotalError) AlertDialog(onDismissRequest = { showTotalError = false },
+    if (showTotalError) AppAlertDialog(onDismissRequest = { showTotalError = false },
         title = { Text("Percentages must total 100%") },
         text = { Text("The current total is $total%.") },
         confirmButton = { TextButton({ showTotalError = false }) { ButtonLabel("Edit percentages") } })

@@ -75,7 +75,7 @@ fun DangerWarning(onContinue: () -> Unit, onCancel: () -> Unit,
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.weight(6f))
                 DangerSymbol(Modifier.size(symbolSize))
-                Text("Extreme Danger", Modifier.padding(top = 12.dp).semantics { heading() },
+                Text("Danger", Modifier.padding(top = 12.dp).semantics { heading() },
                     style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
                 Text(message, Modifier.widthIn(max = 340.dp).padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)

@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.editor
 
+import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.Drill
 import y1.advanced.app.data.DrillState
@@ -390,12 +391,12 @@ fun RandomDrillEditor(drill: Drill, isDraft: Boolean, change: (Drill) -> Unit, s
             edit(drill.copy(name = name))
         }
         "info" -> DynamicHelpDialog(showGuideOnOpen, onGuidePreferenceChange) { dialog = "" }
-        "group" -> AlertDialog(onDismissRequest = { dialog = "" }, title = { Text("Group these shots?") },
+        "group" -> AppAlertDialog(onDismissRequest = { dialog = "" }, title = { Text("Group these shots?") },
             text = { Text("The group will use the outgoing connections of ${graph.shotName(graph.states.first { it.id == selected.first() })}.") },
             confirmButton = { TextButton({ groupSelection(); dialog = "" }) { ButtonLabel("Group") } },
             dismissButton = { DialogDismissButton("Cancel") { dialog = "" } })
         "leave" -> if (isDraft) {
-            AlertDialog(onDismissRequest = { dialog = "" }, title = { Text("Keep this draft?") },
+            AppAlertDialog(onDismissRequest = { dialog = "" }, title = { Text("Keep this draft?") },
                 confirmButton = { TextButton({ back() }) { ButtonLabel("Keep draft") } },
                 dismissButton = { DialogDismissButton("Discard") { discard(); back() } })
         } else {
@@ -427,7 +428,7 @@ private fun DynamicHelpDialog(showOnOpen: Boolean, onPreferenceChange: (Boolean)
             }
         }
     }
-    AlertDialog(onDismissRequest = close, containerColor = colors.surface, title = { Text("Dynamic Drills") }, text = {
+    AppAlertDialog(onDismissRequest = close, title = { Text("Dynamic Drills") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Connect targets and choose how often each shot follows another.",
                 style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)

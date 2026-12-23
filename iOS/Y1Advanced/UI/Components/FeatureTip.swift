@@ -14,21 +14,23 @@ struct FeatureTip: View {
     var body: some View {
         let radius: CGFloat = 18
         ZStack(alignment: .topLeading) {
+            // Shapes, not a canvas that ignores the safe area: they draw past their own frame, so the dimming reaches the
+            // screen's edges while the ring keeps the same coordinates as `target`.
+            TipDimming(hole: target, radius: radius).fill(.black.opacity(0.58), style: FillStyle(eoFill: true))
+                .contentShape(Rectangle())
+                .onTapGesture(perform: done)
+            RoundedRectangle(cornerRadius: radius).stroke(.white, lineWidth: 2)
+                .frame(width: target.width, height: target.height)
+                .offset(x: target.minX, y: target.minY)
+                .allowsHitTesting(false)
             TimelineView(.animation) { timeline in
                 let pulse = easeInOut(timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4)
-                Canvas { context, size in
-                    var dim = Path(CGRect(origin: .zero, size: size))
-                    dim.addPath(Path(roundedRect: target, cornerRadius: radius))
-                    context.fill(dim, with: .color(.black.opacity(0.58)), style: FillStyle(eoFill: true))
-                    context.stroke(Path(roundedRect: target, cornerRadius: radius), with: .color(.white), lineWidth: 2)
-                    let grow = 10 * pulse
-                    context.stroke(Path(roundedRect: target.insetBy(dx: -grow, dy: -grow), cornerRadius: radius + grow),
-                                   with: .color(.white.opacity((1 - pulse) * 0.8)), lineWidth: 3)
-                }
+                let grow = 10 * pulse
+                RoundedRectangle(cornerRadius: radius + grow).stroke(.white.opacity((1 - pulse) * 0.8), lineWidth: 3)
+                    .frame(width: target.width + 2 * grow, height: target.height + 2 * grow)
+                    .offset(x: target.minX - grow, y: target.minY - grow)
             }
-            .ignoresSafeArea()
-            .contentShape(Rectangle())
-            .onTapGesture(perform: done)
+            .allowsHitTesting(false)
             Button(action: open) { Color.clear.contentShape(RoundedRectangle(cornerRadius: radius)) }
                 .buttonStyle(.plain)
                 .frame(width: target.width, height: target.height)
@@ -57,4 +59,16 @@ struct FeatureTip: View {
     }
 
     private func easeInOut(_ t: Double) -> CGFloat { CGFloat(t < 0.5 ? 2 * t * t : 1 - pow(-2 * t + 2, 2) / 2) }
+}
+
+/// Everything around `hole`, far enough to cover the bars above and below the safe area.
+private struct TipDimming: Shape {
+    let hole: CGRect
+    let radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(rect.insetBy(dx: -200, dy: -200))
+        path.addPath(Path(roundedRect: hole, cornerRadius: radius))
+        return path
+    }
 }

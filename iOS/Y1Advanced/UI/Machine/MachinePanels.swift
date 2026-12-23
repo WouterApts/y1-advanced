@@ -63,7 +63,7 @@ struct DangerWarning: View {
                 VStack(spacing: 0) {
                     Spacer(minLength: 0).layoutPriority(-6)
                     DangerSymbol().frame(width: symbol, height: symbol)
-                    Text("Extreme Danger").textStyle(Typo.displaySmall).multilineTextAlignment(.center).padding(.top, 12)
+                    Text("Danger").textStyle(Typo.displaySmall).multilineTextAlignment(.center).padding(.top, 12)
                         .accessibilityAddTraits(.isHeader)
                     Text(message)
                         .textStyle(Typo.bodyLarge).foregroundStyle(palette.onSurfaceVariant).multilineTextAlignment(.center)

@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.editor
 
+import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.ui.theme.easedVerticalGradient
 import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.Drill
@@ -281,8 +282,7 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
         }
     }
     if (full) {
-        AlertDialog(onDismissRequest = { full = false }, containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("$MaxSequenceSteps targets at most") },
+        AppAlertDialog(onDismissRequest = { full = false }, title = { Text("$MaxSequenceSteps targets at most") },
             text = { Text("The Y1 holds up to $MaxSequenceSteps targets in one sequence.") },
             confirmButton = { TextButton({ full = false }) { ButtonLabel("OK") } })
     }
@@ -294,7 +294,7 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
     }
     if (leaving) {
         if (isDraft) {
-            AlertDialog(onDismissRequest = { leaving = false }, title = { Text("Keep this draft?") },
+            AppAlertDialog(onDismissRequest = { leaving = false }, title = { Text("Keep this draft?") },
                 confirmButton = { TextButton({ leaving = false; back() }) { ButtonLabel("Keep draft") } },
                 dismissButton = { DialogDismissButton("Discard") { leaving = false; discard(); back() } })
         } else {

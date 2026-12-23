@@ -99,11 +99,10 @@ extension View {
     }
 }
 
-/// Material 3's AlertDialog: a 28 point card with a title, a body and buttons at the end. Its colour is Material's
-/// surfaceContainerHigh unless `container` says otherwise, as Android's `containerColor`.
+/// Material 3's AlertDialog: a 28 point card with a title, a body and buttons at the end. White, like the
+/// app's other dialogs and sheets, instead of Material's default grey, as Android's `AppAlertDialog`.
 struct AlertDialog<Body: View, Buttons: View>: View {
     var title: String?
-    var container: Color? = nil
     @ViewBuilder var text: () -> Body
     @ViewBuilder var buttons: () -> Buttons
     @Environment(\.palette) private var palette
@@ -131,7 +130,7 @@ struct AlertDialog<Body: View, Buttons: View>: View {
         .padding(24)
         .frame(minWidth: 280, maxWidth: 560)
         .background(RoundedRectangle(cornerRadius: Radius.extraLarge, style: .continuous)
-            .fill(container ?? palette.surfaceContainerHigh))
+            .fill(palette.surface))
         // Android's platform dialog window leaves about 45 dp each side on a phone.
         .padding(.horizontal, DialogSideMargin)
     }
@@ -195,8 +194,8 @@ struct DialogScroll<Content: View>: View {
 let DialogSideMargin: CGFloat = 45
 
 extension AlertDialog where Body == EmptyView {
-    init(title: String, container: Color? = nil, @ViewBuilder buttons: @escaping () -> Buttons) {
-        self.init(title: title, container: container, text: { EmptyView() }, buttons: buttons)
+    init(title: String, @ViewBuilder buttons: @escaping () -> Buttons) {
+        self.init(title: title, text: { EmptyView() }, buttons: buttons)
     }
 }
 

@@ -399,8 +399,7 @@ internal fun TagEditDialog(tag: String, tags: List<String>, uses: Int, close: ()
     val clean = normalizeTag(name.text.toString())
     val other = tags.firstOrNull { it.equals(clean, ignoreCase = true) && !it.equals(tag, ignoreCase = true) }
     if (confirming) {
-        AlertDialog(onDismissRequest = { confirming = false }, containerColor = colors.surface,
-            title = { Text("Delete “$tag”?") },
+        AppAlertDialog(onDismissRequest = { confirming = false }, title = { Text("Delete “$tag”?") },
             confirmButton = { TextButton(delete) { ButtonLabel(if (uses == 1) "Delete from 1 drill" else "Delete from $uses drills") } },
             dismissButton = { DialogDismissButton("Cancel") { confirming = false } })
         return

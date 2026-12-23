@@ -121,7 +121,7 @@ struct SequenceEditor: View {
             }
         }
         .materialDialog(isPresented: $full) {
-            AlertDialog(title: "\(MaxSequenceSteps) targets at most", container: palette.surface, text: {
+            AlertDialog(title: "\(MaxSequenceSteps) targets at most", text: {
                 Text("The Y1 holds up to \(MaxSequenceSteps) targets in one sequence.")
             }) {
                 TextButton("OK") { full = false }

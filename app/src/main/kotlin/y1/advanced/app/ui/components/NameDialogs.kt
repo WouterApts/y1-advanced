@@ -104,7 +104,7 @@ internal fun DrillNameDialog(current: String, taken: (String) -> Boolean, close:
     val colors = MaterialTheme.colorScheme
     val name = rememberSaveable(saver = TextFieldState.Saver) { TextFieldState(current, TextRange(0, current.length)) }
     val duplicate = name.text.isNotBlank() && taken(name.text.trim().toString())
-    AlertDialog(onDismissRequest = close, containerColor = colors.surface, title = { Text("Rename drill") }, text = {
+    AppAlertDialog(onDismissRequest = close, title = { Text("Rename drill") }, text = {
         NameField(name, "Drill name", duplicate,
             supportingText = if (duplicate) ({ Text("You already have a drill with this name.") }) else null,
             maxLength = DrillNameMaxLength)
@@ -128,7 +128,7 @@ fun SaveDrillDialog(drill: Drill, suggested: String, taken: (String) -> Boolean,
     val duplicate = name.text.isNotBlank() && taken(name.text.toString())
     // Hide the dialog while the tag sheet is open, and measure it again when it comes back. A dialog kept open behind
     // the sheet is cut off when the tags field grows a line.
-    if (!pickingTags) AlertDialog(onDismissRequest = close, containerColor = colors.surface, title = { Text(title) }, text = {
+    if (!pickingTags) AppAlertDialog(onDismissRequest = close, title = { Text(title) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             NameField(name, "Drill name", duplicate,
                 supportingText = if (duplicate) ({ Text("You already have a drill with this name.") }) else null,
@@ -157,7 +157,7 @@ fun SaveDrillDialog(drill: Drill, suggested: String, taken: (String) -> Boolean,
 
 @Composable
 internal fun UnsavedChangesDialog(canSave: Boolean, onSave: () -> Unit, onDiscard: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (canSave) "Save changes?" else "Discard changes?") },
         confirmButton = {
@@ -177,7 +177,7 @@ internal fun TrainingNameDialog(title: String, confirmLabel: String, suggested: 
     val colors = MaterialTheme.colorScheme
     val name = rememberSaveable(title, saver = TextFieldState.Saver) { TextFieldState(suggested, TextRange(0, suggested.length)) }
     val duplicate = name.text.isNotBlank() && taken(name.text.toString())
-    AlertDialog(onDismissRequest = close, containerColor = colors.surface, title = { Text(title) }, text = {
+    AppAlertDialog(onDismissRequest = close, title = { Text(title) }, text = {
         NameField(name, "Training name", duplicate,
             supportingText = if (duplicate) ({ Text("You already have a training with this name.") }) else null)
     }, confirmButton = {

@@ -11,7 +11,20 @@ enum TileGround {
     }
 }
 
-/// The drawing on Home's Training or My Drills tile, on a flat court.
+/// Gives a drawing the full width of a tile, at 2.25 : 1 where the tile is high enough. In a lower tile the drawing loses
+/// some of its top and bottom instead, so its ground still reaches both sides.
+struct TileWide: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let space = proposal.replacingUnspecifiedDimensions()
+        return CGSize(width: space.width, height: min(space.width / 2.25, space.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for view in subviews { view.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size)) }
+    }
+}
+
+/// The drawing on Home's Training or My Drills tile, on a flat court. It fills the size it is given.
 struct TileArtwork: View {
     let ground: TileGround
     let sport: Sport
@@ -75,7 +88,6 @@ struct TileArtwork: View {
             }
             context.draw(Image(marks).resizable(), in: CGRect(x: left, y: top, width: 240 * s, height: 92 * s))
         }
-        .aspectRatio(2.25, contentMode: .fit)
         .clipped()
         .accessibilityHidden(true)
     }

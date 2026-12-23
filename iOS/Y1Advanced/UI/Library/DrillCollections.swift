@@ -210,7 +210,7 @@ struct CollectionEditor: View {
         let taken = store.collectionNameTaken(clean, except: original)
         let favourite = original == Favourites
         if deleting, let original {
-            AlertDialog(title: "Delete “\(original)”?", container: palette.surface, text: { Text("Your drills will stay in My Drills.") }) {
+            AlertDialog(title: "Delete “\(original)”?", text: { Text("Your drills will stay in My Drills.") }) {
                 DialogDismissButton("Keep collection") { deleting = false }
                 TextButton("Delete") {
                     store.removeCollection(original)

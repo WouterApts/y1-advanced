@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// The first thing a new user sees: a sport to pick before anything else. It closes only by picking one.
+/// Home then points out where to change it.
 struct WelcomeDialog: View {
     let choose: (Sport) -> Void
     @Environment(\.palette) private var palette
@@ -15,13 +16,9 @@ struct WelcomeDialog: View {
             Text("Pick your sport").textStyle(Typo.bodyLarge).foregroundStyle(palette.onSurfaceVariant)
             Spacer().frame(height: 22)
             SportChoices(current: nil, choose: choose)
-            Spacer().frame(height: 16)
-            Text("Switch any time by tapping the sport name at the top.").textStyle(Typo.bodySmall)
-                .foregroundStyle(palette.onSurfaceVariant).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 24).padding(.vertical, 28)
-        .background(RoundedRectangle(cornerRadius: Radius.extraLarge, style: .continuous).fill(palette.surfaceContainerLow))
+        .background(RoundedRectangle(cornerRadius: Radius.extraLarge, style: .continuous).fill(palette.surface))
         .padding(.horizontal, 16)
         .frame(maxWidth: 440)
     }
@@ -36,7 +33,7 @@ struct SportDialog: View {
     var body: some View {
         SportChoices(current: current, choose: choose)
             .padding(20)
-            .background(RoundedRectangle(cornerRadius: Radius.extraLarge, style: .continuous).fill(palette.surfaceContainerLow))
+            .background(RoundedRectangle(cornerRadius: Radius.extraLarge, style: .continuous).fill(palette.surface))
             .padding(.horizontal, 16)
             .frame(maxWidth: 440)
             .accessibilityElement(children: .contain)

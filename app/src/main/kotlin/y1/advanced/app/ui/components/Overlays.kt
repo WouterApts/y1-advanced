@@ -66,6 +66,14 @@ internal fun <T : Any> SlideUpOverlay(item: T?, content: @Composable (T, active:
     }
 }
 
+/** Material's alert dialog on white, like the app's other dialogs and sheets, instead of its default grey. */
+@Composable
+internal fun AppAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null, title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null) =
+    AlertDialog(onDismissRequest, confirmButton, dismissButton = dismissButton, title = title, text = text,
+        containerColor = MaterialTheme.colorScheme.surface)
+
 /** Keep the modal window still and slide one full-height layer, independent of the system window animation. */
 @Composable
 internal fun SlideUpDialog(cancel: () -> Unit, enterDelayMillis: Int = 0, closing: Boolean = false,

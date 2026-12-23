@@ -46,7 +46,7 @@ internal fun FeatureTip(target: Rect, title: String, message: String, action: St
             val cut = RoundRect(hole, CornerRadius(radius))
             drawPath(Path().apply {
                 fillType = PathFillType.EvenOdd
-                addRect(Rect(Offset.Zero, size))
+                addRect(Rect(Offset.Zero, size).inflate(BarReach.toPx()))
                 addRoundRect(cut)
             }, Color.Black.copy(alpha = .58f))
             drawRoundRect(TipRing, hole.topLeft, hole.size, CornerRadius(radius), style = Stroke(2.dp.toPx()))
@@ -84,3 +84,6 @@ internal fun FeatureTip(target: Rect, title: String, message: String, action: St
 }
 
 private val TipRing = Color.White
+
+/** The tip sits between the system bars. Its dimming draws this far past its own edges, so it covers them too. */
+private val BarReach = 200.dp

@@ -1,5 +1,6 @@
 package y1.advanced.app.devtools
 
+import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.data.BagPosition
 import y1.advanced.app.data.Sport
 import y1.advanced.app.geometry.PickleballCourt
@@ -233,7 +234,7 @@ internal fun ShotRecorder(connection: Y1Connection, showWarning: Boolean, sport:
         if (askWarning) DangerWarning(onContinue = { askWarning = false; warned = true; running = true },
             onCancel = { askWarning = false })
         problem?.let { message ->
-            AlertDialog(onDismissRequest = { problem = null }, title = { Text("Shot log") }, text = { Text(message) },
+            AppAlertDialog(onDismissRequest = { problem = null }, title = { Text("Shot log") }, text = { Text(message) },
                 confirmButton = { TextButton({ problem = null }) { Text("OK") } })
         }
     }
@@ -465,7 +466,7 @@ private fun NewLogDialog(plans: List<RecorderPlan>, test: RecorderPlan, balls: I
     var chosenBalls by remember { mutableIntStateOf(balls) }
     var chosenFeed by remember { mutableIntStateOf(feed) }
     val colors = MaterialTheme.colorScheme
-    AlertDialog(onDismissRequest = cancel, title = { Text("New shot log") },
+    AppAlertDialog(onDismissRequest = cancel, title = { Text("New shot log") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Test", style = MaterialTheme.typography.titleMedium)

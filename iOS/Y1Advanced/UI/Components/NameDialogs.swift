@@ -17,7 +17,7 @@ struct DrillNameDialog: View {
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let duplicate = !trimmed.isEmpty && taken(trimmed)
-        AlertDialog(title: "Rename drill", container: palette.surface, text: {
+        AlertDialog(title: "Rename drill", text: {
             OutlinedTextField(label: "Drill name", text: $name, isError: duplicate,
                               supporting: duplicate ? "You already have a drill with this name." : nil,
                               autofocus: true, selectAllOnFocus: true, maxLength: DrillNameMaxLength, showsCount: true)
@@ -54,7 +54,7 @@ struct SaveDrillDialog: View {
         let tags = selectedTags ?? cleanTags(drill.tags)
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         let duplicate = !trimmed.isEmpty && taken(text)
-        AlertDialog(title: title, container: palette.surface, text: {
+        AlertDialog(title: title, text: {
             ScrollViewReader { proxy in
                 DialogScroll {
                     VStack(alignment: .leading, spacing: 10) {
@@ -145,7 +145,7 @@ struct TrainingNameDialog: View {
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let duplicate = !trimmed.isEmpty && taken(name)
-        AlertDialog(title: title, container: palette.surface, text: {
+        AlertDialog(title: title, text: {
             OutlinedTextField(label: "Training name", text: $name, isError: duplicate,
                               supporting: duplicate ? "You already have a training with this name." : nil,
                               autofocus: true, selectAllOnFocus: true)

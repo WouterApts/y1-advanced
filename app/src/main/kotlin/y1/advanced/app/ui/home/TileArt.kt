@@ -16,17 +16,32 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Constraints
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 internal enum class TileGround(@DrawableRes val marks: Int) {
     Court(R.drawable.tile_court_marks),
     Bounce(R.drawable.tile_bounce_flight)
 }
 
+internal const val TileArtAspect = 2.25f
+
+/**
+ * The full width of a tile, at [TileArtAspect] where the tile is high enough. In a lower tile the drawing loses some of
+ * its top and bottom instead, so its ground still reaches both sides.
+ */
+internal fun Modifier.tileWide() = layout { measurable, constraints ->
+    val height = (constraints.maxWidth / TileArtAspect).roundToInt().coerceAtMost(constraints.maxHeight)
+    val art = measurable.measure(Constraints.fixed(constraints.maxWidth, height))
+    layout(art.width, art.height) { art.place(0, 0) }
+}
+
 /** The drawing on Home's Training or My Drills tile, on a flat court. */
 @Composable
-internal fun TileArtwork(ground: TileGround, sport: Sport) {
+internal fun TileArtwork(ground: TileGround, sport: Sport, modifier: Modifier = Modifier.aspectRatio(TileArtAspect)) {
     val colors = MaterialTheme.colorScheme
     val court = colors.homeTileCourt(sport)
     val kitchen = colors.homeTileKitchen()
@@ -39,7 +54,7 @@ internal fun TileArtwork(ground: TileGround, sport: Sport) {
         else -> ground.marks
     }
     Image(painterResource(marks), contentDescription = null,
-        modifier = Modifier.aspectRatio(2.25f).clipToBounds().drawWithCache {
+        modifier = modifier.clipToBounds().drawWithCache {
             // The drawings use a 240 × 92 grid, scaled and centred as ContentScale.Crop does.
             val s = max(size.width / 240f, size.height / 92f)
             val left = (size.width - 240f * s) / 2

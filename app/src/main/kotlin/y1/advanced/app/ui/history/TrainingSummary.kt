@@ -1,5 +1,6 @@
 package y1.advanced.app.ui.history
 
+import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.ui.theme.easedVerticalGradient
 import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.data.BagPosition
@@ -142,7 +143,7 @@ internal fun TrainingSummary(record: SessionRecord, sport: Sport, fresh: Boolean
         }
     }
     if (deleting) {
-        AlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete from history?") },
+        AppAlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete from history?") },
             text = { Text(record.name) },
             confirmButton = { TextButton({ deleting = false; delete() }) { ButtonLabel("Delete") } },
             dismissButton = { DialogDismissButton("Keep it") { deleting = false } })
