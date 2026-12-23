@@ -90,6 +90,32 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # The app for a real iPhone or iPad, as an unsigned release .ipa. A sideloading tool signs it while installing it.
+      # It is built in this job because a second macOS runner often does not become free in time.
+      - name: Build the .ipa
+        id: ipa
+        if: always()
+        run: tools/build_ipa.sh
+
+      # The App Store refuses an app without its privacy file.
+      - name: Check the .ipa
+        if: steps.ipa.outcome == 'success'
+        run: |
+          unzip -l build/Y1Advanced.ipa | grep -q 'Y1 Advanced.app/PrivacyInfo.xcprivacy'
+          unzip -p build/Y1Advanced.ipa 'Payload/Y1 Advanced.app/Info.plist' > build/Info.plist
+          for key in CFBundleShortVersionString CFBundleVersion MinimumOSVersion DTSDKName; do
+            echo "- $key: $(plutil -extract "$key" raw build/Info.plist)"
+          done | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the .ipa
+        if: steps.ipa.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: iOS/build/Y1Advanced.ipa
+          compression-level: 0
+          if-no-files-found: error
+
       # Opens each screen named in ScreenshotLaunch.swift (debug builds only), checks the app is still running,
       # and takes a screenshot. The simulator has no Bluetooth, so the app shows its no-Bluetooth state.
       - name: Open each screen in the simulator
@@ -170,4 +196,5 @@ jobs:
           path: |
             iOS/app-build.log
             iOS/core-tests.log
+            iOS/build/xcodebuild.log
           if-no-files-found: ignore

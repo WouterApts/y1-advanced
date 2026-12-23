@@ -15,6 +15,10 @@ iOS/tools/build_ipa.sh Debug      # Debug build
 
 XcodeGen is downloaded automatically into `iOS/.tools/` (verified by SHA-256) if the pinned version is not already installed. The resulting `.ipa` is unsigned, ready to sideload with AltStore, SideStore or `xtool`.
 
+### Build on GitHub
+
+Every push that touches `iOS/` builds the same unsigned `.ipa` in the **iOS** workflow. Open the run on the repository's **Actions** page and download the `ios-ipa` artifact.
+
 ### Build and run in Xcode
 
 Generate the Xcode project and open it:
