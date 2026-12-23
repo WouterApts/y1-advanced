@@ -352,7 +352,7 @@ struct DrillCollectionsSheet: View {
             }
             .padding(.top, 24).padding(.bottom, 16)
         }
-        .presentationDetents([.medium, .large])
+        .contentHeightSheet()
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
         .materialDialog(isPresented: $creating) {

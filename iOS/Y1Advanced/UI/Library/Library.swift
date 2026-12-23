@@ -303,7 +303,7 @@ struct DrillsScreen: View {
         .materialDialog(item: $duplicating) { id in
             if let source = store.drills.first(where: { $0.id == id }) {
                 SaveDrillDialog(drill: source, suggested: store.suggestCopyName(source), taken: { store.nameTaken($0, exceptId: "") },
-                                showPosition: false, tagLibrary: store.tagLibrary, title: "Copy drill?", confirmLabel: "Copy",
+                                tagLibrary: store.tagLibrary, title: "Copy drill?", confirmLabel: "Copy",
                                 close: { duplicating = nil }) { saved in
                     let copy = saved.duplicate(saved.name)
                     store.save(copy)
@@ -561,7 +561,7 @@ private struct DrillSortFilterSheet: View {
             Spacer().frame(height: 16)
         }
         .foregroundStyle(palette.onSurface)
-        .presentationDetents([.large])
+        .contentHeightSheet(holdsHeight: true)
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
     }
@@ -652,7 +652,7 @@ struct DrillTypeSheet: View {
             Spacer().frame(height: 12)
         }
         .foregroundStyle(palette.onSurface)
-        .presentationDetents([.height(240)])
+        .contentHeightSheet()
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
     }

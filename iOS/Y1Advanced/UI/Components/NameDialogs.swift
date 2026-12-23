@@ -30,13 +30,12 @@ struct DrillNameDialog: View {
 
 private let NoteId = "note"
 
-/// Names a drill before it is saved, with its bag position and tags. The dialog hides while the tag sheet is open,
+/// Names a drill before it is saved, with its tags and note. The dialog hides while the tag sheet is open,
 /// as Android's does, and comes back measured for the new tags.
 struct SaveDrillDialog: View {
     let drill: Drill
     let suggested: String
     let taken: (String) -> Bool
-    var showPosition = true
     var tagLibrary: TagLibrary = FixedTagLibrary([])
     var title = "Save drill"
     var confirmLabel = "Save drill"
@@ -63,21 +62,14 @@ struct SaveDrillDialog: View {
                                           supporting: duplicate ? "You already have a drill with this name." : nil,
                                           autofocus: true, selectAllOnFocus: true, maxLength: DrillNameMaxLength,
                                           showsCount: true)
-                        if showPosition {
-                            HStack {
-                                Text("Bag position").textStyle(Typo.titleSmall).foregroundStyle(palette.onSurface)
-                                Spacer()
-                                Text(drill.placementLabel).textStyle(Typo.bodyMedium)
-                            }
-                            let tall = drill.customBag != nil || drill.placement.x != 0
-                            BagCourt(position: drill.placement, customBag: drill.customBag)
-                                .frame(height: tall ? SideViewHeight : SideViewHeight + 16)
+                        TagsField(tags: tags) {
+                            // The handles around a selected name would stay on screen beside the sheet.
+                            dismissKeyboard()
+                            pickingTags = true
                         }
-                        TagsField(tags: tags) { pickingTags = true }
                         if addingNote || !drill.note.trimmed.isEmpty {
                             DrillNoteField(note: Binding(get: { note ?? drill.note }, set: { note = $0 }), focus: addingNote,
                                            focusChanged: { noteFocused = $0; revealNote(proxy) })
-                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in revealNote(proxy) }
                                 .id(NoteId)
                         } else {
                             OutlinedActionField(label: "Note", icon: .note, action: { addingNote = true }) {
@@ -96,7 +88,11 @@ struct SaveDrillDialog: View {
             }
         }
         .padding(.vertical, 8)
-        .opacity(pickingTags ? 0 : 1)
+        // Fade only the card. The keyboard and the sheet each have their own timing.
+        .animation(.easeInOut(duration: 0.2)) { card in
+            card.opacity(pickingTags ? 0 : 1)
+        }
+        .allowsHitTesting(!pickingTags)
         .sheet(isPresented: $pickingTags) {
             TagSheet(library: tagLibrary, initial: tags) { selectedTags = $0 }
         }

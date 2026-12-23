@@ -52,7 +52,7 @@ struct AddToTrainingSheet: View {
             }
         }
         .foregroundStyle(palette.onSurface)
-        .presentationDetents([.medium, .large])
+        .contentHeightSheet()
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
     }

@@ -723,7 +723,7 @@ private struct BagPositionSheet: View {
             }
             .padding(.bottom, 18)
         }
-        .presentationDetents([.large])
+        .contentHeightSheet()
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
     }
@@ -820,7 +820,7 @@ private struct CustomBagPositionSheet: View {
             }
         }
         .padding(.bottom, 16)
-        .presentationDetents([.large])
+        .contentHeightSheet()
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
         .onAppear {

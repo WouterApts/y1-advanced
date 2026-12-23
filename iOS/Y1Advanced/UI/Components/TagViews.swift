@@ -204,14 +204,19 @@ struct TagSearchField: View {
 /// each change, not when the sheet closes, because SwiftUI only reports a sheet as gone once it has slid away.
 struct TagSheet: View {
     let library: TagLibrary
-    let initial: [String]
     let changed: ([String]) -> Void
-    @State private var chosen: [String] = []
+    @State private var chosen: [String]
     @State private var added: [String] = []
     @State private var query = ""
     @State private var editing: String?
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
+
+    init(library: TagLibrary, initial: [String], changed: @escaping ([String]) -> Void) {
+        self.library = library
+        self.changed = changed
+        _chosen = State(initialValue: cleanTags(initial))
+    }
 
     var body: some View {
         let all = cleanTags(library.tags + added + chosen)
@@ -221,9 +226,10 @@ struct TagSheet: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Text("Tags").textStyle(Typo.headlineSmall).accessibilityAddTraits(.isHeader)
-                if !chosen.isEmpty { ChosenCount(count: chosen.count) }
+                if !chosen.isEmpty { ChosenCount(count: chosen.count).transition(.opacity) }
                 Spacer()
             }
+            .animation(.easeOut(duration: 0.15), value: chosen.count)
             .padding(.horizontal, 24)
             .padding(.top, 24)
             TagSearchField(query: $query, placeholder: "Search or add") { add(typed, canAdd) }
@@ -235,6 +241,7 @@ struct TagSheet: View {
                         TagChip(tag: tag, selected: has(tag), onClick: { toggle(tag) }, onLongClick: { editing = tag })
                     }
                 }
+                .animation(.easeOut(duration: 0.15), value: chosen)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -244,10 +251,9 @@ struct TagSheet: View {
             Spacer().frame(height: 16)
         }
         .background(palette.surface)
-        .presentationDetents([.large])
+        .contentHeightSheet(holdsHeight: true)
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
-        .onAppear { chosen = cleanTags(initial) }
         .onChange(of: chosen) { _, now in changed(cleanTags(now)) }
         .materialDialog(item: $editing) { tag in
             TagEditDialog(tag: tag, tags: all, uses: library.uses(tag), close: { editing = nil }, save: { name in

@@ -172,7 +172,7 @@ struct PlaylistScreen: View {
         }
     }
 
-    /// Editing uses the system list: hold a row's grabber to drag it (the card itself opens a menu), swipe the row to copy
+    /// Editing uses the system list: drag the grabber to move a drill (the card itself opens a menu), swipe the row to copy
     /// or remove it. The list stays out of edit mode, because UIKit turns swipe actions off in edit mode; `onMove` still
     /// allows dragging rows.
     private func editList(_ items: [TrainingItem]) -> some View {
@@ -180,8 +180,15 @@ struct PlaylistScreen: View {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 TrainingStep(first: index == 0, last: index == items.count - 1, moves: movesTo(items, index),
                              nextMoves: index < items.count - 1 && items[index + 1].bagKey != item.bagKey, gap: GripGap) {
-                    StepDisc(index: index, marked: false, done: false)
-                    Icon(.dragIndicator, size: 20).foregroundStyle(palette.onSurfaceVariant)
+                    VStack(spacing: 4) {
+                        StepDisc(index: index, marked: false, done: false)
+                        Icon(.dragIndicator, size: 20).foregroundStyle(palette.onSurfaceVariant)
+                    }
+                    .frame(width: Gutter)
+                    .contentShape(Rectangle())
+                    .gesture(ReorderHandle())
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Drag drill \(index + 1), \(item.name)")
                 } card: {
                     EditCard(item: item, balls: { limiting = item.entry.id }, copy: { copyEntry(item.entry) },
                              remove: { remove(item.entry) })
@@ -507,7 +514,7 @@ private struct AddDrillsSheet: View {
                 .padding(EdgeInsets(top: 8, leading: 18, bottom: 16, trailing: 18))
         }
         .foregroundStyle(palette.onSurface)
-        .presentationDetents([.large])
+        .contentHeightSheet()
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
     }

@@ -27,11 +27,12 @@ import androidx.compose.ui.unit.dp
 import y1.advanced.app.ui.theme.NoteFoldSize
 import y1.advanced.app.ui.theme.NotePaperShape
 
+/** Always four lines, and scrolls beyond that, so a long note does not push the dialog's buttons down. */
 @Composable
 internal fun DrillNoteField(note: TextFieldState, focus: Boolean) {
     val requester = remember { FocusRequester() }
     DialogTextField(note, "Note", Modifier.focusRequester(requester),
-        lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 6),
+        lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4, maxHeightInLines = 4),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
     LaunchedEffect(focus) { if (focus) requester.requestFocus() }
 }

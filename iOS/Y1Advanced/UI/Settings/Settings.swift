@@ -421,7 +421,7 @@ struct BackupSelectionSheet: View {
             PrimaryButton(label: label, action: { confirm(selectedTrainings, selectedDrills) }, enabled: total > 0, icon: actionIcon)
                 .padding(EdgeInsets(top: 8, leading: 18, bottom: 18, trailing: 18))
         }
-        .presentationDetents([.large])
+        .contentHeightSheet()
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
     }

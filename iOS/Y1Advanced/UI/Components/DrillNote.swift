@@ -38,7 +38,8 @@ struct OutlinedActionField<Content: View>: View {
     }
 }
 
-/// A drill's note: an outlined field of three to six lines that scrolls beyond that.
+/// A drill's note: an outlined field that is always four lines and scrolls beyond that, so a long note does not push the
+/// dialog's buttons down.
 struct DrillNoteField: View {
     @Binding var note: String
     var focus = false
@@ -50,7 +51,7 @@ struct DrillNoteField: View {
     var body: some View {
         let raised = focused || !note.isEmpty
         TextField("", text: $note, axis: .vertical)
-            .lineLimit(3...6)
+            .lineLimit(4, reservesSpace: true)
             .textStyle(Typo.bodyLarge)
             .foregroundStyle(palette.onSurface)
             .textInputAutocapitalization(.sentences)

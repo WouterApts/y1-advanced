@@ -258,7 +258,7 @@ struct CoverSheet: View {
             .padding(EdgeInsets(top: 24, leading: 20, bottom: 24, trailing: 20))
         }
         .foregroundStyle(palette.onSurface)
-        .presentationDetents([.medium, .large])
+        .contentHeightSheet()
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surfaceContainerLow)
         .onChange(of: picked) { _, item in

@@ -227,7 +227,7 @@ struct RandomDrillEditor: View {
                 save(saved)
             }
         case .details:
-            SaveDrillDialog(drill: drill, suggested: drill.name, taken: nameTaken, showPosition: false, tagLibrary: tagLibrary,
+            SaveDrillDialog(drill: drill, suggested: drill.name, taken: nameTaken, tagLibrary: tagLibrary,
                             title: "Drill details", confirmLabel: "Done", close: { dialog = nil }) { updated in
                 dialog = nil
                 edit(updated)

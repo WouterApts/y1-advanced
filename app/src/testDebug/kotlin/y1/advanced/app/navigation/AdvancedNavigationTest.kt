@@ -318,12 +318,13 @@ class AdvancedNavigationTest {
         }
         openNote()
         rule.onNodeWithText(longNote).assertIsDisplayed()
-        val tall = field.fetchSemanticsNode().boundsInRoot.height
+        val height = field.fetchSemanticsNode().boundsInRoot.height
         field.performTextReplacement("  Stay low.  ")
         save()
         assertEquals("Stay low.", AdvancedStore(rule.activity).drills.single().note)
         openNote()
-        assertTrue(field.fetchSemanticsNode().boundsInRoot.height < tall)
+        // A long note scrolls inside the field, so the dialog's buttons stay where they are.
+        assertEquals(height, field.fetchSemanticsNode().boundsInRoot.height)
         field.performTextReplacement("  ")
         save()
         assertEquals("", store.drills.single().note)

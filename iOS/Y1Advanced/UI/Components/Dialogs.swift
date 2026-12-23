@@ -35,6 +35,8 @@ private struct DialogScrim<Content: View>: View {
                 .onTapGesture { if keyboardHeight > 0 { dismissKeyboard() } else { dismiss?() } }
             // Grouped with a fixed order: SwiftUI draws contents that are being removed behind the scrim otherwise.
             ZStack { content() }
+                // Moves as one piece with the keyboard: a button that appears on the way would start at its final place.
+                .geometryGroup()
                 .scaleEffect(shown ? 1 : 0.92)
                 .opacity(shown ? 1 : 0)
                 .zIndex(1)
@@ -242,6 +244,7 @@ struct OutlinedTextField: View {
     var maxLength: Int? = nil
     /// Shows "length / maxLength" under the field once the text is near the limit, unless `supporting` takes the line.
     var showsCount = false
+    @State private var selectionHandles = SelectionHandles()
     @FocusState private var focused: Bool
     @Environment(\.palette) private var palette
 
@@ -306,7 +309,27 @@ struct OutlinedTextField: View {
         .onAppear { if autofocus { focused = true } }
         .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
             guard selectAllOnFocus, let field = note.object as? UITextField else { return }
+            selectionHandles.field = field
             DispatchQueue.main.async { field.selectAll(nil) }
         }
+        .onGeometryChange(for: Bool.self) { field in
+            guard let visible = field.bounds(of: .scrollView) else { return true }
+            return visible.minY <= HandleInset && visible.maxY >= field.size.height - HandleInset
+        } action: { selectionHandles.show($0) }
+    }
+}
+
+/// How much of a field can scroll away before the handles of its selected text would stick out.
+private let HandleInset: CGFloat = 8
+
+/// Hides the round handles of a field's selected text while the field is scrolled out of view. iOS draws them above
+/// everything, so a scroll view does not cut them off. The text stays selected.
+@MainActor
+private final class SelectionHandles {
+    weak var field: UITextField?
+
+    func show(_ shown: Bool) {
+        guard let field, field.isFirstResponder else { return }
+        for case let selection as UITextSelectionDisplayInteraction in field.interactions { selection.isActivated = shown }
     }
 }

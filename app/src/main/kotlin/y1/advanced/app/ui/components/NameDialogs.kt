@@ -4,8 +4,6 @@ import y1.advanced.app.data.Drill
 import y1.advanced.app.data.DrillNameMaxLength
 import y1.advanced.app.data.TagLibrary
 import y1.advanced.app.data.cleanTags
-import y1.advanced.app.ui.drill.BagCourt
-import y1.advanced.app.ui.drill.SideViewHeight
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -18,7 +16,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -117,7 +114,7 @@ internal fun DrillNameDialog(current: String, taken: (String) -> Boolean, close:
 }
 
 @Composable
-fun SaveDrillDialog(drill: Drill, suggested: String, taken: (String) -> Boolean, showPosition: Boolean = true,
+fun SaveDrillDialog(drill: Drill, suggested: String, taken: (String) -> Boolean,
     tagLibrary: TagLibrary = TagLibrary.None, title: String = "Save drill", confirmLabel: String = "Save drill",
     askTags: Boolean = true, close: () -> Unit, save: (Drill) -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -136,14 +133,6 @@ fun SaveDrillDialog(drill: Drill, suggested: String, taken: (String) -> Boolean,
             NameField(name, "Drill name", duplicate,
                 supportingText = if (duplicate) ({ Text("You already have a drill with this name.") }) else null,
                 maxLength = DrillNameMaxLength)
-            if (showPosition) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Bag position", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    Text(drill.placementLabel, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                }
-                val courtHeight = if (drill.customBag != null || drill.placement.x != 0f) SideViewHeight else SideViewHeight + 16.dp
-                BagCourt(drill.placement, Modifier.fillMaxWidth().height(courtHeight), customBag = drill.customBag)
-            }
             if (askTags) TagsField(selectedTags, { pickingTags = true })
             if (addingNote || drill.note.isNotBlank()) {
                 DrillNoteField(note, focus = addingNote)

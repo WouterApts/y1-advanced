@@ -104,13 +104,18 @@ struct ScrollSafeLongPress: UIGestureRecognizerRepresentable {
     }
 }
 
-/// Native UIKit horizontal-only pan recogniser so horizontal 3D court rotation inside a vertical `ScrollView` never
-/// steals vertical scroll drags.
+/// A horizontal pan that leaves vertical scrolling alone. A row can reserve right swipes for the list's Copy action.
 struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
+    var allowsRight = true
     let onChanged: (CGFloat) -> Void
     let onEnded: () -> Void
+    var onCancelled: (() -> Void)? = nil
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.allowsRight = allowsRight
+    }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let pan = UIPanGestureRecognizer()
@@ -124,18 +129,22 @@ struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
         case .began, .changed:
             let translation = recognizer.translation(in: recognizer.view)
             onChanged(translation.x)
-        case .ended, .cancelled, .failed:
+        case .ended:
             onEnded()
+        case .cancelled, .failed:
+            (onCancelled ?? onEnded)()
         default:
             break
         }
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var allowsRight = true
+
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
             let v = pan.velocity(in: pan.view)
-            return abs(v.x) > abs(v.y)
+            return (allowsRight || v.x < 0) && abs(v.x) > abs(v.y)
         }
     }
 }

@@ -129,7 +129,7 @@ struct CustomShotScreen: View {
         .backHandler(enabled: saved && hasChanges) { leave() }
         .materialDialog(isPresented: $naming) {
             if saved && !showStart {
-                SaveDrillDialog(drill: drill, suggested: drill.name, taken: nameTaken, showPosition: false, tagLibrary: tagLibrary,
+                SaveDrillDialog(drill: drill, suggested: drill.name, taken: nameTaken, tagLibrary: tagLibrary,
                                 title: "Drill details", confirmLabel: "Done", close: { naming = false }) { updated in
                     naming = false
                     change(updated)

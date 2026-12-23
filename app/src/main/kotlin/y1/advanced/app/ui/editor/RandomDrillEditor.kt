@@ -381,7 +381,7 @@ fun RandomDrillEditor(drill: Drill, isDraft: Boolean, change: (Drill) -> Unit, s
             close = { dialog = "" }) { saved ->
             dialog = ""; save(saved)
         }
-        "details" -> SaveDrillDialog(drill, drill.name, nameTaken, showPosition = false, tagLibrary = tagLibrary,
+        "details" -> SaveDrillDialog(drill, drill.name, nameTaken, tagLibrary = tagLibrary,
             title = "Drill details", confirmLabel = "Done", close = { dialog = "" }) { updated ->
             dialog = ""; edit(updated)
         }

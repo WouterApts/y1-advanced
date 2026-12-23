@@ -120,7 +120,7 @@ struct SessionDrillSheet: View {
             }
             .padding(.bottom, 8)
         }
-        .presentationDetents([.large])
+        .contentHeightSheet()
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
         .onAppear {

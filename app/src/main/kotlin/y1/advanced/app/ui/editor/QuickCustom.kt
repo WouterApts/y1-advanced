@@ -151,7 +151,7 @@ fun CustomShot(drill: Drill, saved: Boolean, change: (Drill) -> Unit, back: () -
     }
     if (naming) {
         if (saved && !showStart) {
-            SaveDrillDialog(drill, drill.name, nameTaken, showPosition = false, tagLibrary = tagLibrary,
+            SaveDrillDialog(drill, drill.name, nameTaken, tagLibrary = tagLibrary,
                 title = "Drill details", confirmLabel = "Done", close = { naming = false }) { updated ->
                 naming = false
                 change(updated)

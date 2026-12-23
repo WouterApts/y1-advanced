@@ -279,7 +279,7 @@ struct CompletedTrainingSheet: View {
             }
             .padding(.bottom, 20)
         }
-        .presentationDetents([.large])
+        .contentHeightSheet()
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
     }

@@ -53,7 +53,6 @@ struct SupportButton: View {
 struct SupportSheet: View {
     let dismiss: () -> Void
     @Environment(\.palette) private var palette
-    @State private var height: CGFloat = 300
 
     var body: some View {
         ScrollView {
@@ -74,10 +73,8 @@ struct SupportSheet: View {
             // Android's sheet keeps 48 dp above the content for its drag handle.
             .padding(.top, 48)
             .padding(.bottom, 16)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
-        // Android's sheet opens fully expanded at the height of its content.
-        .presentationDetents([.height(height)])
+        .contentHeightSheet()
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
     }

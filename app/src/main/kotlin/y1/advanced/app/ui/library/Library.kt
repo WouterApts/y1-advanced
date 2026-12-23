@@ -382,7 +382,7 @@ fun Drills(store: AdvancedStore, selectedId: String, focusId: String?, created: 
 
     store.drills.firstOrNull { it.id == duplicating }?.let { source ->
         SaveDrillDialog(source, store.suggestCopyName(source), { name -> store.nameTaken(name, "") },
-            showPosition = false, tagLibrary = store.tagLibrary, title = "Copy drill?",
+            tagLibrary = store.tagLibrary, title = "Copy drill?",
             confirmLabel = "Copy", close = { duplicating = null }) { saved ->
             val copy = saved.duplicate(saved.name)
             store.save(copy)
