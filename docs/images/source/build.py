@@ -44,7 +44,7 @@ IMAGES = {
     ])],
     "screenshots-2": [("tennis", [
         ("4-session", "Play and pause with one tap", None),
-        ("5-dynamic-editor", "Build dynamic, randomized drills", None),
+        ("5-dynamic-editor", "Build dynamic drills\nImitate real play with randomized shots", None),
         ("6-sequence-editor", "Custom Drills!\nSet up every shot with precision", None),
     ])],
     "screenshots-3": [
