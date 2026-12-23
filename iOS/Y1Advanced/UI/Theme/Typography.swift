@@ -9,7 +9,7 @@ struct TextStyle: Hashable, Sendable {
     var tracking: CGFloat = 0
     var italic = false
     var tabular = false
-    /// Android's digits and percent sign, from `RobotoNumbers`. Its digits are all equally wide.
+    /// Android's digits and unit marks, from `RobotoNumbers`. Its digits are all equally wide.
     var android = false
 
     func with(_ change: (inout TextStyle) -> Void) -> TextStyle { var copy = self; change(&copy); return copy }
@@ -34,10 +34,10 @@ struct TextStyle: Hashable, Sendable {
     }
 }
 
-/// The two cuts of Roboto in Resources/Fonts, which hold only the digits, "%" and the dash (tools/build_number_font.py).
+/// The cuts of Roboto in Resources/Fonts, holding digits and unit marks (tools/build_number_font.py).
 enum RobotoNumbers {
     private static let registered: Void = {
-        for style in ["Bold", "SemiBold"] {
+        for style in ["Black", "Bold", "SemiBold"] {
             guard let url = Bundle.main.url(forResource: "RobotoNumbers-\(style)", withExtension: "ttf") else { continue }
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
@@ -45,7 +45,11 @@ enum RobotoNumbers {
 
     static func name(_ weight: Font.Weight) -> String {
         _ = registered
-        return weight == .semibold ? "RobotoNumbers-SemiBold" : "RobotoNumbers-Bold"
+        switch weight {
+        case .black, .heavy: return "RobotoNumbers-Black"
+        case .semibold: return "RobotoNumbers-SemiBold"
+        default: return "RobotoNumbers-Bold"
+        }
     }
 }
 

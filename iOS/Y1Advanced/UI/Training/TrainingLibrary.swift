@@ -186,7 +186,7 @@ private struct HistoryButton: View {
         .buttonStyle(PressScaleStyle())
         .padding(.horizontal, 4)
         // The same movement as the search field beside it.
-        .animation(.easeOut(duration: 0.22), value: compact)
+        .animation(.fastOutSlowIn(duration: 0.22), value: compact)
         .accessibilityLabel("History")
     }
 }

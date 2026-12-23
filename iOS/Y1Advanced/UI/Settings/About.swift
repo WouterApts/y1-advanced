@@ -3,7 +3,7 @@ import SwiftUI
 /// Settings › About: the app's version, disclaimer, privacy and safety notes, and licences.
 ///
 /// Android lists AndroidX, Compose, Kotlin and Reorderable under Apache-2.0. The iOS app uses only Apple's frameworks,
-/// so besides the app's own licence it lists Roboto alone, which draws the battery reading.
+/// so besides the app's own licence it lists Roboto alone, which draws the battery and shot slider numbers.
 struct AboutScreen: View {
     let back: () -> Void
     let openLicence: (String) -> Void
@@ -40,7 +40,7 @@ struct AboutScreen: View {
                                     action: { openLicence(Licence.Gpl3.rawValue) }, value: Licence.Gpl3.label)
                         SettingsDivider()
                         SettingsRow(icon: .description, tint: palette.onSurfaceVariant, title: "Roboto",
-                                    action: { openLicence(Licence.Apache2.rawValue) }, detail: "Battery digits",
+                                    action: { openLicence(Licence.Apache2.rawValue) }, detail: "Battery and slider numbers",
                                     value: Licence.Apache2.label)
                     }
                 }

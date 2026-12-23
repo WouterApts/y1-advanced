@@ -305,14 +305,24 @@ struct BallLimitStepper: View {
 private func levelLabel(_ value: Float, _ unit: String, _ style: TextStyle) -> Text {
     levelText(value, unit).reduce(Text("")) { text, c in
         switch c {
-        case "−": text + Text(String(c)).font(.system(size: style.size * 0.85, weight: style.weight))
-        case ".": text + Text(String(c)).font(.system(size: style.size * NumberStyle.pointScale, weight: style.weight))
+        case "−": text + Text(String(c)).font(style.with { $0.size *= 0.85 }.font)
+        case ".": text + Text(String(c)).font(style.with { $0.size *= NumberStyle.pointScale }.font)
         default: text + Text(String(c))
         }
     }
 }
 
-private let sliderNumber = TextStyle(size: 25, lineHeight: 29, weight: .bold, tabular: true)
+private let sliderNumber = TextStyle(size: 26, lineHeight: 30, weight: .black, tabular: true, android: true)
+
+/// Scales the slider font to the slot width so numbers sit comfortably inside the highlight on both iPhones and iPad.
+private func sliderStyle(slot: CGFloat, text: String) -> TextStyle {
+    var size = (slot * 0.47).clamped(22, 27)
+    if text.hasPrefix("−") {
+        if text.count >= 5 { size *= 0.80 }
+        else if text.count == 4 { size *= 0.88 }
+    }
+    return sliderNumber.with { $0.size = size; $0.lineHeight = size + 4 }
+}
 private let LabelWidth: CGFloat = 84
 
 private struct FeedSecondsKey: EnvironmentKey {
@@ -467,7 +477,10 @@ struct LevelSlider: View {
         let scale: CGFloat = 1 - 0.4 * min(1, distance)
         let fade: Double = Double(max(0.25, 1 - 0.22 * distance))
         let color: Color = i == centred ? palette.onPrimaryContainer : palette.onSurfaceVariant
-        return levelLabel(shown(values[i]), showsSeconds ? "s" : unit, sliderNumber).textStyle(sliderNumber)
+        let shownValue = shown(values[i])
+        let shownUnit = showsSeconds ? "s" : unit
+        let style = sliderStyle(slot: slot, text: levelText(shownValue, shownUnit))
+        return levelLabel(shownValue, shownUnit, style).textStyle(style)
             .foregroundStyle(color)
             .lineLimit(1).fixedSize()
             .frame(width: slot, height: 56)
