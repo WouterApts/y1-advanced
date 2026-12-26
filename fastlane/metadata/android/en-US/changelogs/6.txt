@@ -1,0 +1,4 @@
+Y1 Advanced 1.1.2 makes copying and removing by swipe smoother.
+• While editing a drill or training, swipe right to show Copy or left to show Remove, then tap the button
+• Rows follow your finger and settle smoothly
+• Tap anywhere else or scroll to close an open row

@@ -1,0 +1,7 @@
+The first public release of Y1 Advanced.
+• Build your own drills for tennis, padel and pickleball
+• Make dynamic drills with randomized shots
+• Preview every shot in 3D
+• Combine drills into trainings and track your sessions
+• Start right away with the built-in drills and trainings
+Thank you to everyone who tested the app.
