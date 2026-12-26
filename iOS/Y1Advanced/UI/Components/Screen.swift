@@ -104,18 +104,13 @@ struct ScrollSafeLongPress: UIGestureRecognizerRepresentable {
     }
 }
 
-/// A horizontal pan that leaves vertical scrolling alone. A row can reserve right swipes for the list's Copy action.
+/// A horizontal pan that leaves vertical scrolling alone.
 struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
-    var allowsRight = true
     let onChanged: (CGFloat) -> Void
     let onEnded: () -> Void
     var onCancelled: (() -> Void)? = nil
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
-
-    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        context.coordinator.allowsRight = allowsRight
-    }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let pan = UIPanGestureRecognizer()
@@ -139,12 +134,10 @@ struct HorizontalPanGesture: UIGestureRecognizerRepresentable {
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        var allowsRight = true
-
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
             let v = pan.velocity(in: pan.view)
-            return (allowsRight || v.x < 0) && abs(v.x) > abs(v.y)
+            return abs(v.x) > abs(v.y)
         }
     }
 }

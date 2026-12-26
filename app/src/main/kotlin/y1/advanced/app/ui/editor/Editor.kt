@@ -17,7 +17,6 @@ import y1.advanced.app.geometry.ShotGeometry
 import y1.advanced.app.geometry.TennisCourt
 import y1.advanced.app.geometry.withBag
 import y1.advanced.app.machine.ProgramLevels
-import y1.advanced.app.ui.components.AdvancedIcons
 import y1.advanced.app.ui.components.Caption
 import y1.advanced.app.ui.components.LocalFeedSeconds
 import y1.advanced.app.ui.components.DialogDismissButton
@@ -39,7 +38,6 @@ import y1.advanced.app.ui.theme.sequencePanel
 import y1.advanced.app.ui.theme.sequenceRowHandle
 import y1.advanced.app.ui.theme.shotCourt
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -77,11 +75,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.*
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.*
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -99,8 +94,11 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
     var renaming by rememberSaveable(drill.id) { mutableStateOf(false) }
     val expansion = rememberEditorExpansion(drill.id)
     val scope = rememberCoroutineScope()
+    val list = rememberLazyListState()
+    val swiped = rememberSwipedRow(list)
     val leave: () -> Unit = {
         when {
+            swiped.close() -> Unit
             expansion.targetValue || expansion.settledValue -> scope.launch { expansion.animateTo(false) }
             !isDraft -> if (hasChanges) leaving = true else back()
             drill.steps.isEmpty() -> { discard(); back() }
@@ -108,7 +106,6 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
         }
     }
     BackHandler(onBack = leave)
-    val list = rememberLazyListState()
     val latestDrill by rememberUpdatedState(drill)
     var full by remember(drill.id) { mutableStateOf(false) }
     fun hasRoom() = (latestDrill.steps.size < MaxSequenceSteps).also { if (!it) full = true }
@@ -117,6 +114,7 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
         onChange(current.move(current.steps.indexOfFirst { it.id == from.key }, current.steps.indexOfFirst { it.id == to.key }))
     }
     fun remove(step: Step) {
+        swiped.close()
         val current = latestDrill
         onChange(current.copy(steps = current.steps.filterNot { it.id == step.id }))
         editing = null
@@ -186,11 +184,11 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
                         }
                         val colors = MaterialTheme.colorScheme
                         Surface(shape = MaterialTheme.shapes.medium, shadowElevation = if (dragging) 5.dp else 0.dp) {
-                            StepSwipe(Modifier.fillMaxWidth().height(rowHeight), gesturesEnabled = !dragging,
-                                hint = swipeHint && index == 0, onHintDone = onSwipeHintShown,
+                            StepSwipe(step.id, swiped, MaterialTheme.shapes.medium, Modifier.fillMaxWidth().height(rowHeight),
+                                gesturesEnabled = !dragging, hint = swipeHint && index == 0, onHintDone = onSwipeHintShown,
                                 copy = { copyStep(step) }, remove = { remove(step) }) {
                                 Row(Modifier.fillMaxSize().background(colors.surface), verticalAlignment = Alignment.CenterVertically) {
-                                    Row(Modifier.weight(1f).fillMaxHeight().clickable { editing = step.id }
+                                    Row(Modifier.weight(1f).fillMaxHeight().clickable { if (!swiped.close()) editing = step.id }
                                         .semantics { contentDescription = "Edit shot ${index + 1}, target ${step.target}"; customActions = actions }
                                         .padding(start = RowStart, end = RowEnd), verticalAlignment = Alignment.CenterVertically) {
                                         Text("${index + 1}", Modifier.width(StepNumberWidth), color = colors.onSurfaceVariant,
@@ -201,7 +199,8 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
                                         StepStats(step)
                                     }
                                     Box(Modifier.fillMaxHeight().width(HandleWidth).background(colors.sequenceRowHandle)
-                                        .draggableHandle().semantics { contentDescription = "Drag shot ${index + 1}"; customActions = actions },
+                                        .draggableHandle(onDragStarted = { swiped.close() })
+                                        .semantics { contentDescription = "Drag shot ${index + 1}"; customActions = actions },
                                         contentAlignment = Alignment.Center) {
                                         Icon(Icons.Rounded.DragIndicator, null, tint = colors.onSurface)
                                     }
@@ -213,7 +212,7 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
             }
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().closeSwipeOnBackgroundTap(swiped)) {
         Column(Modifier.fillMaxSize()) {
             val title = if (isDraft) suggestedName else drill.name.ifBlank { suggestedName }
             PageTitle(title, leave, section = "Sequence drill", onTitleClick = { if (existing) naming = true else renaming = true },
@@ -303,52 +302,6 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
                 onDiscard = { leaving = false; back() },
                 onDismiss = { leaving = false })
         }
-    }
-}
-
-@Composable
-internal fun StepSwipe(modifier: Modifier, gesturesEnabled: Boolean = true, hint: Boolean = false, onHintDone: () -> Unit = {},
-    copy: () -> Unit, remove: () -> Unit, content: @Composable RowScope.() -> Unit) {
-    val density = LocalDensity.current
-    // A swipe must cross 40 % of the row, so a sideways brush while scrolling does not copy the step.
-    fun restingState() = SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, density, positionalThreshold = { it * .4f })
-    // Undoing a removed training drill brings it back, but not its swiped position.
-    var swipe by remember(density) { mutableStateOf(restingState()) }
-    val action = swipe.currentValue
-    LaunchedEffect(swipe, action) {
-        if (action != SwipeToDismissBoxValue.Settled) {
-            swipe = restingState()
-            if (action == SwipeToDismissBoxValue.StartToEnd) copy() else remove()
-        }
-    }
-    val peek = remember { Animatable(0f) }
-    val latestHintDone by rememberUpdatedState(onHintDone)
-    LaunchedEffect(hint) {
-        if (!hint) return@LaunchedEffect
-        val reach = with(density) { 64.dp.toPx() }
-        try {
-            delay(700)
-            for (side in listOf(-1f, 1f)) {
-                peek.animateTo(side * reach, tween(320, easing = FastOutSlowInEasing))
-                delay(420)
-                peek.animateTo(0f, tween(240, easing = FastOutSlowInEasing))
-                delay(160)
-            }
-            latestHintDone()
-        } finally {
-            withContext(NonCancellable) { peek.snapTo(0f) }
-        }
-    }
-    val colors = MaterialTheme.colorScheme
-    SwipeToDismissBox(state = swipe, modifier = modifier, gesturesEnabled = gesturesEnabled, backgroundContent = {
-        val copying = if (peek.value != 0f) peek.value > 0f else swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-        Box(Modifier.fillMaxSize().background(if (copying) colors.secondaryContainer else colors.errorContainer)
-            .padding(horizontal = 18.dp), contentAlignment = if (copying) Alignment.CenterStart else Alignment.CenterEnd) {
-            Icon(if (copying) Icons.Rounded.ContentCopy else AdvancedIcons.Trash, null,
-                tint = if (copying) colors.onSecondaryContainer else colors.onErrorContainer)
-        }
-    }) {
-        Row(Modifier.fillMaxSize().offset { IntOffset(peek.value.roundToInt(), 0) }, content = content)
     }
 }
 

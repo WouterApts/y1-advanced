@@ -196,10 +196,10 @@ struct PlaylistScreen: View {
                 .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 8))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
-                .swipeActions(edge: .trailing) {
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     Button(role: .destructive) { remove(item.entry) } label: { Label("Remove", systemImage: "trash") }
                 }
-                .swipeActions(edge: .leading) {
+                .swipeActions(edge: .leading, allowsFullSwipe: false) {
                     Button { copyEntry(item.entry) } label: {
                         Label { Text("Copy") } icon: { AppIcon.copy.menuImage }
                     }.tint(palette.secondary)

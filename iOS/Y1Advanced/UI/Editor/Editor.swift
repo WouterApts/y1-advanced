@@ -31,7 +31,6 @@ struct SequenceEditor: View {
     @State private var full = false
     @State private var expanded = false
     @State private var appendedId: String?
-    @State private var revealedShot: String?
 
     var body: some View {
         let title = isDraft ? suggestedName : drill.name.ifBlank(suggestedName)
@@ -180,14 +179,18 @@ struct SequenceEditor: View {
                 ScrollViewReader { scroller in
                     List {
                         ForEach(Array(drill.steps.enumerated()), id: \.element.id) { index, step in
-                            StepRow(index: index, step: step, height: rowHeight, width: geo.size.width,
-                                    hint: swipeHint && index == 0, onHintDone: onSwipeHintShown,
-                                    revealedShot: $revealedShot, remove: { remove(step) }) { editing = step.id }
+                            StepRow(index: index, step: step, height: rowHeight,
+                                    hint: swipeHint && index == 0, onHintDone: onSwipeHintShown) { editing = step.id }
                                 .id(step.id)
                                 .listRowInsets(EdgeInsets())
                                 .listRowSeparator(.hidden)
                                 .listRowBackground(Color.clear)
-                                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    Button(role: .destructive) { remove(step) } label: {
+                                        Label("Remove shot", systemImage: "trash")
+                                    }
+                                }
+                                .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                     Button { copyStep(step) } label: {
                                         Label { Text("Copy shot") } icon: { AppIcon.copy.menuImage }
                                     }
@@ -206,7 +209,6 @@ struct SequenceEditor: View {
                         }
                         .onMove { from, to in
                             guard let source = from.first else { return }
-                            revealedShot = nil
                             // List gives the slot before which the row lands; Drill.move wants the row's new index.
                             onChange(drill.move(from: source, to: to > source ? to - 1 : to))
                         }
@@ -214,9 +216,6 @@ struct SequenceEditor: View {
                     .listStyle(.plain)
                     .listRowSpacing(gap)
                     .scrollContentBackground(.hidden)
-                    .onScrollPhaseChange { _, phase in
-                        if phase == .interacting { revealedShot = nil }
-                    }
                     .environment(\.defaultMinListRowHeight, 1)
                     .blocksContentSwipeBack(editing == nil && !drill.steps.isEmpty)
                     .onChange(of: appendedId) { _, id in
@@ -238,7 +237,6 @@ struct SequenceEditor: View {
 
     private func remove(_ step: Step) {
         withAnimation(.easeInOut(duration: 0.24)) { onChange(drill.with { $0.steps.removeAll { $0.id == step.id } }) }
-        revealedShot = nil
         editing = nil
     }
 
@@ -253,36 +251,21 @@ struct SequenceEditor: View {
 /// A new step fades in while the steps under it slide down, as Android's list items do.
 private let StepAnimation = Animation.spring(response: 0.32, dampingFraction: 1)
 
-/// One step: its number, target and values, and the drag handle. Drag the handle to move it, swipe right to copy
-/// it and left to remove it. `hint` peeks the row both ways once, to show the swipes.
+/// The list handles swipe actions. The first-use hint only previews the two buttons.
 private struct StepRow: View {
     let index: Int
     let step: Step
     let height: CGFloat
-    let width: CGFloat
     let hint: Bool
     let onHintDone: () -> Void
-    @Binding var revealedShot: String?
-    let remove: () -> Void
     let open: () -> Void
     @Environment(\.palette) private var palette
     @State private var peek: CGFloat = 0
-    @State private var drag: CGFloat = 0
-
-    // Hide the number and the whole target badge when the trash button is open.
-    private let reveal: CGFloat = StepRowStart + StepNumberWidth + StepRowGap + 38
-    private var revealed: Bool { revealedShot == step.id }
-    private var distance: CGFloat { max(0, (revealed ? reveal : 0) - drag) }
-    private var willRemove: Bool { drag < 0 && distance >= width * 0.4 }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
-        // Keep the trash button compact even on a full swipe. The extra travel arms deletion instead of stretching it.
-        let shift = min(distance, reveal)
         HStack(spacing: 0) {
-            Button {
-                if revealedShot != nil { revealedShot = nil } else { open() }
-            } label: {
+            Button(action: open) {
                 HStack(spacing: StepRowGap) {
                     Text("\(index + 1)").textStyle(NumberStyle.small).foregroundStyle(palette.onSurfaceVariant)
                         .frame(width: StepNumberWidth)
@@ -306,63 +289,30 @@ private struct StepRow: View {
         .frame(height: height)
         .background(palette.surface)
         .clipShape(shape)
-        .offset(x: peek - shift)
+        .offset(x: peek)
         .background(alignment: peek > 0 ? .leading : .trailing) {
-            if peek > 0 {
-                Icon(.copy).foregroundStyle(palette.onSecondaryContainer)
-                    .frame(width: reveal).frame(maxHeight: .infinity)
-                    .padding(.trailing, Radius.medium)
-                    .background(palette.secondaryContainer)
-            } else {
-                Button(action: remove) {
-                    Icon(.trash).foregroundStyle(palette.onError)
-                        .scaleEffect(willRemove ? 1.16 : 1)
-                        .animation(.easeOut(duration: 0.12), value: willRemove)
-                        .frame(width: reveal).frame(maxHeight: .infinity)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .allowsHitTesting(revealed)
-                .accessibilityHidden(true)
-                .padding(.leading, Radius.medium)
-                .background(palette.error)
+            if peek != 0 {
+                Icon(peek > 0 ? .copy : .trash)
+                    .foregroundStyle(peek > 0 ? palette.onSecondary : palette.onError)
+                    .frame(width: abs(peek)).frame(maxHeight: .infinity)
+                    .padding(peek > 0 ? .trailing : .leading, Radius.medium)
+                    .background(peek > 0 ? palette.secondary : palette.error)
+                    .accessibilityHidden(true)
             }
         }
         .clipShape(shape)
-        // List fades the departing cell. Composite it first so the red does not bleed through the white row.
-        .compositingGroup()
-        .animation(.easeOut(duration: 0.18), value: revealed)
-        .gesture(removeSwipe)
-        .sensoryFeedback(.selection, trigger: willRemove) { _, armed in armed }
         .task(id: hint) {
             guard hint else { return }
             defer { peek = 0 }
             try? await Task.sleep(for: .milliseconds(700))
-            for side: CGFloat in [-1, 1] {
+            for offset in [-(StepRowStart + StepNumberWidth + StepRowGap + 38), StepHandleWidth] {
                 if Task.isCancelled { return }
-                withAnimation(.fastOutSlowIn(duration: 0.32)) { peek = side * reveal }
+                withAnimation(.fastOutSlowIn(duration: 0.32)) { peek = offset }
                 try? await Task.sleep(for: .milliseconds(320 + 420))
                 withAnimation(.fastOutSlowIn(duration: 0.24)) { peek = 0 }
                 try? await Task.sleep(for: .milliseconds(240 + 160))
             }
             if !Task.isCancelled { onHintDone() }
         }
-    }
-
-    private var removeSwipe: HorizontalPanGesture {
-        HorizontalPanGesture(allowsRight: revealed, onChanged: { x in
-            if hint { onHintDone() }
-            if !revealed && revealedShot != nil { revealedShot = nil }
-            drag = x
-        }, onEnded: {
-            if willRemove {
-                remove()
-            } else {
-                withAnimation(.easeOut(duration: 0.18)) {
-                    revealedShot = distance >= reveal / 2 ? step.id : nil
-                    drag = 0
-                }
-            }
-        }, onCancelled: { withAnimation(.easeOut(duration: 0.18)) { drag = 0 } })
     }
 }

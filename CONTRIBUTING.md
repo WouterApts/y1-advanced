@@ -172,7 +172,8 @@ The 3D preview's flight model (`Measured` in ShotGeometry.kt) is fitted to shots
 | Step popup, level sliders and control ranges | [StepControls.kt](app/src/main/kotlin/y1/advanced/app/ui/drill/StepControls.kt) and [ProgramLevels.kt](app/src/main/kotlin/y1/advanced/app/machine/ProgramLevels.kt) |
 | Collection menu, drill picker and collection editor | [DrillCollections.kt](app/src/main/kotlin/y1/advanced/app/ui/library/DrillCollections.kt) |
 | Built-in drill page and My Drills | [Library.kt](app/src/main/kotlin/y1/advanced/app/ui/library/Library.kt) |
-| Numbered court, draggable rows and swipe actions | [Editor.kt](app/src/main/kotlin/y1/advanced/app/ui/editor/Editor.kt) |
+| Numbered court and draggable rows | [Editor.kt](app/src/main/kotlin/y1/advanced/app/ui/editor/Editor.kt) |
+| Swipe a row to show Copy or Remove | [StepSwipe.kt](app/src/main/kotlin/y1/advanced/app/ui/editor/StepSwipe.kt) |
 | Editor working copies, drafts and saving | [EditorDestination.kt](app/src/main/kotlin/y1/advanced/app/ui/editor/EditorDestination.kt) |
 | Court and panel shared by the Sequence and Drill pattern editors | [SequencePane.kt](app/src/main/kotlin/y1/advanced/app/ui/editor/SequencePane.kt) |
 | Dynamic drill editor and connection percentages | [RandomDrillEditor.kt](app/src/main/kotlin/y1/advanced/app/ui/editor/RandomDrillEditor.kt) and [RandomDrillDialogs.kt](app/src/main/kotlin/y1/advanced/app/ui/editor/RandomDrillDialogs.kt) |

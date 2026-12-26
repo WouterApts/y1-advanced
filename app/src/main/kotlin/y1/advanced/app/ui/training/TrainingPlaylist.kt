@@ -41,6 +41,9 @@ import y1.advanced.app.ui.drill.DrillPreviewButton
 import y1.advanced.app.ui.drill.TrainingProgressBar
 import y1.advanced.app.ui.drill.revealOpening
 import y1.advanced.app.ui.editor.StepSwipe
+import y1.advanced.app.ui.editor.SwipedRow
+import y1.advanced.app.ui.editor.closeSwipeOnBackgroundTap
+import y1.advanced.app.ui.editor.rememberSwipedRow
 import y1.advanced.app.ui.library.drillTypeIcon
 import y1.advanced.app.ui.theme.AdvancedRed
 import y1.advanced.app.ui.theme.AdvancedTheme
@@ -102,8 +105,15 @@ internal fun Playlist(store: AdvancedStore, training: Training, current: Int?, d
     val messages = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
+    val swiped = rememberSwipedRow(list)
+    LaunchedEffect(editing) { swiped.close() }
     var openEntry by rememberSaveable(training.id) { mutableStateOf<String?>(null) }
-    BackHandler(editing && items.isNotEmpty()) { editing = false }
+    val leave = {
+        if (!swiped.close()) {
+            if (editing && items.isNotEmpty()) editing = false else back()
+        }
+    }
+    BackHandler(editing && items.isNotEmpty(), onBack = leave)
 
     fun tap(item: TrainingItem) {
         if (openEntry == item.entry.id) { openEntry = null; return }
@@ -113,6 +123,7 @@ internal fun Playlist(store: AdvancedStore, training: Training, current: Int?, d
 
     fun change(next: Training) = store.saveTraining(next)
     fun remove(entry: TrainingEntry) {
+        swiped.close()
         val now = latest
         val index = now.entries.indexOfFirst { it.id == entry.id }
         if (index < 0) return
@@ -152,11 +163,11 @@ internal fun Playlist(store: AdvancedStore, training: Training, current: Int?, d
         change(now.move(now.entries.indexOfFirst { it.id == from.key }, now.entries.indexOfFirst { it.id == to.key }))
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().closeSwipeOnBackgroundTap(swiped)) {
         val count = if (items.size == 1) "1 drill" else "${items.size} drills"
         val reached = current?.takeIf { !editing && it in items.indices }
         Column(Modifier.headerBand(list.canScrollBackward)) {
-            PageTitle(training.name, { if (editing && items.isNotEmpty()) editing = false else back() },
+            PageTitle(training.name, leave,
                 section = when {
                     editing -> "Editing · $count"
                     reached != null -> "Drill ${reached + 1} of ${items.size}"
@@ -212,13 +223,13 @@ internal fun Playlist(store: AdvancedStore, training: Training, current: Int?, d
                             add(CustomAccessibilityAction("Copy drill") { copyEntry(item.entry); true })
                             add(CustomAccessibilityAction("Remove drill") { remove(item.entry); true })
                         }
-                        TrainingStep(first, last, moves, nextMoves, Modifier.draggableHandle()
+                        TrainingStep(first, last, moves, nextMoves, Modifier.draggableHandle(onDragStarted = { swiped.close() })
                             .semantics { contentDescription = "Drag ${item.name}"; customActions = actions }, GripGap, disc = {
                             StepDisc(index, marked = false, done = false)
                             Icon(Icons.Rounded.DragIndicator, null, Modifier.padding(top = 4.dp).size(20.dp),
                                 tint = colors.onSurfaceVariant)
                         }) {
-                            EditCard(item, dragging, actions, balls = { limiting = item.entry.id }, copy = { copyEntry(item.entry) },
+                            EditCard(item, swiped, dragging, actions, balls = { limiting = item.entry.id }, copy = { copyEntry(item.entry) },
                                 remove = { remove(item.entry) })
                         }
                     } else TrainingStep(first, last, moves, nextMoves, disc = { StepDisc(index, index == marked, index in done) }) {
@@ -396,16 +407,17 @@ private fun PlayCard(item: TrainingItem, marked: Boolean, open: Boolean, inlineP
 }
 
 @Composable
-private fun EditCard(item: TrainingItem, dragging: Boolean, actions: List<CustomAccessibilityAction>,
+private fun EditCard(item: TrainingItem, swiped: SwipedRow, dragging: Boolean, actions: List<CustomAccessibilityAction>,
     balls: () -> Unit, copy: () -> Unit, remove: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     val drill = remember(item.drill, item.preset) { item.cardDrill }
     Surface(shape = DrillCardShape, shadowElevation = if (dragging) 5.dp else 0.dp) {
-        StepSwipe(Modifier.fillMaxWidth(), gesturesEnabled = !dragging, copy = copy, remove = remove) {
+        StepSwipe(item.entry.id, swiped, DrillCardShape, Modifier.fillMaxWidth(), gesturesEnabled = !dragging,
+            copy = copy, remove = remove) {
             // A plain background under the card keeps the swipe colours out of its rounded corners.
             Box(Modifier.weight(1f).background(colors.surface)) {
-                DrillCard(drill, selected = false, expanded = false, toggle = { menu = true }, preset = item.preset,
+                DrillCard(drill, selected = false, expanded = false, toggle = { if (!swiped.close()) menu = true }, preset = item.preset,
                     modifier = Modifier.semantics { customActions = actions }, toggleLabel = "Drill actions",
                     balls = item.ballLimit)
                 ActionMenu(menu, { menu = false }) {
