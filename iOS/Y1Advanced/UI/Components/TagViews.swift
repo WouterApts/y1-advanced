@@ -42,6 +42,9 @@ struct TagLine<Leading: View>: View {
     let tags: [String]
     let expanded: Bool
     var lines = 1
+    var large = false
+    var alignment: HorizontalAlignment = .leading
+    var onExpand: (() -> Void)? = nil
     var leadingWidth: CGFloat = 0
     @ViewBuilder var leading: () -> Leading
     @State private var room: CGFloat = 0
@@ -51,19 +54,25 @@ struct TagLine<Leading: View>: View {
         let sorted = sortedTags(tags)
         let shown = expanded ? sorted.count : foldedCount(sorted)
         let hidden = sorted.count - shown
-        FlowLayout(spacing: TagLineGap, lineSpacing: TagLineGap) {
+        let flow = FlowLayout(spacing: TagLineGap, lineSpacing: TagLineGap, alignment: alignment) {
             leading()
-            ForEach(sorted.prefix(shown), id: \.self) { TagPill(tag: $0) }
+            ForEach(sorted.prefix(shown), id: \.self) { TagPill(tag: $0, large: large) }
             if hidden > 0 {
                 Text("+\(hidden)").textStyle(NumberStyle.badge).foregroundStyle(palette.onSurface)
-                    .padding(.horizontal, MorePadding).padding(.vertical, 3)
+                    .padding(.horizontal, MorePadding).padding(.vertical, large ? 4 : 3)
                     .background(RoundedRectangle(cornerRadius: Radius.extraSmall).fill(palette.surfaceContainerHigh))
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(sorted.joined(separator: ", "))
+        if let onExpand, !expanded, hidden > 0 {
+            Button(action: onExpand) { flow }.buttonStyle(.plain)
+                .accessibilityHint("Show all tags")
+        } else {
+            flow
+        }
     }
 
     /// How many tags fit on `lines` lines with room for the +N pill on the last.
@@ -73,7 +82,7 @@ struct TagLine<Leading: View>: View {
         var x = leadingWidth > 0 ? leadingWidth + TagLineGap : 0
         var line = 0
         for (i, tag) in sorted.enumerated() {
-            let w = TagPill.width(tag)
+            let w = TagPill.width(tag, large: large)
             let rest = sorted.count - i - 1
             func fits() -> Bool {
                 x + w + (line >= lines - 1 && rest > 0 ? TagLineGap + moreWidth(rest) : 0) <= room
@@ -91,8 +100,10 @@ struct TagLine<Leading: View>: View {
 }
 
 extension TagLine where Leading == EmptyView {
-    init(tags: [String], expanded: Bool, lines: Int = 1) {
-        self.init(tags: tags, expanded: expanded, lines: lines, leading: { EmptyView() })
+    init(tags: [String], expanded: Bool, lines: Int = 1, large: Bool = false,
+         alignment: HorizontalAlignment = .leading, onExpand: (() -> Void)? = nil) {
+        self.init(tags: tags, expanded: expanded, lines: lines, large: large, alignment: alignment,
+                  onExpand: onExpand, leading: { EmptyView() })
     }
 }
 

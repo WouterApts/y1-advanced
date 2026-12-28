@@ -13,6 +13,8 @@ internal enum class Y1Command(val channel: String, private val code: Int?, val e
 
 // Firmware 1.2.11 ignores Pause sent within ~0.3 s of a ball report, so hold it past this window.
 internal const val PauseGuardMs = 1000L
+// A transient Idle can precede another ball. Require a second status after this interval.
+private const val IdleConfirmationMs = 1000L
 
 /** Which command is waiting for the Y1, and which commands the Y1's state allows. */
 internal data class ControlState(
@@ -24,6 +26,7 @@ internal data class ControlState(
     val acknowledged: Boolean = false,
     val observed: FeedState? = null,
     val leaving: Boolean = false,
+    val idleCheckAt: Long? = null,
     val y1Count: Long? = null,
     val lastBallAt: Long? = null,
     val canRetryPause: Boolean = false,
@@ -39,7 +42,9 @@ internal data class ControlState(
     // Two in a row. The connection asks again after the first one, so this is more than a passing glitch.
     val statusLost get() = unreadable > 1
 
-    fun testingShot(feed: FeedState) = pending?.isTest == true || (!configured && feed == FeedState.Active)
+    // Another shot is refused until the Idle after this one is confirmed.
+    fun testingShot(feed: FeedState) =
+        pending?.isTest == true || !configured && (feed == FeedState.Active || idleCheckAt != null)
 
     // A reconnect or unsolicited Idle can lose the program while the wheels keep running.
     fun stopCommand(feed: FeedState) = when (feed) {
@@ -49,7 +54,14 @@ internal data class ControlState(
         FeedState.Unknown -> null
     }
 
-    fun mustStop(feed: FeedState) = configured || pending != null || stopCommand(feed) != null
+    fun mustStop(feed: FeedState) = configured || pending != null || idleCheckAt != null || stopCommand(feed) != null
+
+    // Missing notifications and malformed ones both need a read. Never read over an outstanding write.
+    fun needsStatusRead(askedAgain: Boolean) =
+        acknowledged || pending == null && (idleCheckAt != null || statusUnclear && !askedAgain)
+
+    fun pollDelayMs(now: Long) =
+        if (idleCheckAt != null && pending == null && !statusUnclear) (idleCheckAt - now).coerceAtLeast(0L) else 5000L
 
     fun writeDelayMs(now: Long, waitingSince: Long = now): Long {
         if (pending == Y1Command.TestPlay && !sent) return (testPlayAt - now).coerceAtLeast(0L)
@@ -60,7 +72,7 @@ internal data class ControlState(
     }
 
     fun permits(command: Y1Command, feed: FeedState, alert: Boolean): Boolean {
-        if (!available || pending != null) return false
+        if (!available || pending != null || idleCheckAt != null && command != Y1Command.Acknowledge) return false
         return when (command) {
             Y1Command.Apply, Y1Command.TestShot, Y1Command.TestPlay ->
                 !leaving && !statusUnclear && !configured && !alert && feed == FeedState.Idle
@@ -71,14 +83,18 @@ internal data class ControlState(
         }
     }
 
-    fun begin(command: Y1Command, feed: FeedState, alert: Boolean) =
-        if (permits(command, feed, alert)) copy(
+    fun begin(command: Y1Command, feed: FeedState, alert: Boolean): ControlState {
+        if (!permits(command, feed, alert)) return this
+        // Clearing the hopper alert does not change the user's playback request.
+        if (command == Y1Command.Acknowledge) return copy(pending = command)
+        return copy(
             pending = command,
             stopFailed = false,
             canRetryPause = false,
             retryingPause = false,
             lastBallAt = if (command == Y1Command.Apply || command == Y1Command.TestShot) null else lastBallAt,
-        ) else this
+        )
+    }
 
     // A queued upload carries the new program. It was not loaded before this command.
     fun beforeWrite() = copy(pending = null, retryingPause = false, program = program.takeIf { configured })
@@ -90,6 +106,7 @@ internal data class ControlState(
 
     fun onWriteResponse(now: Long = 0L): ControlState {
         if (!sent) return this
+        if (pending == Y1Command.Acknowledge) return copy(pending = null, sent = false)
         // Wait 500 ms between loading a test shot and sending Play, matching Neo.
         if (pending == Y1Command.TestShot)
             return copy(pending = Y1Command.TestPlay, sent = false, testPlayAt = now + 500L)
@@ -100,7 +117,17 @@ internal data class ControlState(
 
     fun onReport(report: FeedReport, previous: FeedReport, now: Long = 0L): ControlState {
         if (statusUnclear) return copy(unreadable = 0).onReport(report, previous, now)
-        val next = onReport(report.state, previous.state)
+        val updated = onReport(report.state, previous.state)
+        if (report.state == FeedState.Idle) {
+            // Hold the session open across a short Idle, including a Back tap just after feeding stopped.
+            if (previous.state == FeedState.Active || previous.state == FeedState.Paused)
+                return updated.copy(idleCheckAt = now + IdleConfirmationMs,
+                    canRetryPause = canRetryPause || pending == Y1Command.Pause && !retryingPause && !leaving)
+            if (idleCheckAt != null && now >= idleCheckAt)
+                return updated.copy(idleCheckAt = null, canRetryPause = false, stopFailed = false)
+            return updated
+        }
+        val next = if (updated.idleCheckAt == null) updated else updated.copy(idleCheckAt = null)
         // Time the guard without crediting balls from an unknown drill. Ignore duplicate reports.
         if (next.program == null && report.state == FeedState.Active &&
             (previous.state != FeedState.Active || report.programCount != previous.programCount))
@@ -109,7 +136,8 @@ internal data class ControlState(
         val visits = program?.entries ?: return next
         if (!configured || report.visitFor(visits.size) == null) return next
         // The write response can still be on its way. Then the retry has not started yet.
-        val dropped = next.retryingPause || next.pending == Y1Command.Pause && next.observed == FeedState.Active
+        val dropped = next.retryingPause || next.pending == Y1Command.Pause && next.observed == FeedState.Active ||
+            next.pending == Y1Command.Acknowledge && next.canRetryPause
         val ballAfterDroppedPause = y1Count == null && dropped &&
             previous.state == FeedState.Paused && report.state == FeedState.Active &&
             count != previous.programCount && (report.countAtVisit ?: 0L) > 0L
@@ -137,11 +165,14 @@ internal data class ControlState(
         // An idle that the app did not ask for ends the run, as in the empty-hopper sequence.
         if (feed == FeedState.Idle && previous != feed && (configured || program == null))
             return copy(program = null, stopFailed = false, lastBallAt = null, canRetryPause = false, retryingPause = false)
-        // Firmware 1.2.11 can acknowledge Pause and keep feeding; retry Pause once if Active returns unasked.
-        if (feed == FeedState.Active && previous == FeedState.Paused && pending == null && canRetryPause && !leaving)
-            return copy(pending = Y1Command.Pause, canRetryPause = false, retryingPause = true)
-        return this
+        return retryPauseIfNeeded(feed)
     }
+
+    // Also called when an alert write that overlapped the unexpected Active has finished.
+    fun retryPauseIfNeeded(feed: FeedState) =
+        if (feed == FeedState.Active && pending == null && canRetryPause && !leaving)
+            copy(pending = Y1Command.Pause, canRetryPause = false, retryingPause = true)
+        else this
 
     private fun settle(): ControlState {
         val command = pending ?: return this
@@ -158,7 +189,8 @@ internal data class ControlState(
             testPlayAt = 0L,
             acknowledged = false,
             observed = null,
-            canRetryPause = observed == FeedState.Paused && !retryingPause && !leaving,
+            canRetryPause = (observed == FeedState.Paused || command == Y1Command.Pause && idleCheckAt != null) &&
+                !retryingPause && !leaving,
             retryingPause = false,
             lastBallAt = if (clearProgram) null else lastBallAt,
         )

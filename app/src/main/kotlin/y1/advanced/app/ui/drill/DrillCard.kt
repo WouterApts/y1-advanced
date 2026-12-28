@@ -15,6 +15,7 @@ import y1.advanced.app.data.Step
 import y1.advanced.app.data.TargetPreview
 import y1.advanced.app.data.cardTargets
 import y1.advanced.app.data.feedShown
+import y1.advanced.app.machine.randomVisits
 import y1.advanced.app.data.shotStats
 import y1.advanced.app.devtools.LocalTargetPlacement
 import y1.advanced.app.devtools.TargetPlacement
@@ -32,6 +33,7 @@ import y1.advanced.app.ui.components.SecondaryButton
 import y1.advanced.app.ui.components.bobKeyframes
 import y1.advanced.app.ui.components.rememberPressScale
 import y1.advanced.app.ui.library.presetPreviewShots
+import y1.advanced.app.ui.session.prepareTraining
 import y1.advanced.app.ui.theme.AdvancedTheme
 import y1.advanced.app.ui.theme.shotCourt
 import y1.advanced.app.ui.theme.AdvancedTypography
@@ -660,7 +662,8 @@ private fun playingIndex(visit: PreviewVisit, targets: List<TargetPreview>, dyna
 
 @Composable
 internal fun DrillPreviewPanel(drill: Drill, preset: Preset?, inlinePreview: Boolean, modifier: Modifier = Modifier,
-    previewHeight: Dp = InlinePreviewHeight, alignment: Alignment.Horizontal = Alignment.Start) {
+    previewHeight: Dp = InlinePreviewHeight, alignment: Alignment.Horizontal = Alignment.Start, patternSeed: Long? = null,
+    showNote: Boolean = false, showBag: Boolean = false) {
     val dynamic = drill.graph != null
     val single = drill.steps.isEmpty() && !dynamic
     val stats = remember(drill, preset) { if (single) shotStats(preset?.shots ?: listOfNotNull(drill.shot)) else emptyList() }
@@ -668,21 +671,61 @@ internal fun DrillPreviewPanel(drill: Drill, preset: Preset?, inlinePreview: Boo
     val previewShown = inlinePreview && drill.runnable
     var playing by remember(drill.id) { mutableStateOf<PreviewVisit?>(null) }
     val active = playing?.takeIf { previewShown }?.let { playingIndex(it, targets, dynamic) }
+    val note = if (showNote) drill.note else ""
+    val trailScroll = rememberScrollState()
+    val trailScrolls by remember(trailScroll) {
+        derivedStateOf { trailScroll.maxValue in 1 until Int.MAX_VALUE }
+    }
     Column(modifier, horizontalAlignment = alignment) {
-        when {
-            stats.isNotEmpty() -> StatsRow(stats)
-            targets.isNotEmpty() || dynamic -> TargetTrail(targets, dynamic, active = active)
+        val header: @Composable (Modifier) -> Unit = { headerMod ->
+            when {
+                drill.shot != null -> Box(headerMod) { SelectionStats(stats, drill.shot.runMode) }
+                stats.isNotEmpty() -> StatsRow(stats, headerMod)
+                targets.isNotEmpty() || dynamic -> TargetTrail(targets, dynamic, headerMod, active = active, scroll = trailScroll)
+            }
+        }
+        val hasHeader = drill.shot != null || stats.isNotEmpty() || targets.isNotEmpty() || dynamic
+        if (hasHeader) {
+            WithDrillNote(drill.name.ifBlank { "Untitled drill" }, note, Modifier.fillMaxWidth(),
+                separator = targets.isNotEmpty() && trailScrolls, content = header)
+        } else if (note.isNotBlank()) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                DrillNoteButton(drill.name.ifBlank { "Untitled drill" }, note)
+            }
         }
         if (previewShown) {
-            InlineDrillPreview(drill, preset, Modifier.padding(top = SectionGap), previewHeight) { playing = it.visit }
+            Box(Modifier.fillMaxWidth().padding(top = SectionGap)) {
+                InlineDrillPreview(drill, preset, Modifier.fillMaxWidth(), previewHeight, patternSeed) { playing = it.visit }
+                if (showBag) {
+                    val colors = MaterialTheme.colorScheme
+                    BagPositionLine(drill.placement, drill.customBag, BagStyle.Text,
+                        Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 8.dp, end = 10.dp)
+                            .background(colors.surface.copy(alpha = .88f), MaterialTheme.shapes.extraSmall)
+                            .padding(horizontal = 8.dp, vertical = 4.dp))
+                }
+            }
+        } else if (showBag) {
+            BagPositionLine(drill.placement, drill.customBag, BagStyle.Text,
+                Modifier.align(Alignment.Start).padding(top = SectionGap))
         }
     }
 }
 
 @Composable
 private fun InlineDrillPreview(drill: Drill, preset: Preset?, modifier: Modifier = Modifier,
-    height: Dp = InlinePreviewHeight, onShot: (PreviewShot) -> Unit) {
-    val endless = remember(drill) { endlessPreview(drill) }
+    height: Dp = InlinePreviewHeight, patternSeed: Long? = null, onShot: (PreviewShot) -> Unit) {
+    val endless = remember(drill, patternSeed) {
+        if (patternSeed != null && drill.graph != null) {
+            val loop = prepareTraining(drill, null, patternSeed).drill
+            val shots = loop?.let { drillPreviewShots(it, Random(patternSeed)) }.orEmpty()
+            EndlessPreview(shots) { (it + 1) % shots.size }
+        } else if (patternSeed != null && drill.shot?.runMode?.random == true) {
+            val lanes = drillPreviewShots(drill, Random(patternSeed))
+            val visits = randomVisits(lanes.map { it.aim }, Random(patternSeed))
+            val shots = visits.flatMap { (aim, count) -> List(count) { lanes.first { it.aim == aim } } }
+            EndlessPreview(shots) { (it + 1) % shots.size }
+        } else endlessPreview(drill)
+    }
     val shots = remember(drill, preset, endless) { endless?.shots ?: cardPreviewShots(drill, preset, Random.Default) }
     if (shots.isEmpty()) return
     PresetFlightCourt(shots, drill.placement,

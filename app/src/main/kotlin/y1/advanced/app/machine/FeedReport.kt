@@ -6,11 +6,16 @@ enum class FeedState { Unknown, Idle, Active, Paused }
 // catch status changes that happen between UI frames.
 data class FeedReport(val state: FeedState = FeedState.Unknown, val accumulatedMs: Long = 0, val changedAt: Long = 0,
     val visitIndex: Int? = null, val visitCount: Int? = null,
-    val programCount: Long? = null, val countAtVisit: Long? = null) {
+    val programCount: Long? = null, val countAtVisit: Long? = null,
+    val stoppedAt: Long? = null) {
+    // Exit/Idle confirmation can arrive much later than the pause that stopped the feed clock.
+    fun activeEnd(now: Long) = if (state == FeedState.Active) now else stoppedAt ?: now
+
     fun elapsedAt(now: Long) = accumulatedMs + if (state == FeedState.Active) (now - changedAt).coerceAtLeast(0) else 0
 
     fun update(next: FeedState, now: Long) =
-        if (next == state) this else FeedReport(next, elapsedAt(now), now)
+        if (next == state) this else FeedReport(next, elapsedAt(now), now,
+            stoppedAt = if (state == FeedState.Active) now else stoppedAt)
 
     fun update(value: ByteArray, now: Long): FeedReport {
         val sample = parse(value)

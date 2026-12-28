@@ -19,6 +19,10 @@ internal object ProgramLevels {
     val angle = 5..60 step 5
     val neoAim = -10..10 step 5
     val aim = List(9) { -10f + 2.5f * it }
+    /** Every angle and aim a shot can have. [angle] and [aim] are the usual steps; the sliders reach these on request. */
+    val fineAngle = angle.first..angle.last
+    val fineAim = List(41) { -10f + FineAimStep * it }
+    const val FineAimStep = .5f
     val interval = 1..10
     // Feed 1..9 map to timing 9..1; Feed 10 sends timing 0.
     val feed = 1..10
@@ -32,6 +36,6 @@ internal object ProgramLevels {
     fun timing(feed: Int, extra: Int = 0) = (10 - feed + extra.coerceAtLeast(0)).coerceAtMost(maxOf(LongestTiming, 10 - feed))
 
     fun supported(step: Step) = step.copy(count = step.count.coerceIn(count), speed = step.speed.coerceIn(speed),
-        angle = angle.minBy { kotlin.math.abs(it.toLong() - step.angle) }, interval = step.interval.coerceIn(interval),
+        angle = step.angle.coerceIn(fineAngle), interval = step.interval.coerceIn(interval),
         feed = step.feed.coerceIn(feed), spin = step.spin.coerceIn(spin))
 }

@@ -18,7 +18,7 @@ import XCTest
     func read(_ service: String, _ id: String) -> Bool { reads.append(id); return true }
     func write(_ service: String, _ id: String, _ value: [UInt8]) -> Bool {
         XCTAssertEqual(service, "fff0")
-        XCTAssertEqual(id, value.count > 2 ? "fff5" : "fff1")
+        XCTAssertEqual(id, value.count > 2 ? "fff5" : value == [0x18, 0] ? "fff3" : "fff1")
         writes.append(value)
         return true
     }
@@ -42,9 +42,95 @@ import XCTest
         link.read("fff3", value: [], ok: true)
         return link
     }
+
+    func startPickleballDrill() async throws -> Y1Connection {
+        let link = attach(.Y1PB, status: "1803")
+        link.read("2a19", value: [76], ok: true)
+        let drill = Drill("Drop Left Side", steps: [Step(13, count: 5)], bagPosition: .PICKLEBALL_BASELINE)
+        link.apply(try machineProgram(drill, nil, seed: 0).get())
+        link.wrote("fff5", ok: true, at: 0)
+        try await Task.sleep(for: .milliseconds(400))
+        link.playback(.Play, link.control.program)
+        link.wrote("fff1", ok: true, at: 0)
+        XCTAssertEqual(link.control.pending, .Play)
+        return link
+    }
 }
 
 final class StopRecoveryTests: XCTestCase {
+    @MainActor func testSilentPlayAndPauseReadStatusWithoutRepeatingTheCommand() async throws {
+        let radio = StopTransport()
+        let link = try await radio.startPickleballDrill()
+        defer { link.disconnect() }
+        try await Task.sleep(for: .milliseconds(4900))
+        XCTAssertEqual(radio.reads.last, "fff2")
+        link.read("fff2", value: bytes("18012801"), ok: true)
+        XCTAssertTrue(link.control.permits(.Pause, link.state.feedReport.state, false))
+        link.playback(.Pause)
+        link.wrote("fff1", ok: true, at: 0)
+        try await Task.sleep(for: .milliseconds(5200))
+        XCTAssertEqual(radio.reads.suffix(2), ["fff2", "fff2"])
+        link.read("fff2", value: bytes("18022801"), ok: true)
+        XCTAssertNil(link.control.pending)
+        XCTAssertEqual(link.state.connected, "NESP-5102")
+        XCTAssertEqual(radio.writes.dropFirst(), [[0x18, 1], [0x18, 3]])
+    }
+
+    @MainActor func testBackWaitsThroughTransientIdleAndChecksAgainAfterExit() async throws {
+        let radio = StopTransport()
+        let link = try await radio.startPickleballDrill()
+        defer { link.disconnect() }
+        link.notified("fff2", value: bytes("18012801"), at: 0)
+        link.leaveSession()
+        link.wrote("fff1", ok: true, at: 0)
+        link.notified("fff2", value: bytes("1803"), at: 0)
+        XCTAssertTrue(link.control.mustStop(.Idle))
+        try await Task.sleep(for: .milliseconds(400))
+        link.notified("fff2", value: bytes("1801280130093804"), at: 0)
+        XCTAssertEqual(link.control.pending, .Pause)
+        try await Task.sleep(for: .milliseconds(1150))
+        link.wrote("fff1", ok: true, at: 0)
+        link.notified("fff2", value: bytes("1802280130093804"), at: 0)
+        XCTAssertEqual(radio.writes.suffix(3), [[0x18, 3], [0x18, 3], [0x18, 2]])
+        link.notified("fff2", value: bytes("1803"), at: 0)
+        link.wrote("fff1", ok: true, at: 0)
+        XCTAssertTrue(link.control.mustStop(.Idle))
+        try await Task.sleep(for: .milliseconds(1150))
+        XCTAssertEqual(radio.reads.last, "fff2")
+        link.read("fff2", value: bytes("1803"), ok: true)
+        XCTAssertTrue(link.control.leaving)
+        XCTAssertFalse(link.control.mustStop(.Idle))
+    }
+
+    @MainActor func testOutOfBallsAcknowledgementDoesNotCancelPauseInEitherOrder() async throws {
+        for activeFirst in [false, true] {
+            let radio = StopTransport()
+            let link = try await radio.startPickleballDrill()
+            defer { link.disconnect() }
+            link.notified("fff2", value: bytes("18012801"), at: 0)
+            link.playback(.Pause)
+            link.wrote("fff1", ok: true, at: 0)
+            link.notified("fff2", value: bytes("18022801"), at: 0)
+            link.notified("fff3", value: bytes("1801"), at: 0)
+            link.dismissNoBall()
+            XCTAssertEqual(link.control.pending, .Acknowledge)
+            if !activeFirst { link.wrote("fff3", ok: true, at: 0) }
+            link.notified("fff2", value: bytes("1801280130093804"), at: 0)
+            if activeFirst {
+                XCTAssertEqual(link.control.pending, .Acknowledge)
+                link.wrote("fff3", ok: true, at: 0)
+            }
+            XCTAssertTrue(link.control.retryingPause)
+            try await Task.sleep(for: .milliseconds(1150))
+            XCTAssertEqual(radio.writes.suffix(3), [[0x18, 3], [0x18, 0], [0x18, 3]])
+            link.wrote("fff1", ok: true, at: 0)
+            link.notified("fff2", value: bytes("1802280130093804"), at: 0)
+            link.notified("fff2", value: bytes("18012801300a3805"), at: 0)
+            XCTAssertNil(link.control.pending)
+            XCTAssertTrue(link.control.permits(.Pause, .Active, false))
+        }
+    }
+
     @MainActor func testActiveReconnectGuardsPauseAndRapidSecondTap() async throws {
         let radio = StopTransport()
         let link = radio.attach(.Y1PB, status: "1801280130083803")
@@ -141,7 +227,7 @@ final class StopRecoveryTests: XCTestCase {
         XCTAssertEqual(Array(radio.writes.suffix(1)), [[0x18, 1]])
     }
 
-    @MainActor func testFeedingAfterEndDrillGivesPauseBackAtOnce() async throws {
+    @MainActor func testFeedingAfterExitGivesPauseBackAtOnce() async throws {
         let radio = StopTransport()
         let link = radio.attach(.Y1PB, status: "1802280130083803")
         defer { link.disconnect() }
@@ -174,6 +260,14 @@ final class StopRecoveryTests: XCTestCase {
         XCTAssertNil(link.control.pending)
         try await Task.sleep(for: .milliseconds(7300))
         XCTAssertEqual(link.state.connected, "NESP-5102")
+        // The outstanding read predates Idle. Only a fresh read can confirm the stop.
+        let reads = radio.reads.count
+        link.read("fff2", value: bytes("1802280130083803"), ok: true)
+        XCTAssertEqual(link.state.feedReport.state, .Idle)
+        XCTAssertFalse(link.control.permits(.Apply, .Idle, false))
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(radio.reads.count, reads + 1)
+        XCTAssertEqual(radio.reads.last, "fff2")
         link.read("fff2", value: bytes("1803"), ok: true)
         XCTAssertTrue(link.control.permits(.Apply, link.state.feedReport.state, false))
     }
@@ -210,5 +304,102 @@ final class StopRecoveryTests: XCTestCase {
         XCTAssertTrue(link.control.stopFailed)
         XCTAssertFalse(link.control.leaving)
         XCTAssertTrue(link.control.permits(.Pause, .Active, false))
+    }
+
+    @MainActor func testSilentConnectKeepsPendingClearAndSuppressesErrors() async throws {
+        let radio = StopTransport()
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let link = Y1Connection(transport: radio, defaults: defaults)
+        defer { link.disconnect() }
+
+        link.connectSilently(NearbyY1(id: "sim", name: "NESP-5102"))
+        XCTAssertNil(link.state.pending)
+        XCTAssertNil(link.state.connected)
+        // A disconnect while connecting silently leaves no error banner on Home.
+        link.disconnected(error: "timeout")
+        XCTAssertNil(link.state.message)
+
+        // Manual search cancels an in-flight silent connect immediately.
+        link.connectSilently(NearbyY1(id: "sim", name: "NESP-5102"))
+        link.search()
+        XCTAssertTrue(link.state.scanning)
+        link.stopSearch()
+
+        // Successful silent connect populates connectedId and clears silent mode.
+        link.connectSilently(NearbyY1(id: "sim", name: "NESP-5102"))
+        link.connected()
+        link.servicesDiscovered(ok: true)
+        link.read("2a24", value: Array("Y1PB".utf8), ok: true)
+        link.read("2a26", value: Array("1.2.11".utf8), ok: true)
+        link.subscribed("fff2", ok: true)
+        link.subscribed("fff3", ok: true)
+        link.read("fff2", value: bytes("1801280130043804"), ok: true)
+        link.read("fff3", value: [], ok: true)
+        XCTAssertEqual(link.state.connected, "NESP-5102")
+        XCTAssertEqual(link.state.connectedId, "sim")
+        XCTAssertEqual(link.state.feedReport.state, .Active)
+    }
+
+    @MainActor func testActiveSessionPersistsMatchesAndExpires() {
+        let backing = MemoryStore()
+        let store = AdvancedStore(prefs: backing)
+        let saved = ActiveSession(
+            sport: .Pickleball,
+            machineAddress: "sim",
+            machineName: "NESP-5102",
+            drillId: "d-1",
+            updatedAt: 10_000
+        )
+        store.rememberActiveSession(saved)
+        XCTAssertEqual(AdvancedStore(prefs: backing).activeSession, saved)
+        XCTAssertTrue(saved.matches(id: "sim", name: nil))
+        XCTAssertTrue(saved.matches(id: nil, name: "NESP-5102"))
+        XCTAssertFalse(saved.matches(id: "other", name: "NESP-9999"))
+        XCTAssertFalse(saved.expired(10_000 + 29 * 60_000))
+        XCTAssertTrue(saved.expired(10_000 + 31 * 60_000))
+        XCTAssertFalse(saved.expired(10_000 + ActiveSession.Window))
+        XCTAssertTrue(saved.expired(10_000 + ActiveSession.Window + 1))
+
+        store.expireActiveSession(10_000 + ActiveSession.Window)
+        XCTAssertNotNil(store.activeSession)
+        store.expireActiveSession(10_000 + ActiveSession.Window + 1)
+        XCTAssertNil(store.activeSession)
+        XCTAssertNil(AdvancedStore(prefs: backing).activeSession)
+    }
+
+    @MainActor func testUntrackedAndStaleNoBallAlertsAreAcknowledgedOnTheMachine() {
+        let radio = StopTransport()
+        let link = radio.attach(.Y1PB, status: "1801280130043804")
+        defer { link.disconnect() }
+        link.read("2a19", value: [76], ok: true)
+        link.notified("fff3", value: bytes("1801"), at: 0)
+        link.notified("fff2", value: bytes("1803"), at: 0)
+        XCTAssertTrue(link.state.noBall)
+        link.dismissNoBall()
+        XCTAssertEqual(radio.writes.last, [0x18, 0])
+        link.wrote("fff3", ok: true, at: 0)
+        XCTAssertFalse(link.state.noBall)
+
+        // A latched 18 01 read on connect while the machine is already Active is cleared silently.
+        let radio2 = StopTransport()
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let link2 = Y1Connection(transport: radio2, defaults: defaults)
+        defer { link2.disconnect() }
+        link2.connect(NearbyY1(id: "sim", name: "NESP-5102"))
+        link2.connected()
+        link2.servicesDiscovered(ok: true)
+        link2.read("2a24", value: Array("Y1PB".utf8), ok: true)
+        link2.read("2a26", value: Array("1.2.11".utf8), ok: true)
+        link2.subscribed("fff2", ok: true)
+        link2.subscribed("fff3", ok: true)
+        link2.read("fff2", value: bytes("1801280130043804"), ok: true)
+        link2.read("fff3", value: bytes("1801"), ok: true)
+        XCTAssertFalse(link2.state.noBall)
+        link2.read("2a19", value: [76], ok: true)
+        XCTAssertEqual(radio2.writes.last, [0x18, 0])
     }
 }

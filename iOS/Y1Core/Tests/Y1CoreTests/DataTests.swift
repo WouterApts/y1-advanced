@@ -34,6 +34,21 @@ final class ProgressTests: XCTestCase {
         XCTAssertEqual(played, played.add("c", balls: 0, ms: 0, now: 11_000))
     }
 
+    func testATrainingStartedInAnOlderVersionKeepsItsFirstPartAndLeavesOutTheTimeBeforeItWentOn() throws {
+        // Version 1.1.3 saved no spans.
+        let saved = Outing(trainingId: "t", entryId: "a", drills: [DrillProgress(entryId: "a", balls: 20, ms: 600_000)],
+                           startedAt: 1_000_000, updatedAt: 2_800_000)
+        let later = saved.add("b", balls: 5, ms: 10_000, now: 9_000_000).add("b", balls: 5, ms: 10_000, now: 9_020_000)
+        XCTAssertEqual([SessionSpan(start: 1_000_000, end: 2_800_000), SessionSpan(start: 8_990_000, end: 9_020_000)], later.spans)
+        let record = try XCTUnwrap(later.record(training, items, endedAt: 9_500_000))
+        XCTAssertEqual(1_000_000, record.startedAt)
+        XCTAssertEqual(9_020_000, record.endedAt)
+        XCTAssertEqual(1_830_000, record.totalMs)
+        // Opened but never fed: there is no first part to keep.
+        let unplayed = Outing(trainingId: "t", entryId: "a", startedAt: 1_000_000).add("a", balls: 1, ms: 1_000, now: 5_000_000)
+        XCTAssertEqual([SessionSpan(start: 4_999_000, end: 5_000_000)], unplayed.spans)
+    }
+
     func testATrainingLapsesHalfADayAfterItsLastBall() {
         let outing = Outing(trainingId: "t", entryId: "a", startedAt: 0).add("a", balls: 1, ms: 1_000, now: 60_000)
         XCTAssertFalse(outing.lapsed(60_000 + Outing.Lapse))
@@ -150,6 +165,49 @@ final class ProgressTests: XCTestCase {
         XCTAssertEqual([0, 1_000, 2_000, 3_000], ballTicks(3_000))
     }
 
+    func testChartDateTicksAdaptFromDaysToWeeksMonthsAndYears() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let today = Day(year: 2026, month: 12, day: 28)
+
+        let week = chartDateTicks(first: today.adding(days: -6, utc), last: today, maxTicks: 6)
+        XCTAssertEqual([today.adding(days: -6, utc), today.adding(days: -4, utc), today.adding(days: -2, utc), today],
+                       week.map(\.day))
+        XCTAssertTrue(week.allSatisfy { $0.style == .dayMonth })
+
+        let month = chartDateTicks(first: today.adding(days: -29, utc), last: today, maxTicks: 6)
+        XCTAssertEqual(5, month.count)
+        XCTAssertEqual(7, month[1].day.epochDay - month[0].day.epochDay)
+
+        let sixMonths = chartDateTicks(first: today.adding(months: -6, utc), last: today, maxTicks: 6)
+        XCTAssertEqual([7, 8, 9, 10, 11, 12], sixMonths.map(\.day.month))
+        XCTAssertTrue(sixMonths.allSatisfy { $0.day.day == 1 && $0.style == .month })
+
+        let oneYear = chartDateTicks(first: today.adding(years: -1, utc), last: today, maxTicks: 6)
+        XCTAssertEqual([1, 3, 5, 7, 9, 11], oneYear.map(\.day.month))
+        XCTAssertEqual(.monthYear, oneYear.first?.style)
+
+        let fourYears = chartDateTicks(first: Day(year: 2023, month: 1, day: 1), last: today, maxTicks: 6)
+        XCTAssertEqual([2023, 2024, 2025, 2026], fourYears.map(\.day.year))
+        XCTAssertTrue(fourYears.allSatisfy { $0.style == .year })
+    }
+
+    func testHistoryRangeFiltersRecordsFromStartDay() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let today = Day(year: 2026, month: 12, day: 28)
+        func at(_ day: Day) -> Int { Int(day.date(utc, hour: 1).timeIntervalSince1970 * 1000) }
+        let old = SessionRecord(name: "Old", startedAt: at(today.adding(days: -40, utc)),
+                                endedAt: at(today.adding(days: -40, utc)) + 1_000, balls: 100, ms: 1_000)
+        let recent = SessionRecord(name: "Recent", startedAt: at(today.adding(days: -5, utc)),
+                                   endedAt: at(today.adding(days: -5, utc)) + 1_000, balls: 50, ms: 1_000)
+        let records = [old, recent]
+        XCTAssertEqual([recent], records.inRange(.week, today: today, calendar: utc))
+        XCTAssertEqual([recent], records.inRange(.month, today: today, calendar: utc))
+        XCTAssertEqual(records, records.inRange(.threeMonths, today: today, calendar: utc))
+        XCTAssertEqual(records, records.inRange(.all, today: today, calendar: utc))
+    }
+
     func testRecordsSavedBeforeDrillsWereKeptStillLoad() throws {
         let saved = #"[{"name":"Advanced","startedAt":1,"endedAt":2,"balls":12,"ms":3,"tags":["Net"],"training":true,"# +
             #""drillsPlayed":1,"drillCount":7,"cover":null,"sourceId":"t","id":"r1"}]"#
@@ -171,8 +229,8 @@ final class ProgressTests: XCTestCase {
         let records = [SessionRecord(name: "A", startedAt: 0, endedAt: 1, balls: 10, ms: 60_000),
                        SessionRecord(name: "B", startedAt: 0, endedAt: 1, balls: 5, ms: 3_600_000, training: false)]
         XCTAssertEqual(HistoryTotals(ms: 3_660_000, totalMs: 3_660_000, balls: 15, sessions: 2), records.totals())
-        XCTAssertEqual("1 h 1 min", durationText(3_660_000))
-        XCTAssertEqual("45 min", durationText(45 * 60_000))
+        XCTAssertEqual("1h 01m 00s", durationText(3_660_000))
+        XCTAssertEqual("45m 00s", durationText(45 * 60_000))
     }
 }
 
@@ -190,11 +248,26 @@ final class BackupTests: XCTestCase {
     private let trainingB = Training("Photo cover", id: "t-2", entries: [TrainingEntry(drillId: "d-one", id: "e3")],
                                      cover: "photo:local-only.jpg")
 
+    func testOnlyAFileWithFineStepsNeedsTheNewVersion() throws {
+        func version(_ drill: Drill) throws -> Int {
+            let backup = buildBackup(.Tennis, [], [drill], [], [], [drill.id])
+            XCTAssertEqual([drill], try decodeBackup(encodeBackup(backup)).get().drills)
+            return backup.version
+        }
+        let usual = Step(3, angle: 25, aim: 7.5)
+        XCTAssertEqual(1, try version(Drill("Usual", steps: [Step(3), usual])))
+        XCTAssertEqual(2, try version(Drill("Angle", steps: [usual, usual.with { $0.angle = 27 }])))
+        XCTAssertEqual(2, try version(Drill("Aim", steps: [usual.with { $0.aim = 7 }])))
+        XCTAssertEqual(1, try version(Drill("Shot", shot: BasicShot(runMode: .TWO_LINE))))
+        XCTAssertEqual(2, try version(Drill("Width", shot: BasicShot(runMode: .TWO_LINE, spread: 5.5))))
+        XCTAssertEqual(2, try version(Drill("Dynamic", graph: RandomGraph(states: [DrillState(members: [usual.with { $0.angle = 31 }], x: 0, y: 0)]))))
+    }
+
     func testRoundTripPreservesDrillsTrainingsCustomBagsAndArtCoversOnly() throws {
         let backup = buildBackup(.Tennis, [trainingA, trainingB], [sequence, dynamic, single], [customBag],
                                  ["t-1", "t-2"], ["d-seq", "d-dyn", "d-one"], now: 1_700_000_000_000)
         let decoded = try decodeBackup(try encodeBackup(backup)).get()
-        XCTAssertEqual(LibraryBackup.CurrentVersion, decoded.version)
+        XCTAssertEqual(1, decoded.version)
         XCTAssertEqual(.Tennis, decoded.sport)
         XCTAssertEqual(2, decoded.trainings.count)
         XCTAssertEqual(CoverArt.ForehandMan.key, decoded.trainings[0].cover)
@@ -579,6 +652,23 @@ final class DrillCollectionsTests: XCTestCase {
             XCTAssertEqual(["fh"], reopened.collection("Practice"))
             reopened.remove(drill)
             XCTAssertTrue(AdvancedStore(prefs: prefs, presets: []).drillCollections.allSatisfy { $0.ids.isEmpty })
+        }
+    }
+
+    func testTheFineTuneTipWaitsForASavedDrillOrAFinishedSession() {
+        MainActor.assumeIsolated {
+            let prefs = MemoryStore()
+            let store = AdvancedStore(prefs: prefs, presets: [])
+            XCTAssertFalse(store.fineTipDue)
+            store.addRecord(SessionRecord(name: "Quick Shot", startedAt: 0, endedAt: 60_000, balls: 20, ms: 60_000, training: false))
+            XCTAssertTrue(store.fineTipDue)
+            store.markFineTipSeen()
+            XCTAssertFalse(store.fineTipDue)
+            XCTAssertFalse(AdvancedStore(prefs: prefs, presets: []).fineTipDue)
+
+            let saved = AdvancedStore(prefs: MemoryStore(), presets: [])
+            saved.save(Drill("Rally", id: "rally", steps: [Step(7)]))
+            XCTAssertTrue(saved.fineTipDue)
         }
     }
 

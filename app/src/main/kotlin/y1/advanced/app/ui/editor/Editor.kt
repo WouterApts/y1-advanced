@@ -15,6 +15,7 @@ import y1.advanced.app.geometry.PadelCourt
 import y1.advanced.app.geometry.PickleballCourt
 import y1.advanced.app.geometry.ShotGeometry
 import y1.advanced.app.geometry.TennisCourt
+import y1.advanced.app.geometry.heading
 import y1.advanced.app.geometry.withBag
 import y1.advanced.app.machine.ProgramLevels
 import y1.advanced.app.ui.components.Caption
@@ -30,6 +31,7 @@ import y1.advanced.app.ui.components.UnsavedChangesDialog
 import y1.advanced.app.ui.drill.BagPositionButton
 import y1.advanced.app.ui.drill.DrillPreviewButton
 import y1.advanced.app.ui.drill.EditStep
+import y1.advanced.app.ui.drill.levelText
 import y1.advanced.app.ui.theme.AdvancedRed
 import y1.advanced.app.ui.theme.AdvancedTheme
 import y1.advanced.app.ui.theme.NumberStyle
@@ -188,16 +190,9 @@ fun Editor(drill: Drill, isDraft: Boolean, onChange: (Drill) -> Unit, onSave: (D
                                 gesturesEnabled = !dragging, hint = swipeHint && index == 0, onHintDone = onSwipeHintShown,
                                 copy = { copyStep(step) }, remove = { remove(step) }) {
                                 Row(Modifier.fillMaxSize().background(colors.surface), verticalAlignment = Alignment.CenterVertically) {
-                                    Row(Modifier.weight(1f).fillMaxHeight().clickable { if (!swiped.close()) editing = step.id }
-                                        .semantics { contentDescription = "Edit shot ${index + 1}, target ${step.target}"; customActions = actions }
-                                        .padding(start = RowStart, end = RowEnd), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${index + 1}", Modifier.width(StepNumberWidth), color = colors.onSurfaceVariant,
-                                            style = NumberStyle.Small, textAlign = TextAlign.Center)
-                                        Spacer(Modifier.width(RowGap))
-                                        TargetBadge(step.target)
-                                        Spacer(Modifier.width(RowGap))
-                                        StepStats(step)
-                                    }
+                                    StepRowContent(index, step, Modifier.weight(1f).fillMaxHeight()
+                                        .clickable { if (!swiped.close()) editing = step.id }
+                                        .semantics { contentDescription = "Edit shot ${index + 1}, target ${step.target}"; customActions = actions })
                                     Box(Modifier.fillMaxHeight().width(HandleWidth).background(colors.sequenceRowHandle)
                                         .draggableHandle(onDragStarted = { swiped.close() })
                                         .semantics { contentDescription = "Drag shot ${index + 1}"; customActions = actions },
@@ -317,6 +312,18 @@ private val StepNumberWidth = 24.dp
 private val BadgeSize = 38.dp
 private val HandleWidth = 48.dp
 private val StatLabels = listOf("Count", "Speed", "Angle", "Spin", "Feed")
+private val StatLabelsWithAim = StatLabels.toMutableList().apply { add(2, "Aim") }
+
+@Composable
+internal fun StepRowContent(index: Int, step: Step, modifier: Modifier = Modifier, showAim: Boolean = false) {
+    Row(modifier.padding(start = RowStart, end = RowEnd), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RowGap)) {
+        Text("${index + 1}", Modifier.width(StepNumberWidth), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = NumberStyle.Small, textAlign = TextAlign.Center)
+        TargetBadge(step.target)
+        StepStats(step, showAim)
+    }
+}
 
 @Composable
 fun TargetBadge(number: Int) {
@@ -327,16 +334,18 @@ fun TargetBadge(number: Int) {
 }
 
 @Composable
-private fun StepHeader() {
+internal fun StepHeader(showAim: Boolean = false) {
+    val labels = if (showAim) StatLabelsWithAim else StatLabels
+    val end = RowEnd + if (showAim) 0.dp else HandleWidth
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
         val fixed = with(LocalDensity.current) {
-            (RowStart + RowEnd + HandleWidth + StepNumberWidth + RowGap + BadgeSize + RowGap).roundToPx()
+            (RowStart + end + StepNumberWidth + RowGap + BadgeSize + RowGap).roundToPx()
         }
-        val style = headerLabelStyle((constraints.maxWidth - fixed) / StatLabels.size)
+        val style = columnStyle((constraints.maxWidth - fixed) / labels.size, labels, MaterialTheme.typography.labelMedium)
         Row(Modifier.fillMaxWidth().heightIn(min = 34.dp)
             .background(colors.sequenceHeader, MaterialTheme.shapes.small)
-            .padding(start = RowStart, end = RowEnd + HandleWidth).clearAndSetSemantics {},
+            .padding(start = RowStart, end = end).clearAndSetSemantics {},
             verticalAlignment = Alignment.CenterVertically) {
             HeaderLabel("#", Modifier.width(StepNumberWidth), style)
             Spacer(Modifier.width(RowGap))
@@ -344,21 +353,17 @@ private fun StepHeader() {
                 Icon(Icons.Rounded.Adjust, null, Modifier.size(18.dp), tint = colors.onSurface)
             }
             Spacer(Modifier.width(RowGap))
-            StatLabels.forEach { HeaderLabel(it, Modifier.weight(1f), style) }
+            labels.forEach { HeaderLabel(it, Modifier.weight(1f), style) }
         }
     }
 }
 
-/**
- * The label style, made smaller when the widest label is wider than a column of [columnPx], as at enlarged text. All
- * labels share it, so they stay the same size and centred over their values. At normal text size it is labelMedium.
- */
+/** Reduce the font only when the widest value would clip in its column. */
 @Composable
-private fun headerLabelStyle(columnPx: Int): TextStyle {
-    val base = MaterialTheme.typography.labelMedium
+private fun columnStyle(columnPx: Int, labels: List<String>, base: TextStyle): TextStyle {
     val measurer = rememberTextMeasurer()
-    val widest = remember(base, measurer) {
-        StatLabels.maxOf { measurer.measure(it, base, maxLines = 1, softWrap = false).size.width }
+    val widest = remember(base, measurer, labels) {
+        labels.maxOf { measurer.measure(it, base, maxLines = 1, softWrap = false).size.width }
     }
     // A pixel short of the column, for the rounding of the weighted widths.
     val fit = (columnPx - 1).toFloat() / widest
@@ -554,7 +559,7 @@ private fun RepeatBadge(visits: Int, modifier: Modifier) {
 }
 
 @Composable
-fun StepStats(step: Step) {
+private fun StepStats(step: Step, showAim: Boolean) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val count = buildAnnotatedString {
         append("${step.count}")
@@ -565,12 +570,24 @@ fun StepStats(step: Step) {
         append("${ProgramLevels.seconds(step.feed)}")
         withStyle(NumberStyle.Suffix.copy(color = muted)) { append(SecondsUnit) }
     } else AnnotatedString("${step.feed}")
-    val values = listOf(count, AnnotatedString("${step.speed}"), AnnotatedString("${step.angle}°"),
-        AnnotatedString(spin), feed)
+    val labels = if (showAim) StatLabelsWithAim else StatLabels
+    val values = buildList {
+        add(count)
+        add(AnnotatedString("${step.speed}"))
+        if (showAim) add(AnnotatedString(levelText(step.heading, "°")))
+        add(AnnotatedString("${step.angle}°"))
+        add(AnnotatedString(spin))
+        add(feed)
+    }
     Row(Modifier.fillMaxWidth()) {
         values.forEachIndexed { i, value ->
-            Text(value, Modifier.weight(1f).semantics { contentDescription = "${StatLabels[i]} ${value.text}" },
-                style = NumberStyle.Medium, maxLines = 1, textAlign = TextAlign.Center)
+            val cell = Modifier.weight(1f).clearAndSetSemantics { contentDescription = "${labels[i]} ${value.text}" }
+            if (labels[i] == "Aim") {
+                BoxWithConstraints(cell, contentAlignment = Alignment.Center) {
+                    val style = columnStyle(constraints.maxWidth, listOf(value.text), NumberStyle.Medium)
+                    Text(value, style = style, maxLines = 1)
+                }
+            } else Text(value, cell, style = NumberStyle.Medium, maxLines = 1, textAlign = TextAlign.Center)
         }
     }
 }

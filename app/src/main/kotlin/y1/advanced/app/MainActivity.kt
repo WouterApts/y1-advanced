@@ -14,9 +14,12 @@ import y1.advanced.app.devtools.setDesignContent
 import y1.advanced.app.machine.Y1Connection
 import y1.advanced.app.navigation.AdvancedApp
 import y1.advanced.app.ui.components.LocalFeedSeconds
+import y1.advanced.app.ui.drill.FineTip
+import y1.advanced.app.ui.drill.LocalFineTip
 import y1.advanced.app.ui.drill.CustomBagPositionsState
 import y1.advanced.app.ui.drill.LocalBagStyle
 import y1.advanced.app.ui.drill.LocalCourtSide
+import y1.advanced.app.ui.drill.LocalFlightAfterBounce
 import y1.advanced.app.ui.drill.LocalPreviewSpeed
 import y1.advanced.app.ui.drill.LocalCustomBagPositions
 import y1.advanced.app.ui.theme.AdvancedTheme
@@ -52,7 +55,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         connection.refresh()
-        if (::store.isInitialized) store.lapseOuting(System.currentTimeMillis())
+        if (::store.isInitialized) {
+            val now = System.currentTimeMillis()
+            store.lapseOuting(now)
+            store.expireActiveSession(now)
+        }
     }
 
     /** When the last design key was pressed, so a press that reaches both the root and [onKeyUp] counts once. */
@@ -121,8 +128,10 @@ class MainActivity : ComponentActivity() {
                                 ),
                                 LocalBagStyle provides store.bagStyle,
                                 LocalPreviewSpeed provides store.previewSpeed,
+                                LocalFlightAfterBounce provides store.flightAfterBounce,
                                 LocalCourtSide provides store.courtSide,
                                 LocalFeedSeconds provides store.feedSeconds,
+                                LocalFineTip provides FineTip(store.fineTipDue, store::markFineTipSeen),
                                 LocalKitchenStyle provides store.kitchenStyle
                             ) {
                                 AdvancedApp(this@MainActivity, store, connection) { useWash = it }

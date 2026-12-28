@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -27,15 +28,24 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
+/** Something a tip points at. A tap on it does [open], which [action] describes. */
+internal class TipTarget(val bounds: Rect, val action: String, val open: () -> Unit)
+
 @Composable
-internal fun FeatureTip(target: Rect, title: String, message: String, action: String, open: () -> Unit, done: () -> Unit) {
+internal fun FeatureTip(target: Rect, title: String, message: String, action: String, open: () -> Unit, done: () -> Unit) =
+    FeatureTip(listOf(TipTarget(target, action, open)), target, title, message, done)
+
+/** Dims the screen around [highlight], which holds the [targets]. */
+@Composable
+internal fun FeatureTip(targets: List<TipTarget>, highlight: Rect, title: String, message: String, done: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val hole = target.translate(-origin)
+    val hole = highlight.translate(-origin)
     val radius = with(density) { 18.dp.toPx() }
     val pulse by rememberInfiniteTransition(label = "feature tip")
         .animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing)), label = "pulse")
@@ -56,18 +66,20 @@ internal fun FeatureTip(target: Rect, title: String, message: String, action: St
                 style = Stroke(3.dp.toPx()))
         }) {
         with(density) {
-            Box(Modifier.offset { IntOffset(hole.left.toInt(), hole.top.toInt()) }
-                .size(hole.width.toDp(), hole.height.toDp()).clip(RoundedCornerShape(18.dp))
-                .semantics { contentDescription = action }
-                .clickable(role = Role.Button, onClickLabel = action, onClick = open))
-            Column(Modifier.offset { IntOffset(0, (hole.bottom + 14.dp.toPx()).toInt()) }
-                .padding(horizontal = 18.dp).widthIn(max = 360.dp)) {
-                Box(Modifier.padding(start = (hole.center.x.toDp() - 18.dp - 8.dp).coerceIn(12.dp, 300.dp))
-                    .size(16.dp, 8.dp).drawBehind {
-                        drawPath(Path().apply {
-                            moveTo(0f, size.height); lineTo(size.width / 2, 0f); lineTo(size.width, size.height); close()
-                        }, colors.surface)
-                    })
+            for (target in targets) {
+                val bounds = target.bounds.translate(-origin)
+                Box(Modifier.offset { IntOffset(bounds.left.toInt(), bounds.top.toInt()) }
+                    .size(bounds.width.toDp(), bounds.height.toDp()).clip(RoundedCornerShape(18.dp))
+                    .semantics { contentDescription = target.action }
+                    .clickable(role = Role.Button, onClickLabel = target.action, onClick = target.open))
+            }
+            // The card sits below the highlight, or above it if the screen is too short for that.
+            Layout(content = {
+                Box(Modifier.size(16.dp, 8.dp).drawBehind {
+                    drawPath(Path().apply {
+                        moveTo(0f, size.height); lineTo(size.width / 2, 0f); lineTo(size.width, size.height); close()
+                    }, colors.surface)
+                })
                 Surface(shape = MaterialTheme.shapes.large, color = colors.surface, shadowElevation = 6.dp) {
                     Column(Modifier.padding(start = 18.dp, end = 10.dp, top = 16.dp, bottom = 6.dp)) {
                         Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
@@ -76,6 +88,23 @@ internal fun FeatureTip(target: Rect, title: String, message: String, action: St
                             Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant)
                         TextButton(done, Modifier.align(Alignment.End)) { ButtonLabel("Got it") }
+                    }
+                }
+            }) { (arrowPart, cardPart), constraints ->
+                val side = 18.dp.roundToPx()
+                val arrow = arrowPart.measure(Constraints())
+                val card = cardPart.measure(Constraints(maxWidth = (constraints.maxWidth - 2 * side).coerceIn(0, 360.dp.roundToPx())))
+                val arrowX = side + (hole.center.x.toDp() - 18.dp - 8.dp).coerceIn(12.dp, 300.dp).roundToPx()
+                val gap = 14.dp.toPx()
+                val below = (hole.bottom + gap).toInt()
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    if (below + arrow.height + card.height <= constraints.maxHeight) {
+                        arrow.place(arrowX, below)
+                        card.place(side, below + arrow.height)
+                    } else {
+                        val top = (hole.top - gap).toInt() - arrow.height
+                        arrow.placeWithLayer(arrowX, top) { rotationZ = 180f }
+                        card.place(side, (top - card.height).coerceAtLeast(0))
                     }
                 }
             }

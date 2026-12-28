@@ -40,6 +40,13 @@ private struct AppDialogs: ViewModifier {
         let panel = dialog.map(isPanel) ?? false
         let bottomSheet = dialog == .createDrill || dialog == .support
         let mismatchKey = machine.map { "\($0) \(link.model?.rawValue ?? "") \(app.store.sport.rawValue)" }
+        let feedState = link.feedReport.state
+        let machineRunning = feedState == .Active || feedState == .Paused
+        let willRecover = machine != nil && machineRunning &&
+            app.store.activeSession.map { saved in
+                !saved.expired(epochMillis()) && saved.matches(id: link.connectedId, name: machine) &&
+                    link.model == saved.sport.machine
+            } == true
         let canAskForSupport = app.path.isEmpty && app.store.welcome == .Done && app.store.outing == nil &&
             !link.noBall && dialog == nil && app.store.supportPromptPending && scenePhase == .active
         content
@@ -53,7 +60,8 @@ private struct AppDialogs: ViewModifier {
             }
             // A machine for another sport asks to switch once per machine and sport, over nothing but the connect and
             // calibrate panels.
-            .onChange(of: MismatchCheck(key: mismatchKey, dialog: dialog), initial: true) { _, check in
+            .onChange(of: MismatchCheck(key: mismatchKey, dialog: dialog, willRecover: willRecover), initial: true) { _, check in
+                if check.willRecover { return }
                 guard let found = app.mismatch(), mismatchShown != check.key else { return }
                 switch app.dialog {
                 case nil, .connect, .calibrate:
@@ -65,7 +73,7 @@ private struct AppDialogs: ViewModifier {
             .onChange(of: machine) { _, now in
                 clearLandingCache()
                 if now == nil { mismatchShown = nil }
-                if let now, wasConnected == false, !app.store.seenMachines.contains(now), app.mismatch() == nil,
+                if let now, wasConnected == false, !machineRunning, !app.store.seenMachines.contains(now), app.mismatch() == nil,
                    app.store.predictionCalibration(now, app.store.sport) == nil {
                     switch app.dialog {
                     case .connect: app.dialog = .connect(promptMachine: now)
@@ -84,8 +92,10 @@ private struct AppDialogs: ViewModifier {
             .onChange(of: scenePhase) { _, phase in
                 // Android refreshes in onResume: the user may have turned Bluetooth on in Settings.
                 if phase == .active {
+                    let now = epochMillis()
                     app.connection.refresh()
-                    app.store.lapseOuting(epochMillis())
+                    app.store.lapseOuting(now)
+                    app.store.expireActiveSession(now)
                 }
             }
             // The panels slide up from the foot of the screen.
@@ -284,6 +294,7 @@ private let TestShotWarning = "Continue sends one test ball. Keep the launch pat
 private struct MismatchCheck: Equatable {
     let key: String?
     let dialog: AppDialog?
+    let willRecover: Bool
 }
 
 private struct TestShotErrorKey: Equatable {

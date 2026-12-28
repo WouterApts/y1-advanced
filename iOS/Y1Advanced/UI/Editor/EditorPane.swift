@@ -321,34 +321,60 @@ private struct TargetButton: View {
     }
 }
 
-private let StatLabels = ["Count", "Speed", "Angle", "Spin", "Feed"]
+private func statLabels(showAim: Bool) -> [String] {
+    ["Count", "Speed"] + (showAim ? ["Aim"] : []) + ["Angle", "Spin", "Feed"]
+}
+
 let StepRowStart: CGFloat = 6
 let StepRowEnd: CGFloat = 12
 let StepRowGap: CGFloat = 8
 let StepNumberWidth: CGFloat = 24
 let StepHandleWidth: CGFloat = 48
 
-/// A step's values in the columns the header names.
-struct StepStats: View {
+struct StepRowContent: View {
+    let index: Int
     let step: Step
+    var showAim = false
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: StepRowGap) {
+            Text("\(index + 1)").textStyle(NumberStyle.small).foregroundStyle(palette.onSurfaceVariant)
+                .frame(width: StepNumberWidth)
+                .accessibilityLabel("Shot \(index + 1)")
+            TargetBadge(number: step.target).accessibilityLabel("Target \(step.target)")
+            StepStats(step: step, showAim: showAim)
+        }
+        .padding(.leading, StepRowStart).padding(.trailing, StepRowEnd)
+    }
+}
+
+/// A step's values in the columns the header names.
+private struct StepStats: View {
+    let step: Step
+    let showAim: Bool
     @Environment(\.palette) private var palette
     @Environment(\.feedSeconds) private var feedSeconds
 
-    var body: some View {
+    private var values: [(Text, String)] {
         let style = NumberStyle.medium
         let feedLabel = feedSeconds ? "\(ProgramLevels.seconds(step.feed))\(SecondsUnit)" : "\(step.feed)"
         let spin = step.spin < 0 ? "−\(-step.spin)" : "\(step.spin)"
         let count = Text("\(step.count)").textStyle(style)
             + Text("×").font(.system(size: style.size * NumberStyle.suffixScale, weight: NumberStyle.suffixWeight))
                 .foregroundColor(palette.onSurfaceVariant)
-        let values: [(Text, String)] = [(count, "\(step.count)×"), (Text("\(step.speed)").textStyle(style), "\(step.speed)"),
-                                        (Text("\(step.angle)°").textStyle(style), "\(step.angle)°"),
-                                        (Text(spin).textStyle(style), spin), (Text(feedLabel).textStyle(style), feedLabel)]
+        let stats = ["\(step.speed)"] + (showAim ? [levelText(step.heading, "°")] : []) + ["\(step.angle)°", spin, feedLabel]
+        return [(count, "\(step.count)×")] + stats.map { (Text($0).textStyle(style), $0) }
+    }
+
+    var body: some View {
+        let labels = statLabels(showAim: showAim)
+        let values = self.values
         HStack(spacing: 0) {
             ForEach(values.indices, id: \.self) { i in
-                values[i].0.foregroundColor(palette.onSurface).lineLimit(1)
+                values[i].0.foregroundColor(palette.onSurface).lineLimit(1).minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity)
-                    .accessibilityLabel("\(StatLabels[i]) \(values[i].1)")
+                    .accessibilityLabel("\(labels[i]) \(values[i].1)")
             }
         }
     }
@@ -356,6 +382,7 @@ struct StepStats: View {
 
 /// The column labels over the step rows.
 struct StepHeader: View {
+    var showAim = false
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -364,9 +391,9 @@ struct StepHeader: View {
             Spacer().frame(width: StepRowGap)
             Icon(.adjust, size: 18).foregroundStyle(palette.onSurface).frame(width: 38)
             Spacer().frame(width: StepRowGap)
-            ForEach(StatLabels, id: \.self) { label($0).frame(maxWidth: .infinity) }
+            ForEach(statLabels(showAim: showAim), id: \.self) { label($0).frame(maxWidth: .infinity) }
         }
-        .padding(.leading, StepRowStart).padding(.trailing, StepRowEnd + StepHandleWidth)
+        .padding(.leading, StepRowStart).padding(.trailing, StepRowEnd + (showAim ? 0 : StepHandleWidth))
         .frame(height: 34)
         .background(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(palette.sequenceHeader))
         .padding(.bottom, 6)
@@ -374,6 +401,6 @@ struct StepHeader: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text).textStyle(Typo.labelMedium).foregroundStyle(palette.onSurface).lineLimit(1)
+        Text(text).textStyle(Typo.labelMedium).foregroundStyle(palette.onSurface).lineLimit(1).minimumScaleFactor(0.75)
     }
 }

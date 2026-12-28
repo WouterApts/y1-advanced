@@ -1,5 +1,6 @@
 package y1.advanced.app.data
 
+import y1.advanced.app.machine.ProgramLevels
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,7 +23,8 @@ data class LibraryBackup(
     val customPositions: List<CustomBagPosition> = emptyList()
 ) {
     companion object {
-        const val CurrentVersion = 1
+        /** Version 2 has aims or angles between the usual steps, which older apps cannot play. */
+        const val CurrentVersion = 2
     }
 }
 
@@ -60,6 +62,15 @@ internal fun decodeBackup(raw: String): Result<LibraryBackup> = runCatching {
 
 private fun portableCover(cover: String?): String? = (coverOf(cover) as? Cover.Art)?.key
 
+// Other files stay version 1, so older apps can still open them.
+private fun versionFor(drills: List<Drill>) = if (drills.any { it.hasFineSteps }) LibraryBackup.CurrentVersion else 1
+
+private val Drill.hasFineSteps: Boolean get() {
+    fun fine(angle: Int, vararg aims: Float?) = angle !in ProgramLevels.angle || aims.any { it != null && it !in ProgramLevels.aim }
+    return shot?.let { fine(it.angle, it.aim, it.spread) } == true ||
+        (steps + graph?.targets.orEmpty()).any { fine(it.angle, it.aim) }
+}
+
 /** Includes every saved drill that a chosen training plays, so imported trainings keep their entries. */
 internal fun buildBackup(
     sport: Sport,
@@ -79,7 +90,7 @@ internal fun buildBackup(
     allCustomPositions.filter { it.id in usedCustomIds }.forEach { customById.putIfAbsent(it.id, it) }
     chosenDrills.mapNotNull { it.customBag }.forEach { customById.putIfAbsent(it.id, it) }
     return LibraryBackup(
-        version = LibraryBackup.CurrentVersion,
+        version = versionFor(chosenDrills),
         sport = sport,
         exportedAt = now,
         trainings = chosenTrainings,

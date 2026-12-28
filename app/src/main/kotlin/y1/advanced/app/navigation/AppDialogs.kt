@@ -4,6 +4,7 @@ import y1.advanced.app.ui.components.AppAlertDialog
 import y1.advanced.app.ui.components.ButtonLabel
 import y1.advanced.app.geometry.ShotGeometry
 import y1.advanced.app.data.Welcome
+import y1.advanced.app.machine.FeedState
 import y1.advanced.app.machine.Radio
 import y1.advanced.app.machine.nearbyPermissions
 import y1.advanced.app.ui.components.DialogDismissButton
@@ -38,7 +39,15 @@ internal fun AdvancedNavigation.AppDialogs(activity: ComponentActivity) {
     var wasConnected by remember { mutableStateOf(machine != null) }
     var mismatchShown by rememberSaveable { mutableStateOf<String?>(null) }
     val mismatchKey = machine?.let { "$it ${link.model} ${store.sport}" }
-    LaunchedEffect(mismatchKey, dialog) {
+    val feedState = link.feedReport.state
+    val machineRunning = feedState == FeedState.Active || feedState == FeedState.Paused
+    val willRecover = machine != null && machineRunning &&
+        store.activeSession?.let { saved ->
+            !saved.expired(System.currentTimeMillis()) && saved.matches(link.connectedAddress, machine) &&
+                link.model?.let { saved.sport in it.sports } == true
+        } == true
+    LaunchedEffect(mismatchKey, dialog, willRecover) {
+        if (willRecover) return@LaunchedEffect
         val found = mismatch() ?: return@LaunchedEffect
         if (mismatchShown == mismatchKey) return@LaunchedEffect
         if (dialog == null || dialog is AppDialog.Connect || dialog is AppDialog.Calibrate) {
@@ -48,7 +57,7 @@ internal fun AdvancedNavigation.AppDialogs(activity: ComponentActivity) {
     }
     LaunchedEffect(machine) {
         if (machine == null) mismatchShown = null
-        if (machine != null && !wasConnected && machine !in store.seenMachines && ShotGeometry.modelled(store.sport) &&
+        if (machine != null && !wasConnected && !machineRunning && machine !in store.seenMachines && ShotGeometry.modelled(store.sport) &&
             mismatch() == null && store.predictionCalibration(machine, store.sport) == null) {
             when (dialog) {
                 is AppDialog.Connect -> dialog = AppDialog.Connect(machine)

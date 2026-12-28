@@ -31,6 +31,8 @@ struct SequenceEditor: View {
     @State private var full = false
     @State private var expanded = false
     @State private var appendedId: String?
+    @State private var tipShown = false
+    @Environment(\.fineTip) private var fineTip
 
     var body: some View {
         let title = isDraft ? suggestedName : drill.name.ifBlank(suggestedName)
@@ -96,12 +98,13 @@ struct SequenceEditor: View {
                          shots: drill.steps.count,
                          goTo: position == nil ? nil : { i in
                              if active, drill.steps.indices.contains(i) { editing = drill.steps[i].id }
-                         })
+                         },
+                         active: active, tipShown: $tipShown)
                     .background(palette.background)
             }
         }
         .backHandler(enabled: needsBackIntercept) {
-            if editing != nil { editing = nil } else { leave() }
+            if tipShown { fineTip.seen() } else if editing != nil { editing = nil } else { leave() }
         }
         .materialDialog(isPresented: $naming) {
             if isExisting {
@@ -266,15 +269,9 @@ private struct StepRow: View {
         let shape = RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
         HStack(spacing: 0) {
             Button(action: open) {
-                HStack(spacing: StepRowGap) {
-                    Text("\(index + 1)").textStyle(NumberStyle.small).foregroundStyle(palette.onSurfaceVariant)
-                        .frame(width: StepNumberWidth)
-                    TargetBadge(number: step.target)
-                    StepStats(step: step)
-                }
-                .padding(.leading, StepRowStart).padding(.trailing, StepRowEnd)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
+                StepRowContent(index: index, step: step)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Edit shot \(index + 1), target \(step.target)")

@@ -81,6 +81,8 @@ enum class RunMode(val label: String) {
     companion object {
         val selectable = listOf(NORMAL, TWO_LINE, TWO_LINE_RANDOM, SWEEP, OSCILLATE)
         val widths = ProgramLevels.aim.filter { it > 0f }
+        /** Two lines can stand at any fine width. Random keeps to [widths], because it draws its aims from the usual steps. */
+        val fineWidths = ProgramLevels.fineAim.filter { it >= widths.first() }
     }
 }
 

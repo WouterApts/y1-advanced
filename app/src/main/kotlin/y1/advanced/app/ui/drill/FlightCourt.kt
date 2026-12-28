@@ -6,6 +6,7 @@ import y1.advanced.app.data.Drill
 import y1.advanced.app.data.PreviewSpeed
 import y1.advanced.app.data.Sport
 import y1.advanced.app.data.Step
+import y1.advanced.app.geometry.AfterBounce
 import y1.advanced.app.geometry.CourtPoint
 import y1.advanced.app.geometry.PadelCourt
 import y1.advanced.app.geometry.PickleballCourt
@@ -38,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -56,6 +58,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import kotlin.math.*
 
@@ -78,14 +83,17 @@ private fun titleClearHeadroom() = if (LocalDensity.current.fontScale > 1f) Pade
 /** Playback speed for 3D ball previews. The app provides the choice from Settings. */
 internal val LocalPreviewSpeed = compositionLocalOf { PreviewSpeed.Real }
 
+/** Also shows the estimated flight after the bounce, from Settings › Developer. */
+internal val LocalFlightAfterBounce = compositionLocalOf { false }
+
 // Pauses before launch and after bounce, in milliseconds; flight plays at LocalPreviewSpeed × simulated time.
 private const val LeadInMs = 160
 private const val MinFlightMs = 100
 private const val MultiPulseMs = 280
 private const val SinglePulseMs = 360
 
-private fun flightDurationMs(flight: ShotFlight, speed: Float) =
-    (flight.duration * 1000f / speed).roundToInt().coerceAtLeast(MinFlightMs)
+private fun flightDurationMs(duration: Float, speed: Float) =
+    (duration * 1000f / speed).roundToInt().coerceAtLeast(MinFlightMs)
 
 private val courtCorners = listOf(-1f, 1f).flatMap { x ->
     listOf(-1f, 1f).map { z -> CourtPoint(x * 6.8f, 0f, z * 13.25f) }
@@ -111,7 +119,8 @@ internal data class PreviewShot(val flight: ShotFlight, val aim: Float, val labe
     val visit: PreviewVisit? = null, val spin: Int = 0)
 
 /** [headroom] is the height in metres that the view fits, for padel's walls. */
-internal class CourtProjection(yaw: Float, tilt: Float, flights: List<ShotFlight>, sport: Sport, headroom: Float = 0f) {
+internal class CourtProjection(yaw: Float, tilt: Float, flights: List<ShotFlight>, sport: Sport, headroom: Float = 0f,
+    afterBounces: List<AfterBounce> = emptyList()) {
     private val sinY = sin(yaw)
     private val cosY = cos(yaw)
     private val sinT = sin(tilt)
@@ -128,7 +137,8 @@ internal class CourtProjection(yaw: Float, tilt: Float, flights: List<ShotFlight
     private val walls = if (sport == Sport.Padel && headroom > 0f) listOf(-1f, 1f).flatMap { x ->
         listOf(-1f, 1f).map { z -> CourtPoint(x * PadelCourt.halfWidth, headroom, z * PadelCourt.half) }
     } else emptyList()
-    val bounds = (corners(sport) + walls + flights.flatMap { it.points }).map(::plane).let { points ->
+    private val paths = flights.flatMap { it.points } + afterBounces.flatMap { it.points }
+    val bounds = (corners(sport) + walls + paths).map(::plane).let { points ->
         Rect(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y })
     }
 }
@@ -147,8 +157,10 @@ internal class CourtCamera(size: Size, private val projection: CourtProjection, 
 // Read animated bounds at draw time to avoid recomposing the editor each frame.
 @Composable
 private fun rememberCourtCamera(yaw: Float, tilt: Float, flights: List<ShotFlight>, sport: Sport,
-    headroom: Float): (Size) -> CourtCamera = key(yaw, tilt, sport) {
-    val projection = remember(flights, headroom) { CourtProjection(yaw, tilt, flights, sport, headroom) }
+    headroom: Float, afterBounces: List<AfterBounce>): (Size) -> CourtCamera = key(yaw, tilt, sport) {
+    val projection = remember(flights, headroom, afterBounces) {
+        CourtProjection(yaw, tilt, flights, sport, headroom, afterBounces)
+    }
     val bounds by animateRectAsState(projection.bounds, spring(dampingRatio = 1f, stiffness = 400f,
         visibilityThreshold = Rect(.002f, .002f, .002f, .002f)), label = "Court framing")
     return@key { size: Size -> CourtCamera(size, projection, bounds) }
@@ -389,8 +401,40 @@ private fun DrawScope.drawArc(camera: CourtCamera, points: List<CourtPoint>, tra
         style = Stroke(width = (if (alpha > .5f) 2.6f else 1.8f).dp.toPx(), cap = StrokeCap.Butt, join = StrokeJoin.Round))
 }
 
-private fun sampleFlight(flight: ShotFlight, fraction: Float): CourtPoint {
-    val points = flight.points
+private fun DrawScope.drawAfterBounce(camera: CourtCamera, bounce: AfterBounce, trace: Color) {
+    val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
+    drawPath(courtPath(camera, bounce.points, false), trace,
+        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Butt, join = StrokeJoin.Round, pathEffect = dash))
+}
+
+private fun bounceHeightText(bounce: AfterBounce) =
+    "Estimated height after bounce: ${String.format(java.util.Locale.US, "%.1f", bounce.top.y)} m"
+
+@Composable
+private fun rememberBounceLabel(bounce: AfterBounce?): TextLayoutResult? {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelSmall.copy(color = Ink)
+    return remember(bounce, style, measurer) { bounce?.let { measurer.measure(bounceHeightText(it), style) } }
+}
+
+/** Marks the highest point after the bounce, with its height above the ground. */
+private fun DrawScope.drawBounceHeight(camera: CourtCamera, bounce: AfterBounce, label: TextLayoutResult) {
+    val top = camera.screen(bounce.top)
+    drawLine(Ink.copy(alpha = .6f), camera.screen(bounce.top.copy(y = 0f)), top, 1.dp.toPx())
+    drawCircle(Ink, 3.dp.toPx(), top)
+    val pad = Offset(6.dp.toPx(), 2.dp.toPx())
+    val box = Size(label.size.width + 2 * pad.x, label.size.height + 2 * pad.y)
+    val edge = 4.dp.toPx()
+    val gap = 10.dp.toPx()
+    // Beside the point, on the side with more room, so it doesn't cover the ball and where it lands.
+    val left = if (top.x < size.width / 2) top.x + gap else top.x - gap - box.width
+    val corner = Offset(left.coerceIn(edge, (size.width - box.width - edge).coerceAtLeast(edge)),
+        (top.y - box.height / 2).coerceAtLeast(edge))
+    drawRoundRect(Color.White.copy(alpha = .9f), corner, box, CornerRadius(box.height / 2))
+    drawText(label, topLeft = corner + pad)
+}
+
+private fun samplePath(points: List<CourtPoint>, fraction: Float): CourtPoint {
     if (points.size <= 1) return points.first()
     val scaled = fraction.coerceIn(0f, 1f) * (points.size - 1)
     val index = scaled.toInt().coerceIn(0, points.size - 2)
@@ -442,7 +486,10 @@ internal fun FlightCourt(speed: Int, angle: Int, aim: Float, spin: Int, bag: Bag
     val trace = if (flight.stopped || flight.landsShortOfNet) Court.Grey else AdvancedRed
     val miss = missStatus(flight)
     val status = miss ?: label
-    val cameraFor = rememberCourtCamera(yaw, tilt, listOf(flight), sport, titleClearHeadroom())
+    val showBounce = LocalFlightAfterBounce.current
+    val bounce = remember(flight, sport, showBounce) { if (showBounce) ShotGeometry.afterBounce(flight, sport) else null }
+    val bounceLabel = rememberBounceLabel(bounce)
+    val cameraFor = rememberCourtCamera(yaw, tilt, listOf(flight), sport, titleClearHeadroom(), listOfNotNull(bounce))
     Box(modifier.fillMaxWidth().background(colors.surfaceContainerLow)) {
         val currentCameraFor by rememberUpdatedState(cameraFor)
         val currentBag by rememberUpdatedState(bag)
@@ -450,7 +497,8 @@ internal fun FlightCourt(speed: Int, angle: Int, aim: Float, spin: Int, bag: Bag
         val changeBag by rememberUpdatedState(moveBag)
         Canvas(Modifier.fillMaxWidth().height(previewHeight).semantics {
             val shown = status ?: if (flight.modelled) "Estimated flight" else "Aim without a flight estimate"
-            contentDescription = "Rotatable ${sport.label.lowercase()} court, $shown, aim ${levelText(aim, " degrees")}"
+            contentDescription = listOfNotNull("Rotatable ${sport.label.lowercase()} court, $shown, aim ${levelText(aim, " degrees")}",
+                bounce?.let(::bounceHeightText)).joinToString(", ")
             customActions = listOf(
                 CustomAccessibilityAction("Rotate left") { yaw -= .3f; true },
                 CustomAccessibilityAction("Rotate right") { yaw += .3f; true },
@@ -495,6 +543,7 @@ internal fun FlightCourt(speed: Int, angle: Int, aim: Float, spin: Int, bag: Bag
             val bagNear = ShotGeometry.bagPose(bag, customBag).z <= 0f
             fun half(points: List<CourtPoint>, hasBag: Boolean) {
                 if (flight.modelled) drawArc(camera, points, trace) else drawAimGuide(camera, points, trace)
+                if (bounce != null && (end.z < 0f) == (points === near)) drawAfterBounce(camera, bounce, trace)
                 if (hasBag) drawMachineBag(camera, bag, customBag)
             }
             if (cos(yaw) >= 0f) {
@@ -503,6 +552,7 @@ internal fun FlightCourt(speed: Int, angle: Int, aim: Float, spin: Int, bag: Bag
                 half(near, bagNear); drawCourtNet(camera, sport, court); half(far, !bagNear)
             }
             if (flight.stopped) drawCircle(trace, 3.dp.toPx(), camera.screen(end))
+            if (bounce != null && bounceLabel != null) drawBounceHeight(camera, bounce, bounceLabel)
         }
     }
 }
@@ -577,10 +627,15 @@ internal fun PresetFlightCourt(shots: List<PreviewShot>, bag: BagPosition, modif
     val playbackSpeed = LocalPreviewSpeed.current.multiplier
     val pulseMs = if (shots.size > 1) MultiPulseMs else SinglePulseMs
     val choose by rememberUpdatedState(next)
-    LaunchedEffect(shots, playbackSpeed) {
+    val showBounce = LocalFlightAfterBounce.current
+    val bounces = remember(shots, sport, showBounce) {
+        if (showBounce) shots.map { ShotGeometry.afterBounce(it.flight, sport) } else shots.map { null }
+    }
+    fun bounceMs(shot: Int) = bounces[shot]?.let { flightDurationMs(it.duration, playbackSpeed) } ?: 0
+    LaunchedEffect(shots, playbackSpeed, bounces) {
         index = 0
         while (true) {
-            val totalMs = LeadInMs + flightDurationMs(shots[index].flight, playbackSpeed) + pulseMs
+            val totalMs = LeadInMs + flightDurationMs(shots[index].flight.duration, playbackSpeed) + bounceMs(index) + pulseMs
             elapsedMs.snapTo(0f)
             elapsedMs.animateTo(totalMs.toFloat(), tween(totalMs, easing = LinearEasing))
             val nextIndex = choose?.invoke(index)?.takeIf { it in shots.indices } ?: ((index + 1) % shots.size)
@@ -597,14 +652,18 @@ internal fun PresetFlightCourt(shots: List<PreviewShot>, bag: BagPosition, modif
     val uniqueGhosts = remember(shots) { shots.distinctBy { it.flight } }
     val allFlights = remember(uniqueGhosts) { uniqueGhosts.map { it.flight } }
     val headroom = if (horizontalOnly) InlineHeadroom else if (belowTitle) titleClearHeadroom() else 0f
-    val cameraFor = rememberCourtCamera(yaw, tilt, allFlights, sport, headroom)
+    val shownBounces = remember(bounces) { bounces.filterNotNull().distinct() }
+    val cameraFor = rememberCourtCamera(yaw, tilt, allFlights, sport, headroom, shownBounces)
+    val bounce = bounces[index]
+    val bounceLabel = rememberBounceLabel(bounce)
 
     Column(modifier.fillMaxWidth().height(previewHeight)) {
         header?.invoke(active)
         // Not clipped: padel's near glass rises past the top of the view, as in the editors.
         Box(Modifier.fillMaxSize().background(colors.surfaceContainerLow, shape)) {
             Spacer(Modifier.matchParentSize().semantics {
-                contentDescription = listOfNotNull("Animated 3D court preview", active.label, status).joinToString(", ")
+                contentDescription = listOfNotNull("Animated 3D court preview", active.label, status,
+                    bounce?.let(::bounceHeightText)).joinToString(", ")
                 customActions = listOf(
                     CustomAccessibilityAction("Rotate left") { yaw -= .3f; true },
                     CustomAccessibilityAction("Rotate right") { yaw += .3f; true },
@@ -661,14 +720,16 @@ internal fun PresetFlightCourt(shots: List<PreviewShot>, bag: BagPosition, modif
                             drawHalf(ghost.flight, near, trace, .22f)
                         }
                         drawHalf(active.flight, near, activeTrace, 1f)
+                        if (bounce != null && (end.z < 0f) == near) drawAfterBounce(camera, bounce, activeTrace)
                         if (bagNear == near) drawMachineBag(camera, bag, customBag)
                     }
                 }
                 // The ball passes behind the net, then in front of it, as it crosses the court.
                 val back = half(backIsNear)
                 val front = half(!backIsNear)
-                val flightMs = flightDurationMs(active.flight, playbackSpeed).toFloat()
+                val flightMs = flightDurationMs(active.flight.duration, playbackSpeed).toFloat()
                 val launchEndMs = LeadInMs + flightMs
+                val bounceMs = bounceMs(index).toFloat()
                 fun DrawScope.drawBall(ball: CourtPoint) {
                     val pos = camera.screen(ball)
                     val scale = camera.perspective(ball).coerceIn(.65f, 1.5f)
@@ -678,8 +739,13 @@ internal fun PresetFlightCourt(shots: List<PreviewShot>, bag: BagPosition, modif
                 }
                 onDrawBehind {
                     val t = elapsedMs.value
-                    val ball = if (active.flight.modelled && t in LeadInMs.toFloat()..launchEndMs)
-                        sampleFlight(active.flight, (t - LeadInMs) / flightMs) else null
+                    val ball = when {
+                        active.flight.modelled && t in LeadInMs.toFloat()..launchEndMs ->
+                            samplePath(active.flight.points, (t - LeadInMs) / flightMs)
+                        bounce != null && t > launchEndMs && t <= launchEndMs + bounceMs ->
+                            samplePath(bounce.points, (t - launchEndMs) / bounceMs)
+                        else -> null
+                    }
                     val ballBehind = ball != null && (ball.z <= 0f) == backIsNear
                     drawLayer(floor)
                     if (landing != null) {
@@ -697,6 +763,7 @@ internal fun PresetFlightCourt(shots: List<PreviewShot>, bag: BagPosition, modif
                     drawLayer(front)
                     if (ball != null && !ballBehind) drawBall(ball)
                     if (active.flight.stopped) drawCircle(activeTrace, 3.dp.toPx(), camera.screen(end))
+                    if (bounce != null && bounceLabel != null) drawBounceHeight(camera, bounce, bounceLabel)
                 }
             })
             val annotated = noteDrill?.takeIf { it.note.isNotBlank() }

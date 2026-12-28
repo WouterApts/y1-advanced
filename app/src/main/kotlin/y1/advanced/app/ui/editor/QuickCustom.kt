@@ -20,11 +20,14 @@ import y1.advanced.app.ui.components.SecondaryButton
 import y1.advanced.app.ui.components.UnsavedChangesDialog
 import y1.advanced.app.ui.drill.BagPositionButton
 import y1.advanced.app.ui.drill.FeedSlider
+import y1.advanced.app.ui.drill.FineStepsTip
 import y1.advanced.app.ui.drill.FlightCourt
 import y1.advanced.app.ui.drill.LevelSlider
 import y1.advanced.app.ui.drill.PresetFlightCourt
 import y1.advanced.app.ui.drill.PreviewShot
 import y1.advanced.app.ui.drill.randomShotPreview
+import y1.advanced.app.ui.drill.rememberFineAngle
+import y1.advanced.app.ui.drill.rememberFineSteps
 import y1.advanced.app.ui.theme.AdvancedTheme
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -67,6 +70,11 @@ fun CustomShot(drill: Drill, saved: Boolean, change: (Drill) -> Unit, back: () -
     val leave: () -> Unit = { if (saved && hasChanges) leaving = true else back() }
     BackHandler(enabled = saved && hasChanges, onBack = leave)
     val colors = MaterialTheme.colorScheme
+    val fineAim = rememberFineSteps(ProgramLevels.fineAim)
+    val fineWidth = rememberFineSteps(RunMode.fineWidths)
+    val fineAngle = rememberFineAngle()
+    // Random draws its aims from the usual steps, so its width has no fine mode.
+    val randomWidth = shot.runMode == RunMode.OSCILLATE
     Column(Modifier.fillMaxSize()) {
         PageTitle(if (saved) drill.name else "Quick Shot", leave, section = if (saved) sectionLabel else null,
             onTitleClick = if (saved) ({ if (showStart) renaming = true else naming = true }) else null) {
@@ -88,9 +96,11 @@ fun CustomShot(drill: Drill, saved: Boolean, change: (Drill) -> Unit, back: () -
             Column(Modifier.fillMaxSize().background(colors.surface).verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp)) {
                 LevelSlider("Speed", shot.speed, ProgramLevels.speed) { update(shot.copy(speed = it)) }
-                if (shot.runMode == RunMode.NORMAL) LevelSlider("Aim", shot.aim, ProgramLevels.aim, "°") { update(shot.copy(aim = it)) }
-                if (shot.runMode.symmetric) LevelSlider("Aim", shot.width, RunMode.widths, "°") { update(shot.copy(spread = it)) }
-                LevelSlider("Angle", shot.angle, ProgramLevels.angle, "°") { update(shot.copy(angle = it)) }
+                if (shot.runMode == RunMode.NORMAL) LevelSlider("Aim", shot.aim, ProgramLevels.aim, "°",
+                    fine = fineAim, owner = drill.id) { update(shot.copy(aim = it)) }
+                if (shot.runMode.symmetric) LevelSlider("Aim", shot.width, RunMode.widths, "°",
+                    fine = fineWidth.takeIf { !randomWidth }, owner = drill.id to randomWidth) { update(shot.copy(spread = it)) }
+                LevelSlider("Angle", shot.angle, ProgramLevels.angle, "°", fine = fineAngle, owner = drill.id) { update(shot.copy(angle = it)) }
                 LevelSlider("Spin", shot.spin, ProgramLevels.spin) { update(shot.copy(spin = it)) }
                 SectionDivider()
                 FeedSlider(shot.feed) { update(shot.copy(feed = it)) }
@@ -149,6 +159,8 @@ fun CustomShot(drill: Drill, saved: Boolean, change: (Drill) -> Unit, back: () -
             }
         }
     }
+    if (shot.runMode == RunMode.NORMAL) FineStepsTip(fineAim, fineAngle)
+    else if (shot.runMode.symmetric && !randomWidth) FineStepsTip(fineWidth, fineAngle)
     if (naming) {
         if (saved && !showStart) {
             SaveDrillDialog(drill, drill.name, nameTaken, tagLibrary = tagLibrary,

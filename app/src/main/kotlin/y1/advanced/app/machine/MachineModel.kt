@@ -45,10 +45,15 @@ internal class MachineTables private constructor(
     fun accepts(visit: MachineVisit) = visit.wheelA in wheelRange && visit.wheelB in wheelRange &&
         visit.pan in panRange && visit.elevation in elevationRange && visit.count in ProgramLevels.count
 
-    fun elevation(angle: Int) = elevations[angle / 5 - 1]
+    // An angle between two levels lies in proportion between their elevations.
+    fun elevation(angle: Int): Int {
+        val i = ((angle - ProgramLevels.angle.first) / ProgramLevels.angle.step).coerceIn(0, elevations.lastIndex - 1)
+        val level = (angle - ProgramLevels.angle.first) / ProgramLevels.angle.step.toDouble()
+        return (elevations[i] + (level - i) * (elevations[i + 1] - elevations[i])).roundToInt()
+    }
 
     fun pan(heading: Float, neo: Boolean = false): Int {
-        require(heading % 2.5f == 0f) { "Choose an aim in 2.5-degree steps." }
+        require(heading % ProgramLevels.FineAimStep == 0f) { "Choose an aim in 0.5-degree steps." }
         val anchors = if (neo) neoPans else pans
         val level = (heading.coerceIn(ProgramLevels.aim.first(), ProgramLevels.aim.last()) - ProgramLevels.neoAim.first) /
             ProgramLevels.neoAim.step.toDouble()

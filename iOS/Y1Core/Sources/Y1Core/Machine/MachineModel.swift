@@ -20,7 +20,12 @@ struct MachineTables: Sendable {
             (elevations.first!...elevations.last!).contains(visit.elevation) && ProgramLevels.count.contains(visit.count)
     }
 
-    func elevation(_ angle: Int) -> Int { elevations[angle / 5 - 1] }
+    /// An angle between two levels lies in proportion between their elevations.
+    func elevation(_ angle: Int) -> Int {
+        let level = Double(angle - ProgramLevels.angle[0]) / Double(ProgramLevels.angle[1] - ProgramLevels.angle[0])
+        let i = Int(level).clamped(to: 0...(elevations.count - 2))
+        return roundToInt(Double(elevations[i]) + (level - Double(i)) * Double(elevations[i + 1] - elevations[i]))
+    }
 
     func pan(_ heading: Float, neo: Bool = false) -> Int {
         let anchors = neo ? neoPans : pans

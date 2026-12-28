@@ -10,21 +10,22 @@ final class SessionDetails {
     let preset: Preset?
     let plan: TrainingPlan
     let seed: Int
+    let workingCopy: Drill?
     /// The sequence as Quick Edit changed it, and its plan. Nil while the drill is as it was.
     private(set) var edited: Drill?
     private(set) var editedPlan: TrainingPlan?
-    let started = epochMillis()
     var ballLimit: Int?
     var live: Bool
     @ObservationIgnored private var models: [Bool: TrainingSessionModel] = [:]
-    @ObservationIgnored private var balls = 0
-    @ObservationIgnored private var elapsed = 0
+    @ObservationIgnored private var solo: Outing?
+    @ObservationIgnored private var cachedSnapshot: (program: Y1Program, data: Data)?
 
-    init(drill: Drill?, preset: Preset?, seed: Int, balls: Int?, live: Bool) {
+    init(drill: Drill?, preset: Preset?, seed: Int, workingCopy: Drill? = nil, balls: Int?, live: Bool) {
         self.drill = drill
         self.preset = preset
         plan = prepareTraining(drill, preset, seed: seed)
         self.seed = seed
+        self.workingCopy = workingCopy
         ballLimit = balls
         self.live = live
     }
@@ -44,6 +45,7 @@ final class SessionDetails {
         var steps = current.steps
         steps[index] = replacement
         edited = steps == source.steps ? nil : source.with { $0.steps = steps }
+        cachedSnapshot = nil
         editedPlan = edited.map { prepareTraining($0, preset, seed: seed) }
     }
 
@@ -58,17 +60,18 @@ final class SessionDetails {
         return made
     }
 
-    func addSoloProgress(_ count: Int, _ ms: Int) {
-        balls += count
-        elapsed += ms
+    func snapshot(_ program: Y1Program) -> Data? {
+        if let cachedSnapshot, cachedSnapshot.program == program { return cachedSnapshot.data }
+        guard let data = DrillSnapshot.played(edited ?? drill, preset, program: program, seed: seed)?.pack() else { return nil }
+        cachedSnapshot = (program, data)
+        return data
     }
 
-    func soloRecord(now: Int) -> SessionRecord? {
-        if balls == 0 { return nil }
-        return SessionRecord(name: drill?.name ?? preset?.name ?? "Drill", startedAt: started, endedAt: now, balls: balls, ms: elapsed,
-                             tags: drill?.tags ?? preset.map { BuiltInTags.of($0.id) } ?? [], training: false,
-                             sourceId: drill?.id ?? preset?.id)
+    func addSoloProgress(_ count: Int, _ ms: Int, _ at: Int, _ snapshot: Data) {
+        solo = (solo ?? Outing(trainingId: "", startedAt: at)).add("", balls: count, ms: ms, now: at, snapshot: snapshot)
     }
+
+    func soloRecord() -> SessionRecord? { solo?.soloRecord() }
 }
 
 struct EditorSnapshot: Codable, Equatable {
@@ -108,6 +111,8 @@ final class AppNavigation {
     var historyNotice: HistoryNotice?
     /// The last request to open My Drills, and the drill to open it at.
     private(set) var libraryVisit: LibraryVisit?
+    /// Changes when a recovered session opens over an editor, to build that editor again.
+    private(set) var editorVisit = 0
     /// Counts calibration shots sent, so the calibration screen can mark its current shot as launched.
     private(set) var calibrationShotSent = 0
     /// Route-scoped back handlers consulted by the navigation controller's swipe-back delegates.
@@ -305,12 +310,12 @@ final class AppNavigation {
         start(made)
     }
 
-    func openSession(_ request: SessionRequest, live: Bool, turn: Int = 0) {
+    func openSession(_ request: SessionRequest, live: Bool, turn: Int = 0, apply: Bool = true) {
         if !live && !Self.offlinePlayback { return }
         let replace = turn != 0
         dialog = nil
         if let trainingId = request.trainingId, !replace {
-            store.playOuting(trainingId, entryId: request.entryId, now: epochMillis())
+            store.playOuting(trainingId, entryId: request.entryId, now: epochMillis(), resume: true)
             store.select(trainingId)
             if case .playlist = path.last {} else { path.append(.playlist(trainingId: trainingId)) }
         }
@@ -323,14 +328,61 @@ final class AppNavigation {
         } else {
             path.append(.session(route))
         }
-        if live, case let .success(program) = details.plan.program { connection.apply(program) }
+        if live && apply, case let .success(program) = details.plan.program { connection.apply(program) }
+    }
+
+    var inSession: Bool {
+        if case .session = path.last { return true }
+        return false
+    }
+
+    /// Jumps back into a session that was left running on the Y1, without applying or warning again.
+    func recoverActiveSession(_ saved: ActiveSession) {
+        guard let model = connection.state.model, model == saved.sport.machine else { return }
+        if inSession { return }
+        openRecovered(saved)
+    }
+
+    func openRecovered(_ saved: ActiveSession) {
+        dialog = nil
+        // An editor can hold unsaved edits, so it stays open under the session. It only works in the sport it was opened in.
+        if store.sport == saved.sport, path.last?.editorId != nil {
+            // Building the screen again closes its dialogs and sheets, which would cover Pause. Its edits are kept by drill.
+            editorVisit += 1
+        } else {
+            if store.sport != saved.sport { store.chooseSport(saved.sport) }
+            if !path.isEmpty { path = [] }
+        }
+        let training = saved.trainingId.flatMap(store.training)
+        let entry = training.flatMap { store.itemsOf($0).first { $0.entry.id == saved.entryId } }
+        let request: SessionRequest
+        if let training, let entry {
+            request = SessionRequest(
+                drillId: entry.drill?.id,
+                presetId: entry.preset?.id,
+                seed: saved.seed,
+                inlineDrill: saved.inlineDrill,
+                trainingId: training.id,
+                entryId: entry.entry.id
+            )
+        } else {
+            let savedDrill = saved.inlineDrill ?? drill(saved.drillId)
+            let savedPreset = saved.presetId.flatMap(store.preset)
+            request = SessionRequest(
+                drillId: savedDrill?.id ?? (savedPreset == nil ? CUSTOM_ID : nil),
+                presetId: savedPreset?.id,
+                seed: saved.seed,
+                inlineDrill: saved.inlineDrill
+            )
+        }
+        openSession(request, live: true, apply: false)
     }
 
     private func makeSession(_ route: SessionRoute, inline: Drill?) -> SessionDetails {
         let preset = route.presetId.flatMap(store.preset)
         let balls = store.training(route.trainingId)?.entries.first { $0.id == route.entryId }?.balls
         return SessionDetails(drill: inline ?? drill(route.drillId) ?? preset?.drill, preset: preset, seed: route.seed,
-                              balls: balls, live: route.live)
+                              workingCopy: inline, balls: balls, live: route.live)
     }
 
     func session(_ route: SessionRoute) -> SessionDetails {

@@ -141,7 +141,7 @@ internal fun BasicShot.positions(random: Random, model: MachineModel, neo: Boole
 }
 
 internal fun BasicShot.entry(pan: Int, count: Int, index: Int, model: MachineModel, neo: Boolean = false): MachineVisit {
-    require(speed in (if (neo) ProgramLevels.neoSpeed else ProgramLevels.speed) && spin in ProgramLevels.spin && angle in ProgramLevels.angle &&
+    require(speed in (if (neo) ProgramLevels.neoSpeed else ProgramLevels.speed) && spin in ProgramLevels.spin && angle in ProgramLevels.fineAngle &&
         feed in ProgramLevels.feed && count in ProgramLevels.count) { "Check the settings for shot ${index + 1}." }
     val tables = model.tables
     val wheels = tables.wheelPair(speed, spin, neo)

@@ -1,17 +1,24 @@
 package y1.advanced.app.navigation
 
+import y1.advanced.app.data.ActiveSession
 import y1.advanced.app.data.AdvancedStore
 import y1.advanced.app.data.CUSTOM_ID
 import y1.advanced.app.data.SessionTraining
 import y1.advanced.app.data.Training
-import y1.advanced.app.data.cardDrill
+import y1.advanced.app.data.DrillSnapshot
+import y1.advanced.app.data.Welcome
+import y1.advanced.app.data.uniqueName
 import y1.advanced.app.data.selectionOf
 import y1.advanced.app.data.trainingSelection
 import y1.advanced.app.data.trainingsFor
 import y1.advanced.app.devtools.FeedTimingTest
 import y1.advanced.app.devtools.ShotRecorder
+import y1.advanced.app.machine.FeedState
+import y1.advanced.app.machine.NearbyY1
+import y1.advanced.app.machine.Radio
 import y1.advanced.app.machine.Y1Connection
 import y1.advanced.app.ui.calibration.CalibrationScreen
+import y1.advanced.app.ui.components.SaveDrillDialog
 import y1.advanced.app.ui.editor.CustomDestination
 import y1.advanced.app.ui.editor.EditorDestination
 import y1.advanced.app.ui.history.History
@@ -99,6 +106,44 @@ internal fun AdvancedApp(activity: ComponentActivity, store: AdvancedStore, conn
     val dialog = rememberSaveable(stateSaver = dialogSaver) { mutableStateOf<AppDialog?>(null) }
     val app = remember(nav, store, connection) { AdvancedNavigation(nav, store, connection, dialog) }
     val showWash by rememberUpdatedState(onWashVisible)
+    val currentEntry by nav.currentBackStackEntryFlow.collectAsState(nav.currentBackStackEntry)
+    val inSession = currentEntry?.destination?.hasRoute<Route.Session>() == true
+    var autoReconnectTried by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(connection.state.radio, store.welcome) {
+        if (autoReconnectTried || store.welcome != Welcome.Done) return@LaunchedEffect
+        if (inSession) { autoReconnectTried = true; return@LaunchedEffect }
+        store.expireActiveSession(System.currentTimeMillis())
+        val saved = store.activeSession
+        if (saved == null) { autoReconnectTried = true; return@LaunchedEffect }
+        if (connection.state.radio != Radio.On) return@LaunchedEffect
+        autoReconnectTried = true
+        if (connection.state.connected == null && connection.state.pending == null) {
+            connection.connectSilently(NearbyY1(saved.machineAddress, saved.machineName))
+        }
+    }
+    var recoveredFor by remember { mutableStateOf<String?>(null) }
+    val connectedName = connection.state.connected
+    val connectedAddress = connection.state.connectedAddress
+    val feedState = connection.state.feedReport.state
+    val idleConfirmed = feedState == FeedState.Idle && connection.control.idleCheckAt == null
+    LaunchedEffect(connectedName, connectedAddress, feedState, idleConfirmed, inSession) {
+        if (connectedName == null) {
+            recoveredFor = null
+            return@LaunchedEffect
+        }
+        store.expireActiveSession(System.currentTimeMillis())
+        val saved = store.activeSession ?: return@LaunchedEffect
+        if (idleConfirmed) {
+            if (saved.matches(connectedAddress, connectedName)) store.clearActiveSession()
+            return@LaunchedEffect
+        }
+        if (inSession || recoveredFor == connectedName) return@LaunchedEffect
+        if ((feedState == FeedState.Active || feedState == FeedState.Paused) &&
+            saved.matches(connectedAddress, connectedName) && store.welcome == Welcome.Done) {
+            recoveredFor = connectedName
+            app.recoverActiveSession(saved)
+        }
+    }
     LaunchedEffect(nav) {
         nav.currentBackStackEntryFlow.map { entry ->
             val dest = entry.destination
@@ -181,12 +226,16 @@ internal fun AdvancedApp(activity: ComponentActivity, store: AdvancedStore, conn
             val record = remember(entry) {
                 store.shownHistory.find { it.id == route.recordId } ?: store.history.find { it.id == route.recordId }
             }
-            val source = record?.takeUnless { it.training }?.sourceId
-            val drill = remember(source, store.drills, store.custom) { app.drill(source) }
-            val preset = remember(source, store.presets) {
-                if (drill == null) source?.let { id -> store.presets.find { it.id == id } } else null
+            var saving by rememberSaveable { mutableStateOf<String?>(null) }
+            saving?.let { packed ->
+                val copy = remember(packed) { DrillSnapshot.unpack(packed)?.drill }
+                if (copy != null) SaveDrillDialog(copy, uniqueName(copy.name, store.drills.map { it.name }),
+                    taken = { store.nameTaken(it, "") }, tagLibrary = store.tagLibrary, title = "Save as new drill",
+                    close = { saving = null }, save = {
+                        store.save(it.duplicate(it.name))
+                        saving = null
+                    })
             }
-            val shown = remember(drill, preset) { drill ?: preset?.cardDrill() }
             if (record == null) LaunchedEffect(entry) { if (nav.currentBackStackEntry == entry) app.back() }
             else TrainingSummary(record, store.sport, fresh = route.fresh, done = app::back,
                 delete = { store.removeRecord(record.id); app.back() },
@@ -196,7 +245,13 @@ internal fun AdvancedApp(activity: ComponentActivity, store: AdvancedStore, conn
                     store.addDrillsToTraining(listOf(record.id), training.id)
                     app.historyNotice = HistoryNotice("${record.name} added to ${training.name}", before)
                     app.back()
-                }, drill = shown, preset = preset, inlinePreview = store.inlineDrillPreview,
+                }, inlinePreview = store.inlineDrillPreview,
+                save = { saving = it },
+                replay = { snapshot ->
+                    // A replay owns a working copy. Editing it must never overwrite the library source.
+                    val copy = snapshot.drill.duplicate(snapshot.drill.name)
+                    app.start(app.request(copy, seed = snapshot.seed))
+                },
                 // History replaces the summary, so Back from History goes Home, as Done does.
                 history = { nav.navigate(Route.History) { popUpTo<Route.Home>() } })
         }
@@ -281,6 +336,29 @@ private fun AdvancedNavigation.SessionDestination(entry: NavBackStackEntry, rout
         store.outing?.let { it.trainingId == route.trainingId && it.entryId == route.entryId } == true
     val active = top == entry && valid
     LaunchedEffect(top, valid) { if (!valid && nav.currentBackStackEntry == entry) back() }
+    val machineName = connection.state.connected
+    val machineAddress = connection.state.connectedAddress
+    val feedState = connection.state.feedReport.state
+    val idleConfirmed = feedState == FeedState.Idle && connection.control.idleCheckAt == null
+    LaunchedEffect(active, live, machineName, machineAddress, feedState, idleConfirmed, edited, connection.control.y1Count) {
+        if (!active || !live || machineName == null || machineAddress == null) return@LaunchedEffect
+        if (feedState == FeedState.Active || feedState == FeedState.Paused) {
+            store.rememberActiveSession(ActiveSession(
+                sport = store.sport,
+                machineAddress = machineAddress,
+                machineName = machineName,
+                drillId = route.drillId,
+                presetId = route.presetId,
+                seed = route.seed,
+                inlineDrill = edited ?: session.workingCopy,
+                trainingId = route.trainingId,
+                entryId = route.entryId,
+                updatedAt = System.currentTimeMillis()
+            ))
+        } else if (idleConfirmed) {
+            store.clearActiveSession()
+        }
+    }
     // A release build never plays without the Y1, also not when a saved Preview route comes back.
     if (!live && !offlinePlayback) {
         LaunchedEffect(top) { if (nav.currentBackStackEntry == entry) back() }
@@ -301,7 +379,7 @@ private fun AdvancedNavigation.SessionDestination(entry: NavBackStackEntry, rout
         TrainingSession(model, plan.drill, factory, machine,
             back = {
                 if (nav.currentBackStackEntry == entry) {
-                    if (route.trainingId == null) session.soloRecord(System.currentTimeMillis())?.let {
+                    if (route.trainingId == null) session.soloRecord()?.let {
                         store.addRecord(it)
                         store.queueSupportPrompt()
                     }
@@ -333,10 +411,11 @@ private fun AdvancedNavigation.SessionDestination(entry: NavBackStackEntry, rout
             next = if (training != null && following != null) ({ if (nav.currentBackStackEntry == entry) turnDrill(route, live, 1) }) else null,
             previous = if (training != null && previous != null) ({ if (nav.currentBackStackEntry == entry) turnDrill(route, live, -1) }) else null,
             finish = if (training != null && index == items.lastIndex) ({ if (nav.currentBackStackEntry == entry) finishOuting() }) else null,
-            progress = when {
-                !active || !live -> null
-                training != null && item != null -> { count, ms -> store.addOutingProgress(training.id, item.entry.id, count, ms, System.currentTimeMillis()) }
-                else -> session::addSoloProgress
+            progress = if (!active || !live) null else progress@{ count, ms, at, program ->
+                val snapshot = session.snapshot(program) ?: return@progress
+                if (training != null && item != null)
+                    store.addOutingProgress(training.id, item.entry.id, count, ms, at, snapshot)
+                else session.addSoloProgress(count, ms, at, snapshot)
             })
     }
 }

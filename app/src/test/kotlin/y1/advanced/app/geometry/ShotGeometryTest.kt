@@ -8,6 +8,8 @@ import y1.advanced.app.data.RandomGraph
 import y1.advanced.app.data.RunMode
 import y1.advanced.app.data.Sport
 import y1.advanced.app.data.Step
+import y1.advanced.app.machine.MachineModel
+import y1.advanced.app.machine.MachineTables
 import y1.advanced.app.machine.ProgramLevels
 import y1.advanced.app.machine.machineProgram
 import y1.advanced.app.machine.testShotProgram
@@ -43,6 +45,30 @@ class ShotGeometryTest {
         }
     }
 
+    @Test fun fineStepsLieInProportionBetweenTheUsualOnesOnBothMachines() {
+        assertEquals(41, ProgramLevels.fineAim.size)
+        assertTrue(ProgramLevels.fineAim.containsAll(ProgramLevels.aim) && ProgramLevels.angle.all { it in ProgramLevels.fineAngle })
+        assertEquals(listOf(2100, 2075, 2050, 2025, 2000, 1975), listOf(0f, .5f, 1f, 1.5f, 2f, 2.5f).map { ShotGeometry.pan(it) })
+        assertEquals(listOf(1890, 1917, 1944, 1971, 1998, 2025), (25..30).map(MachineTables.Y1::elevation))
+        for (model in MachineModel.entries) {
+            val elevations = ProgramLevels.fineAngle.map(model.tables::elevation)
+            val pans = ProgramLevels.fineAim.map { model.tables.pan(it) }
+            assertEquals(model.tables.elevations, ProgramLevels.angle.map(model.tables::elevation))
+            assertTrue(elevations.zipWithNext().all { (a, b) -> b > a } && pans.zipWithNext().all { (a, b) -> b < a })
+            assertTrue(elevations.all { it in model.tables.elevationRange } && pans.all { it in model.tables.panRange })
+        }
+        assertThrows(IllegalArgumentException::class.java) { ShotGeometry.pan(.25f) }
+        val step = Step(3, angle = 27, aim = -3.5f)
+        val sent = machineProgram(Drill("Fine", steps = listOf(step)), null, 0).getOrThrow().entries.single()
+        assertEquals(listOf(2310, 1944), listOf(sent.pan, sent.elevation))
+        assertEquals(sent.copy(count = 1), testShotProgram(step, Sport.Tennis).getOrThrow().entries.single())
+        val lines = Drill("Lines", shot = BasicShot(angle = 27, runMode = RunMode.TWO_LINE, spread = 5.5f))
+        assertEquals(listOf(2430, 1805), machineProgram(lines, null, 0).getOrThrow().entries.map { it.pan })
+        // The drawn flight follows the fine values too.
+        val ends = (25..30).map { ShotGeometry.flight(10, it, 0f, 0, BagPosition.BASELINE).points.last().z }
+        assertTrue(ends.zipWithNext().all { (a, b) -> b - a in 0.15f..0.6f })
+    }
+
     @Test fun atTheBaselineTheBagStandsInsideTheCourt() {
         assertEquals(-TennisCourt.half, ShotGeometry.bagZ(BagPosition.BASELINE) - ShotGeometry.bagBack, .0001f)
         assertEquals(listOf(BagPosition.BASELINE, BagPosition.M1, BagPosition.M2, BagPosition.M3, BagPosition.M4, BagPosition.T),
@@ -61,6 +87,29 @@ class ShotGeometryTest {
         assertFalse(clear.landsShortOfNet)
         assertEquals(ShotGeometry.bagZ(BagPosition.M2), clear.points.first().z, .0001f)
         assertEquals(0f, clear.points.last().y, .0001f)
+    }
+
+    @Test fun aBallThatLandsPastTheNetBouncesOnceMoreAndLosesHeight() {
+        for (bag in listOf(BagPosition.M2, BagPosition.PADEL_M1, BagPosition.PICKLEBALL_BASELINE)) {
+            for (speed in ProgramLevels.speed) for (angle in ProgramLevels.angle) for (spin in ProgramLevels.spin) {
+                val shot = "${bag.name} speed $speed angle $angle spin $spin"
+                val flight = ShotGeometry.flight(speed, angle, 0f, spin, bag)
+                val after = ShotGeometry.afterBounce(flight, bag.sport)
+                if (flight.stopped || flight.landsShortOfNet) {
+                    assertNull(shot, after)
+                    continue
+                }
+                assertNotNull(shot, after)
+                assertEquals(shot, flight.points.last(), after!!.points.first())
+                assertTrue(shot, after.top.y > 0f && after.top.y < flight.points.maxOf { it.y })
+                if (bag.sport == Sport.Padel) {
+                    assertTrue(shot, after.points.all { abs(it.z) <= PadelCourt.half + .1f && abs(it.x) <= PadelCourt.halfWidth + .1f })
+                } else {
+                    assertEquals(shot, 0f, after.points.last().y, 0f)
+                    assertTrue(shot, after.points.last().z > after.points.first().z)
+                }
+            }
+        }
     }
 
     @Test fun everyReachableGridPositionCanBePlayedFromEachBagPositionWithEachSpin() {
@@ -99,6 +148,7 @@ class ShotGeometryTest {
         assertTrue(padelWidths.first() < padelWidths[2] && padelWidths.last() < padelWidths[2])
         // A half step takes the column nearer the centre.
         assertEquals(listOf(0, 1, 1, 2, 2, 2, 3, 3, 4), ProgramLevels.aim.map(CourtPosition::column))
+        assertEquals(listOf(0, 1, 1, 2, 2, 3, 3, 4), listOf(-8f, -7f, -3f, -2f, 2f, 3f, 7f, 8f).map(CourtPosition::column))
         for (sport in Sport.entries) {
             val rowBounds = CourtPosition.bounds(sport)
             for (position in CourtPosition.all) {

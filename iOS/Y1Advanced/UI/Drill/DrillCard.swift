@@ -607,7 +607,12 @@ struct DrillPreviewPanel: View {
     let inlinePreview: Bool
     var previewHeight: CGFloat = InlinePreviewHeight
     var alignment: HorizontalAlignment = .leading
+    var patternSeed: Int? = nil
+    var showNote = false
+    var showBag = false
     @State private var playing: PreviewVisit?
+    @State private var trailScrolls = false
+    @Environment(\.palette) private var palette
 
     var body: some View {
         let dynamic = drill.graph != nil
@@ -616,11 +621,40 @@ struct DrillPreviewPanel: View {
         let targets = cardTargets(drill)
         let previewShown = inlinePreview && drill.runnable
         let active = previewShown ? playing.flatMap { playingIndex($0, targets, dynamic) } : nil
+        let note = showNote ? drill.note : ""
+        let hasHeader = drill.shot != nil || !stats.isEmpty || !targets.isEmpty || dynamic
         VStack(alignment: alignment, spacing: 0) {
-            if !stats.isEmpty { StatsRow(stats: stats) }
-            else if !targets.isEmpty || dynamic { TargetTrail(targets: targets, dynamic: dynamic, active: active) }
+            if hasHeader {
+                WithDrillNote(name: drill.name.ifBlank("Untitled drill"), note: note,
+                              separator: !targets.isEmpty && trailScrolls) {
+                    if let mode = drill.shot?.runMode { SelectionStats(stats: stats, mode: mode) }
+                    else if !stats.isEmpty { StatsRow(stats: stats) }
+                    else if !targets.isEmpty || dynamic {
+                        TargetTrail(targets: targets, dynamic: dynamic, active: active, onScrollable: { trailScrolls = $0 })
+                    }
+                }
+            } else if !note.trimmed.isEmpty {
+                HStack {
+                    Spacer()
+                    DrillNoteButton(name: drill.name.ifBlank("Untitled drill"), note: note)
+                }
+            }
             if previewShown {
-                InlineDrillPreview(drill: drill, preset: preset, height: previewHeight) { playing = $0.visit }.padding(.top, SectionGap)
+                ZStack(alignment: .bottomLeading) {
+                    InlineDrillPreview(drill: drill, preset: preset, height: previewHeight, patternSeed: patternSeed) { playing = $0.visit }
+                    if showBag {
+                        BagPositionLine(position: drill.placement, customBag: drill.customBag, style: .Text)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(RoundedRectangle(cornerRadius: Radius.extraSmall, style: .continuous)
+                                .fill(palette.surface.opacity(0.88)))
+                            .padding(.leading, 10).padding(.bottom, 8).padding(.trailing, 10)
+                    }
+                }
+                .padding(.top, SectionGap)
+            } else if showBag {
+                BagPositionLine(position: drill.placement, customBag: drill.customBag, style: .Text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, SectionGap)
             }
         }
     }
@@ -630,6 +664,7 @@ struct InlineDrillPreview: View {
     let drill: Drill
     let preset: Preset?
     var height: CGFloat = InlinePreviewHeight
+    var patternSeed: Int? = nil
     let onShot: (PreviewShot) -> Void
     @State private var endless: EndlessPreview?
     @State private var shots: [PreviewShot] = []
@@ -654,6 +689,24 @@ struct InlineDrillPreview: View {
     private func load() {
         guard loadedFor != drill else { return }
         loadedFor = drill
+        if let seed = patternSeed, drill.graph != nil {
+            var random = KotlinRandom(seed: seed)
+            endless = nil
+            let loop = prepareTraining(drill, nil, seed: seed).drill
+            shots = loop.map { drillPreviewShots($0, &random) } ?? []
+            return
+        }
+        if let seed = patternSeed, let shot = drill.shot, shot.runMode.random {
+            var random = KotlinRandom(seed: seed)
+            let lanes = patternPreviewShots(shot, drill.placement, drill.customBag)
+            let visits = randomVisits(shot.randomAims(), &random)
+            shots = visits.flatMap { visit -> [PreviewShot] in
+                guard let lane = lanes.first(where: { $0.aim == visit.aim }) else { return [] }
+                return Array(repeating: lane, count: visit.count)
+            }
+            endless = nil
+            return
+        }
         let preview = endlessPreview(drill)
         endless = preview
         var random = KotlinRandom(seed: Int64.random(in: .min ... .max))

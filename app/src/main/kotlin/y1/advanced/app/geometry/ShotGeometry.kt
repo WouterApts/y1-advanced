@@ -196,9 +196,12 @@ internal class CourtPosition private constructor(val row: Int, val column: Int) 
             return List(columns + 1) { i -> net[i] + t * (base[i] - net[i]) }
         }
         fun column(x: Float, z: Float, sport: Sport) = columnBounds(sport, z).let { b -> (1 until columns).count { x >= b[it] } }
-        // A half step takes the column nearer the centre.
-        fun column(aim: Float) =
-            (aim.coerceIn(ProgramLevels.aim.first(), ProgramLevels.aim.last()) / ProgramLevels.neoAim.step).toInt() + columns / 2
+        // The nearest column. Halfway between two takes the one nearer the centre.
+        fun column(aim: Float): Int {
+            val level = aim.coerceIn(ProgramLevels.aim.first(), ProgramLevels.aim.last()) / ProgramLevels.neoAim.step
+            val steps = ceil(abs(level) - .5f).toInt()
+            return columns / 2 + if (level < 0) -steps else steps
+        }
         fun of(x: Float, z: Float, sport: Sport = Sport.Tennis) = all[row(z, sport) * columns + column(x, z, sport)]
     }
 }
@@ -206,9 +209,21 @@ internal class CourtPosition private constructor(val row: Int, val column: Int) 
 internal data class ShotFlight(val points: List<CourtPoint>, val netHit: Boolean, val wallHit: Boolean = false,
     val duration: Float = .9f,
     val modelled: Boolean = true,
-    val target: CourtPoint? = null) {
+    val target: CourtPoint? = null,
+    val impact: Impact? = null) {
     val stopped: Boolean get() = netHit || wallHit
     val landsShortOfNet: Boolean get() = !stopped && points.last().z <= 0f
+}
+
+/**
+ * How the ball meets the ground, in m/s. [topspin] is the speed of the ball's surface around its centre, and is negative
+ * for backspin.
+ */
+internal data class Impact(val vx: Double, val vy: Double, val vz: Double, val topspin: Double)
+
+/** The estimated flight from the first bounce to the second, evenly spaced in time. */
+internal data class AfterBounce(val points: List<CourtPoint>, val duration: Float) {
+    val top = points.maxBy { it.y }
 }
 
 /** Launch point in court metres, and yaw in radians before the pan. */
@@ -287,6 +302,8 @@ internal object ShotGeometry {
         val endTime: Double
         // Metres above the tape where the ball crosses the net, or infinity if it never reaches the net.
         val clearance: Double
+        // Null if the ball never reaches the ground.
+        val impact: Impact?
         fun point(t: Double): CourtPoint
     }
 
@@ -297,7 +314,7 @@ internal object ShotGeometry {
         val tables = sport.machine.tables
         val wheels = tables.wheelPair(speed.coerceIn(if (neo) ProgramLevels.neoSpeed else ProgramLevels.speed),
             spin.coerceIn(ProgramLevels.spin), neo)
-        val raw = tables.elevation(ProgramLevels.angle.minBy { abs(it - elevation) })
+        val raw = tables.elevation(elevation.coerceIn(ProgramLevels.fineAngle))
         return PhysicsTrajectory(wheels.first, wheels.second, raw, tables.pan(heading, neo), bag, customBag, profile,
             keepPath = keepPath)
     }
@@ -335,6 +352,8 @@ internal object ShotGeometry {
         override val wallHit: Boolean
         override val endTime: Double
         override var clearance = Double.POSITIVE_INFINITY
+            private set
+        override var impact: Impact? = null
             private set
 
         init {
@@ -415,6 +434,7 @@ internal object ShotGeometry {
                     val f = ground
                     keep(at(d + f * (nd - d), 0.0))
                     t += f * step
+                    impact = Impact(vd * side, vy, vd * ahead, -2 * lift / surface(sport).air)
                     break
                 }
                 d = nd
@@ -458,7 +478,78 @@ internal object ShotGeometry {
         sampled(PhysicsTrajectory(visit.wheelA, visit.wheelB, visit.elevation, visit.pan, bag, customBag, profile, walls))
 
     private fun sampled(path: Trajectory) =
-        ShotFlight(List(49) { i -> path.point(path.endTime * i / 48) }, path.hit, path.wallHit, path.endTime.toFloat())
+        ShotFlight(List(49) { i -> path.point(path.endTime * i / 48) }, path.hit, path.wallHit, path.endTime.toFloat(),
+            impact = path.impact)
+
+    /**
+     * How a ball bounces. These are typical values and not fitted: the shot recorder logs only where balls land.
+     * [bounce] is the part of the vertical speed that the ball keeps, from the drop test in each sport's ball rules.
+     * [air] is ρ·A / 2m, which links the ball's spin to its lift.
+     */
+    private class Surface(val bounce: Double, val friction: Double, val air: Double)
+    private val tennisSurface = Surface(bounce = .75, friction = .6, air = .0356)
+    private val padelSurface = Surface(bounce = .74, friction = .5, air = .0356)
+    private val pickleballSurface = Surface(bounce = .64, friction = .4, air = .103)
+    private fun surface(sport: Sport) = when (sport) {
+        Sport.Tennis -> tennisSurface
+        Sport.Padel -> padelSurface
+        Sport.Pickleball -> pickleballSurface
+    }
+
+    /**
+     * The flight after the bounce, or null if the ball doesn't land past the net. In padel the ball comes back off the
+     * glass, and the path ends where it leaves over the top.
+     */
+    fun afterBounce(flight: ShotFlight, sport: Sport): AfterBounce? {
+        val impact = flight.impact?.takeIf { !flight.stopped && !flight.landsShortOfNet } ?: return null
+        val surface = surface(sport)
+        val drag = modelFor(sport).drag
+        // The ground slows the bottom of the ball until it grips. What the ball loses in speed it gains in topspin.
+        val shell = 2.0 / 3 // moment of inertia of a hollow ball, over m·r²
+        val along = hypot(impact.vx, impact.vz)
+        val slip = along - impact.topspin
+        val grip = slip * shell / (1 + shell)
+        val most = surface.friction * (1 + surface.bounce) * abs(impact.vy)
+        val lost = grip.coerceIn(-most, most)
+        val kept = if (along > 1e-6) (along - lost) / along else 1.0
+        var lift = -surface.air / 2 * (impact.topspin + lost / shell)
+
+        val start = flight.points.last()
+        var x = start.x.toDouble(); var y = 0.0; var z = start.z.toDouble()
+        var vx = impact.vx * kept; var vy = -impact.vy * surface.bounce; var vz = impact.vz * kept
+        val dt = .002
+        val path = arrayListOf(start.copy(y = 0f))
+        while (path.size < 3000) {
+            val speed = sqrt(vx * vx + vy * vy + vz * vz)
+            val level = hypot(vx, vz)
+            val turn = if (level > 1e-6) lift * vy / level else 0.0
+            vx += (-drag * speed - turn) * vx * dt
+            vz += (-drag * speed - turn) * vz * dt
+            vy += (-gravity - drag * speed * vy + lift * level) * dt
+            val nz = z + vz * dt
+            if (z * nz < 0 && y <= netHeight(x.toFloat(), sport)) break
+            x += vx * dt; y += vy * dt; z = nz
+            if (sport == Sport.Padel) {
+                val side = abs(x) >= PadelCourt.halfWidth && x * vx > 0
+                val back = abs(z) >= PadelCourt.half && z * vz > 0
+                if (side || back) {
+                    if (y > PadelCourt.glassHeight) break
+                    vx *= if (side) -glassBounce else glassSlide
+                    vz *= if (back) -glassBounce else glassSlide
+                    // The spin now points across the new direction, so its small effect is left out.
+                    lift = 0.0
+                }
+            }
+            path += CourtPoint(x.toFloat(), y.toFloat().coerceAtLeast(0f), z.toFloat())
+            if (y <= 0) break
+        }
+        if (path.size < 2) return null
+        return AfterBounce(List(49) { path[it * path.lastIndex / 48] }, (path.lastIndex * dt).toFloat())
+    }
+
+    // The parts of the speed into the glass and along it that the ball keeps.
+    private const val glassBounce = .75
+    private const val glassSlide = .85
 
     // Prior and bounds for [speedScale, angleOffsetDeg, aimScale, aimOffsetDeg, spinScale].
     private val calibrationPrior = doubleArrayOf(1.0, 0.0, 1.0, 0.0, 1.0)

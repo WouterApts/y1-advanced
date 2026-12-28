@@ -22,6 +22,21 @@ class BackupTest {
         entries = listOf(TrainingEntry("d-one", "e3")),
         cover = "photo:local-only.jpg")
 
+    @Test fun onlyAFileWithFineStepsNeedsTheNewVersion() {
+        fun version(drill: Drill): Int {
+            val backup = buildBackup(Sport.Tennis, emptyList(), listOf(drill), emptyList(), emptySet(), setOf(drill.id))
+            assertEquals(listOf(drill), decodeBackup(encodeBackup(backup)).getOrThrow().drills)
+            return backup.version
+        }
+        val usual = Step(3, angle = 25, aim = 7.5f)
+        assertEquals(1, version(Drill("Usual", steps = listOf(Step(3), usual))))
+        assertEquals(2, version(Drill("Angle", steps = listOf(usual, usual.copy(angle = 27)))))
+        assertEquals(2, version(Drill("Aim", steps = listOf(usual.copy(aim = 7f)))))
+        assertEquals(1, version(Drill("Shot", shot = BasicShot(runMode = RunMode.TWO_LINE))))
+        assertEquals(2, version(Drill("Width", shot = BasicShot(runMode = RunMode.TWO_LINE, spread = 5.5f))))
+        assertEquals(2, version(Drill("Dynamic", graph = RandomGraph(listOf(DrillState(listOf(usual.copy(angle = 31)), 0f, 0f))))))
+    }
+
     @Test fun roundTripPreservesDrillsTrainingsCustomBagsAndArtCoversOnly() {
         val backup = buildBackup(
             sport = Sport.Tennis,
@@ -35,7 +50,7 @@ class BackupTest {
         val raw = encodeBackup(backup)
         val decoded = decodeBackup(raw).getOrThrow()
 
-        assertEquals(LibraryBackup.CurrentVersion, decoded.version)
+        assertEquals(1, decoded.version)
         assertEquals(Sport.Tennis, decoded.sport)
         assertEquals(2, decoded.trainings.size)
         assertEquals(CoverArt.ForehandMan.key, decoded.trainings[0].cover)

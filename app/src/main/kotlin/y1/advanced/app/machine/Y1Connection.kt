@@ -48,7 +48,7 @@ private fun ByteArray.hex() = joinToString(" ") { "%02x".format(it) }
 data class LinkState(
     val radio: Radio = Radio.Permission, val scanning: Boolean = false,
     val nearby: List<NearbyY1> = emptyList(), val pending: String? = null,
-    val connected: String? = null, val batteryPercent: Int? = null,
+    val connected: String? = null, val connectedAddress: String? = null, val batteryPercent: Int? = null,
     val message: String? = null, val feedReport: FeedReport = FeedReport(),
     val noBall: Boolean = false, val firmware: String? = null, val mtu: Int = 23,
     val model: MachineModel? = null,
@@ -66,15 +66,19 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
     internal var control by mutableStateOf(ControlState())
         private set
     private var polling = false
+    private var pollTimer: Runnable? = null
+    private var receivedStatus = false
     private var askedAgain = false
-    private var ownedAlert = false
+    private var staleAlert = false
     private val handler = Handler(Looper.getMainLooper())
     private var scanCallback: ScanCallback? = null
     private var gatt: BluetoothGatt? = null
+    private var silentConnect = false
+    private var connectTimeout: Runnable? = null
     private var readTimeout: Runnable? = null
     private var writeDelay: Runnable? = null
     private var delayStartedAt: Long? = null
-    private var retriedLeave = false
+    private var leavePauses = 0
     /** Called after the app has handled each event. */
     internal var events: ((Y1Event) -> Unit)? = null
     private val trafficDir = File(app.filesDir, "y1-traffic")
@@ -106,6 +110,7 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
     }
     fun search() {
         refresh()
+        if (silentConnect) disconnect()
         if (state.radio != Radio.On || gatt != null) return
         stopSearch()
         val scanner = adapter?.bluetoothLeScanner
@@ -149,13 +154,22 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
         scanCallback = null
         state = state.copy(scanning = false)
     }
-    fun connect(device: NearbyY1) {
+    fun connect(device: NearbyY1) = connect(device, silent = false)
+
+    /** Quietly reconnects on launch without disabling Connect or showing errors if the Y1 is off. */
+    fun connectSilently(device: NearbyY1) {
+        refresh()
+        if (state.radio != Radio.On || gatt != null) return
+        connect(device, silent = true)
+    }
+
+    private fun connect(device: NearbyY1, silent: Boolean) {
         disconnect()
         refresh()
         if (state.radio != Radio.On) return
-        state = state.copy(pending = device.name, message = null)
+        silentConnect = silent
+        state = state.copy(pending = if (silent) null else device.name, message = null)
         val callback = object : BluetoothGattCallback() {
-            private var receivedStatus = false
             private var awaitingMtu = false
             private var receivedAlert = false
 
@@ -194,9 +208,17 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
 
             private fun alert(value: ByteArray) {
                 noBallAlert(value)?.let {
-                    if (!it) ownedAlert = false else if (control.configured) ownedAlert = true
-                    state = state.copy(noBall = it)
-                    if (it && control.pending == Y1Command.TestPlay && !control.sent) advanceControl()
+                    if (!it) {
+                        staleAlert = false
+                        state = state.copy(noBall = false)
+                    } else if (state.connected == null && state.feedReport.state == FeedState.Active) {
+                        // A real empty-hopper alert stops the machine to Idle. An Active machine's latched 18 01 is stale.
+                        staleAlert = true
+                    } else {
+                        staleAlert = false
+                        state = state.copy(noBall = true)
+                        if (control.pending == Y1Command.TestPlay && !control.sent) advanceControl()
+                    }
                 }
             }
 
@@ -243,12 +265,17 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
                 val command = control.pending ?: return
                 if (!control.sent || control.acknowledged || c.uuid != btUuid(command.channel)) return
                 if (status != BluetoothGatt.GATT_SUCCESS) {
-                    fail(command.failure, "${command.name} write rejected ($status)")
+                    if (command == Y1Command.Acknowledge && !state.noBall) {
+                        staleAlert = false
+                        control = control.copy(pending = null, sent = false)
+                        clearReadTimeout()
+                        advanceControl()
+                    } else fail(command.failure, "${command.name} write rejected ($status)")
                     return
                 }
                 if (command == Y1Command.Acknowledge) {
                     state = state.copy(noBall = false)
-                    ownedAlert = false
+                    staleAlert = false
                 }
                 control = control.onWriteResponse(SystemClock.elapsedRealtime())
                 if (!control.sent) clearReadTimeout()
@@ -295,7 +322,14 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
                             // The answer to askForStatus. A command that was already sent keeps its own deadline.
                             if (!control.sent) clearReadTimeout()
                             polling = false
-                            if (status == BluetoothGatt.GATT_SUCCESS) report(value) else unreadable("read failed ($status)")
+                            if (receivedStatus && !control.statusUnclear) {
+                                // A notification overtook the read. Do not replace it with an older snapshot.
+                                advanceControl()
+                            } else {
+                                if (status == BluetoothGatt.GATT_SUCCESS) report(value) else unreadable("read failed ($status)")
+                                if (control.idleCheckAt != null && control.statusUnclear && control.leaving && control.pending == null)
+                                    control = control.stopUnconfirmed()
+                            }
                             askedAgain = control.statusUnclear
                             schedulePoll(g)
                             return@onGatt
@@ -313,7 +347,9 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
                             return@onGatt
                         }
                         if (!receivedAlert) alert(value)
-                        state = state.copy(pending = null, connected = device.name)
+                        clearConnectTimeout()
+                        silentConnect = false
+                        state = state.copy(pending = null, connected = device.name, connectedAddress = device.address)
                         val service = g.getService(btUuid("fff0"))
                         val active = state.feedReport.state == FeedState.Active
                         control = ControlState(lastBallAt = if (active) SystemClock.elapsedRealtime() else null,
@@ -346,8 +382,13 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
             val connection = adapter?.getRemoteDevice(device.address)?.connectGatt(app, false, callback, BluetoothDevice.TRANSPORT_LE)
             gatt = connection
             if (connection == null) fail("Could not open the Bluetooth connection.")
-            else handler.postDelayed({ if (gatt === connection && state.pending != null) fail("Connection timed out.") }, 15000)
-        } catch (_: SecurityException) { fail("Nearby devices permission is required."); refresh() }
+            else {
+                val deadline = Runnable { if (gatt === connection && state.connected == null) fail("Connection timed out.") }
+                connectTimeout = deadline
+                handler.postDelayed(deadline, if (silent) 5000L else 15000L)
+            }
+        } catch (_: IllegalArgumentException) { fail("Could not open the Bluetooth connection.") }
+        catch (_: SecurityException) { fail("Nearby devices permission is required."); refresh() }
     }
     private fun onGatt(g: BluetoothGatt, block: () -> Unit) {
         handler.post { if (gatt === g) try { block() } catch (_: SecurityException) { disconnect(); refresh() } }
@@ -435,7 +476,8 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
     }
 
     internal fun leaveSession() {
-        retriedLeave = false
+        // A paused machine needs at most one recovery Pause if it starts feeding during Exit.
+        leavePauses = if (state.feedReport.state == FeedState.Paused || control.pending == Y1Command.Pause && control.sent) 1 else 0
         control = control.copy(leaving = true)
         advanceControl()
     }
@@ -452,8 +494,14 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissNoBall() {
-        if (ownedAlert && control.available) request(Y1Command.Acknowledge)
-        else state = state.copy(noBall = false)
+        if (!state.noBall) return
+        if (!control.available) { state = state.copy(noBall = false); return }
+        if (control.permits(Y1Command.Acknowledge, state.feedReport.state, state.noBall)) {
+            request(Y1Command.Acknowledge)
+        } else {
+            staleAlert = true
+            state = state.copy(noBall = false)
+        }
     }
 
     private fun advanceControl() {
@@ -466,26 +514,39 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
             clearReadTimeout()
             val leaving = control.leaving
             control = control.stopUnconfirmed().copy(lastBallAt = SystemClock.elapsedRealtime())
-            if (!leaving || retriedLeave) return
-            retriedLeave = true
+            if (!leaving) return
             control = control.copy(leaving = true)
         }
+        if (control.canRetryPause) control = control.retryPauseIfNeeded(feed)
         if (control.pending == null) {
             clearReadTimeout()
             clearWriteDelay()
-            if (!control.leaving) return
-            if (feed == FeedState.Idle && !control.configured) return
-            val next = control.stopCommand(feed)
-            if (next == null || !control.available) {
-                control = control.stopUnconfirmed()
+            if (control.idleCheckAt != null) {
+                schedulePoll(g)
                 return
             }
-            control = control.begin(next, feed, state.noBall)
+            if (!control.leaving) {
+                if (staleAlert && control.available) control = control.copy(pending = Y1Command.Acknowledge)
+                else return
+            } else {
+                if (feed == FeedState.Idle && !control.configured) return
+                val next = control.stopCommand(feed)
+                if (next == null || !control.available) {
+                    control = control.stopUnconfirmed()
+                    return
+                }
+                control = control.begin(next, feed, state.noBall)
+            }
         }
         val command = control.pending ?: return
         if (control.sent) return
+        if (command == Y1Command.Pause && control.leaving && leavePauses >= 2) {
+            control = control.stopUnconfirmed()
+            return
+        }
         val beforeCommand = control.beforeWrite()
-        if (!beforeCommand.permits(command, state.feedReport.state, state.noBall)) {
+        val alert = if (command == Y1Command.Acknowledge) state.noBall || staleAlert else state.noBall
+        if (!beforeCommand.permits(command, state.feedReport.state, alert)) {
             clearWriteDelay()
             if (command.isTest) testShotError = "Test shot cancelled. Check the Y1 and try again."
             control = beforeCommand
@@ -516,13 +577,17 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
         }.getOrNull() == BluetoothStatusCodes.SUCCESS
         if (!started) { fail(command.failure, "could not send ${command.name}"); return }
         control = control.copy(sent = true)
+        if (command == Y1Command.Pause && control.leaving) leavePauses++
         trace("write ${command.name} ${command.channel} ${payload.hex()}")
         events?.invoke(Y1Event.Wrote(at, command, payload))
         armTimeout(g, command.failure, "${command.name} not confirmed")
     }
 
     private fun schedulePoll(g: BluetoothGatt) {
-        handler.postDelayed({ if (gatt === g) poll(g) }, 5000)
+        pollTimer?.let(handler::removeCallbacks)
+        val task = Runnable { if (gatt === g) poll(g) }
+        pollTimer = task
+        handler.postDelayed(task, control.pollDelayMs(SystemClock.elapsedRealtime()))
     }
 
     // The last state that could be read still stands, so a feeding machine keeps its Pause button.
@@ -534,8 +599,10 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
 
     // The Y1 only reports changes, so a paused or idle one would not repeat a status that could not be read.
     private fun askForStatus(g: BluetoothGatt) {
+        receivedStatus = false
         val status = g.getService(btUuid("fff0"))?.getCharacteristic(btUuid("fff2"))
         if (status == null || !runCatching { g.readCharacteristic(status) }.getOrDefault(false)) {
+            if (control.idleCheckAt != null) control = control.onUnreadable().stopUnconfirmed()
             schedulePoll(g)
             return
         }
@@ -544,11 +611,9 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
     }
 
     private fun poll(g: BluetoothGatt) {
-        // Take turns with the battery, in case the status stays unreadable. A command that the Y1 has acknowledged
-        // still waits for its status, so ask then too.
-        val ask = control.statusUnclear && (control.acknowledged || control.pending == null && !askedAgain)
-        if (ask && !polling) { askForStatus(g); return }
-        if (control.pending != null || polling) { schedulePoll(g); return }
+        if (polling) return
+        if (control.needsStatusRead(askedAgain)) { askForStatus(g); return }
+        if (control.pending != null) { schedulePoll(g); return }
         askedAgain = false
         val battery = g.getService(btUuid("180f"))?.getCharacteristic(btUuid("2a19"))
         if (battery == null) {
@@ -580,6 +645,10 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
         readTimeout = deadline
         handler.postDelayed(deadline, 12000)
     }
+    private fun clearConnectTimeout() {
+        connectTimeout?.let(handler::removeCallbacks)
+        connectTimeout = null
+    }
     private fun clearReadTimeout() {
         readTimeout?.let(handler::removeCallbacks)
         readTimeout = null
@@ -602,23 +671,29 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
         detail?.let { Log.w(LogTag, it) }
         trace("fail \"$message\"${detail?.let { " ($it)" }.orEmpty()}")
         val stopping = control.leaving || control.pending == Y1Command.Pause || control.pending == Y1Command.Exit
+        val silent = silentConnect
         disconnect()
-        state = state.copy(message = if (stopping) StopWarning else message)
+        if (!silent) state = state.copy(message = if (stopping) StopWarning else message)
     }
     fun disconnect() {
         stopSearch()
+        clearConnectTimeout()
         clearReadTimeout()
         clearWriteDelay()
+        pollTimer?.let(handler::removeCallbacks)
+        pollTimer = null
+        silentConnect = false
+        receivedStatus = false
         polling = false
         askedAgain = false
-        ownedAlert = false
+        staleAlert = false
         if (control.pending?.isTest == true) testShotError = "Test shot unconfirmed. Check the Y1 before trying again."
         control = ControlState()
         val old = gatt
         gatt = null
         runCatching { old?.disconnect() }
         runCatching { old?.close() }
-        state = state.copy(connected = null, pending = null, nearby = emptyList(), message = null,
+        state = state.copy(connected = null, connectedAddress = null, pending = null, nearby = emptyList(), message = null,
             feedReport = state.feedReport.update(FeedState.Unknown, SystemClock.elapsedRealtime()),
             batteryPercent = null, batteryMissing = false, noBall = false, firmware = null, mtu = 23, model = null)
     }

@@ -10,6 +10,10 @@ enum ProgramLevels {
     static let neoAimFirst = -10
     static let neoAimStep = 5
     static let aim: [Float] = (0..<9).map { -10 + 2.5 * Float($0) }
+    /// Every angle and aim a shot can have. `angle` and `aim` are the usual steps; the sliders reach these on request.
+    static let fineAngle = 5...60
+    static let fineAim: [Float] = (0..<41).map { -10 + fineAimStep * Float($0) }
+    static let fineAimStep: Float = 0.5
     static let interval = 1...10
     static let feed = 1...10
     static let spin = -2...2
@@ -27,7 +31,7 @@ enum ProgramLevels {
         step.with {
             $0.count = step.count.clamped(to: count)
             $0.speed = step.speed.clamped(to: speed)
-            $0.angle = angle.min { abs($0 - step.angle) < abs($1 - step.angle) }!
+            $0.angle = step.angle.clamped(to: fineAngle)
             $0.interval = step.interval.clamped(to: interval)
             $0.feed = step.feed.clamped(to: feed)
             $0.spin = step.spin.clamped(to: spin)

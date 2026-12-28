@@ -17,6 +17,7 @@ struct RandomShotDialog: View {
     var onTestShot: (Step) -> Void = { _ in }
     var testingShot = false
     var active = true
+    var tipShown: Binding<Bool> = .constant(false)
     var showConnections = false
     let close: (RandomGraph) -> Void
 
@@ -28,6 +29,8 @@ struct RandomShotDialog: View {
     @State private var extras: [String: Int]?
     @State private var chances: [(String, Int)]?
     @State private var showTotalError = false
+    @State private var fineAim = FineSteps.aim()
+    @State private var fineAngle = FineSteps.angle()
 
     var body: some View {
         let supported = ProgramLevels.supported(step)
@@ -97,7 +100,7 @@ struct RandomShotDialog: View {
                             chances = next
                         }
                     } else {
-                        ShotParameters(step: step, change: { changeShot($0) }) { slider, isSliding in
+                        ShotParameters(step: step, fineAim: fineAim, fineAngle: fineAngle, change: { changeShot($0) }) { slider, isSliding in
                             if isSliding && !sliding {
                                 settledSource = source
                                 settledTitle = title
@@ -131,6 +134,7 @@ struct RandomShotDialog: View {
         .frame(maxWidth: 580)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(palette.surface)
+        .fineStepsTip(fineAim, fineAngle, enabled: active && !showingConnections, shown: tipShown)
         .materialDialog(isPresented: $showTotalError) {
             AlertDialog(title: "Percentages must total 100%", text: { Text("The current total is \(total)%.") }) {
                 TextButton("Edit percentages") { showTotalError = false }

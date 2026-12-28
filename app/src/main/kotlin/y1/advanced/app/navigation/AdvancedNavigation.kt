@@ -1,7 +1,8 @@
 package y1.advanced.app.navigation
 
+import y1.advanced.app.data.ActiveSession
 import y1.advanced.app.data.AdvancedStore
-import y1.advanced.app.data.BuiltInTags
+import y1.advanced.app.data.Outing
 import y1.advanced.app.data.CUSTOM_ID
 import y1.advanced.app.data.Drill
 import y1.advanced.app.data.Preset
@@ -20,6 +21,7 @@ import y1.advanced.app.machine.machine
 import y1.advanced.app.machine.testShotProgram
 import y1.advanced.app.ui.history.HistoryNotice
 import y1.advanced.app.ui.session.prepareTraining
+import y1.advanced.app.ui.session.playedSnapshot
 import y1.advanced.app.ui.training.PlaylistMode
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
@@ -97,8 +99,8 @@ internal val screenJson = Json { ignoreUnknownKeys = true; encodeDefaults = true
 
 internal const val PresetDetailKey = "presetDetail"
 
-internal class SessionDetails(private val saved: SavedStateHandle, val drill: Drill?, val preset: Preset?, seed: Long,
-    workingCopy: Drill?, balls: Int?) : ViewModel() {
+internal class SessionDetails(private val saved: SavedStateHandle, val drill: Drill?, val preset: Preset?, private val seed: Long,
+    val workingCopy: Drill?, balls: Int?) : ViewModel() {
     init {
         if (workingCopy != null) saved.setSavedStateProvider("workingCopy") {
             bundleOf("drill" to screenJson.encodeToString(Drill.serializer(), workingCopy))
@@ -126,24 +128,33 @@ internal class SessionDetails(private val saved: SavedStateHandle, val drill: Dr
             step.angle == initial.angle && step.spin == initial.spin) initial.copy(count = step.count, feed = step.feed)
         else step
         val steps = current.steps.toMutableList().apply { set(index, replacement) }
+        cachedSnapshot = null
         edited = if (steps == source.steps) null else source.copy(steps = steps)
     }
 
-    private val started = saved.get<Long>("started") ?: System.currentTimeMillis().also { saved["started"] = it }
+    private var cachedSnapshot: Pair<Y1Program, String>? = null
+
+    fun snapshot(program: Y1Program): String? {
+        cachedSnapshot?.let { (previous, packed) -> if (previous == program) return packed }
+        val packed = playedSnapshot(edited ?: drill, preset, program, seed)?.pack() ?: return null
+        cachedSnapshot = program to packed
+        return packed
+    }
+
+    private var solo = saved.remove<Bundle>("solo")?.getString("progress")?.let { screenJson.decodeFromString<Outing>(it) }
+    init {
+        saved.setSavedStateProvider("solo") {
+            bundleOf("progress" to solo?.let { screenJson.encodeToString(Outing.serializer(), it) })
+        }
+    }
     val ballLimit = saved.getStateFlow("ballLimit", balls)
     fun changeBallLimit(limit: Int?) { saved["ballLimit"] = limit }
 
-    fun addSoloProgress(balls: Int, ms: Long) {
-        saved["balls"] = (saved.get<Int>("balls") ?: 0) + balls
-        saved["elapsed"] = (saved.get<Long>("elapsed") ?: 0) + ms
+    fun addSoloProgress(balls: Int, ms: Long, at: Long, snapshot: String) {
+        solo = (solo ?: Outing("", startedAt = at)).add("", balls, ms, at, snapshot)
     }
 
-    fun soloRecord(now: Long): SessionRecord? {
-        val balls = saved.get<Int>("balls") ?: return null
-        if (balls == 0) return null
-        return SessionRecord(drill?.name ?: preset?.name ?: "Drill", started, now, balls, saved["elapsed"] ?: 0L,
-            drill?.tags ?: preset?.let { BuiltInTags.of(it.id) }.orEmpty(), training = false, sourceId = drill?.id ?: preset?.id)
-    }
+    fun soloRecord(): SessionRecord? = solo?.soloRecord()
 }
 
 /** Moves between screens, and runs the steps before a session: connecting, the danger warning and the upload. */
@@ -275,12 +286,12 @@ internal class AdvancedNavigation(val nav: NavHostController, val store: Advance
         start(request(item?.drill, item?.preset?.id).copy(trainingId = training.id, entryId = item?.entry?.id))
     }
 
-    fun openSession(request: SessionRequest, live: Boolean, turn: Int = 0) {
+    fun openSession(request: SessionRequest, live: Boolean, turn: Int = 0, apply: Boolean = true) {
         if (!live && !offlinePlayback) return
         val replace = turn != 0
         dialog = null
         if (request.trainingId != null && !replace) {
-            store.playOuting(request.trainingId, request.entryId, System.currentTimeMillis())
+            store.playOuting(request.trainingId, request.entryId, System.currentTimeMillis(), resume = true)
             store.select(request.trainingId)
         }
         if (request.trainingId != null && !replace && nav.currentDestination?.hasRoute<Route.Playlist>() != true) {
@@ -293,9 +304,45 @@ internal class AdvancedNavigation(val nav: NavHostController, val store: Advance
         }
         val entry = requireNotNull(nav.currentBackStackEntry)
         val session = sessionDetails(entry, route, request.inlineDrill)
-        if (live) session.plan.program.getOrNull()?.let(connection::apply)
+        if (live && apply) session.plan.program.getOrNull()?.let(connection::apply)
         // After its session, Back reopens the built-in's detail. Cancelling the prompt leaves the detail closed.
         if (library != null) library.savedStateHandle[PresetDetailKey] = request.presetId
+    }
+
+    /** Jumps back into a session that was left running on the Y1, without applying or warning again. */
+    fun recoverActiveSession(saved: ActiveSession) {
+        val model = connection.state.model ?: return
+        if (saved.sport !in model.sports) return
+        if (nav.currentDestination?.hasRoute<Route.Session>() == true) return
+        dialog = null
+        val screen = nav.currentDestination
+        // An editor can hold unsaved edits, so it stays open under the session. It only works in the sport it was opened in.
+        val keepEditor = store.sport == saved.sport &&
+            (screen?.hasRoute<Route.Editor>() == true || screen?.hasRoute<Route.Custom>() == true)
+        if (store.sport != saved.sport) store.chooseSport(saved.sport)
+        if (!keepEditor && screen?.hasRoute<Route.Home>() != true) nav.popBackStack<Route.Home>(inclusive = false)
+        val training = saved.trainingId?.let(store::training)
+        val entry = training?.let { t -> store.itemsOf(t).find { it.entry.id == saved.entryId } }
+        val request = if (training != null && entry != null) {
+            SessionRequest(
+                drillId = entry.drill?.id,
+                presetId = entry.preset?.id,
+                seed = saved.seed,
+                inlineDrill = saved.inlineDrill,
+                trainingId = training.id,
+                entryId = entry.entry.id
+            )
+        } else {
+            val savedDrill = saved.inlineDrill ?: drill(saved.drillId)
+            val savedPreset = saved.presetId?.let { id -> store.presets.find { it.id == id } }
+            SessionRequest(
+                drillId = savedDrill?.id ?: if (savedPreset == null) CUSTOM_ID else null,
+                presetId = savedPreset?.id,
+                seed = saved.seed,
+                inlineDrill = saved.inlineDrill
+            )
+        }
+        openSession(request, live = true, apply = false)
     }
 
     fun sessionDetails(entry: NavBackStackEntry, route: Route.Session, workingCopy: Drill? = null): SessionDetails {

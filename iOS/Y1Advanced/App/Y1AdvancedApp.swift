@@ -45,6 +45,7 @@ private struct AppContent: View {
             .environment(\.bluetoothAccess, BluetoothAccess(request: model.transport.requestAccess,
                                                             denied: { model.transport.accessDenied }))
             .environment(\.feedSeconds, store.feedSeconds)
+            .environment(\.fineTip, FineTip(due: store.fineTipDue, seen: store.markFineTipSeen))
             // Android draws the app in its light theme only.
             .advancedTheme(mode: "Light", sport: store.sport, kitchenStyle: store.kitchenStyle)
             .preferredColorScheme(.light)

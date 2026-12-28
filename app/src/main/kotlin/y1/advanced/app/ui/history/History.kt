@@ -3,13 +3,20 @@ package y1.advanced.app.ui.history
 import y1.advanced.app.ui.theme.easedVerticalGradient
 import y1.advanced.app.R
 import y1.advanced.app.data.BallsPoint
+import y1.advanced.app.data.ChartDateTick
 import y1.advanced.app.data.CoverArt
+import y1.advanced.app.data.DateTickStyle
+import y1.advanced.app.data.HistoryRange
 import y1.advanced.app.data.SessionRecord
 import y1.advanced.app.data.Sport
 import y1.advanced.app.data.ballTicks
 import y1.advanced.app.data.ballsOverTime
+import y1.advanced.app.data.chartDateTicks
 import y1.advanced.app.data.coverOf
 import y1.advanced.app.data.day
+import y1.advanced.app.data.durationText
+import y1.advanced.app.data.inRange
+import y1.advanced.app.data.overviewDurationText
 import y1.advanced.app.data.totals
 import y1.advanced.app.data.trainingsForAll
 import y1.advanced.app.ui.components.AdvancedIcons
@@ -64,6 +71,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.outlined.SportsBaseball
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.*
@@ -215,7 +224,8 @@ internal fun History(records: List<SessionRecord>, sport: Sport, notice: History
                 }
                 item(key = "totals") {
                     StatsBand(listOf(AnnotatedString("%,d".format(totals.balls)) to "Balls",
-                        timeValue(totals.ms) to "Play time", timeValue(totals.totalMs) to "Total time"))
+                        timeValue(overviewDurationText(totals.ms, showHours = chosen == null)) to "Play time",
+                        timeValue(overviewDurationText(totals.totalMs, showHours = chosen == null)) to "Session time"))
                 }
                 if (shown.isEmpty()) item(key = "empty") {
                     Text(if (records.isEmpty()) "No sessions yet" else "No sessions",
@@ -247,15 +257,20 @@ internal fun History(records: List<SessionRecord>, sport: Sport, notice: History
                 }
             }
             AnimatedVisibility(selecting, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 18.dp, top = 12.dp, bottom = 16.dp).heightIn(min = 60.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    IconButton(::deleteSelected, Modifier.size(56.dp), enabled = chosenRecords.isNotEmpty()) {
-                        Icon(AdvancedIcons.Trash, "Delete selected")
-                    }
-                    if (trainings.isNotEmpty()) {
-                        SecondaryButton("Add to completed training", { addingSheet = true }, Modifier.weight(1f), minHeight = 60.dp,
-                            edge = BorderStroke(1.dp, colors.footButtonEdge)) {
-                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null)
+                Column(Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = colors.outlineVariant)
+                    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 18.dp, top = 12.dp, bottom = 16.dp).heightIn(min = 60.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        IconButton(::deleteSelected, Modifier.size(56.dp), enabled = chosenRecords.isNotEmpty(),
+                            colors = IconButtonDefaults.iconButtonColors(contentColor = colors.primary,
+                                disabledContentColor = colors.primary.copy(alpha = .38f))) {
+                            Icon(AdvancedIcons.Trash, "Delete selected")
+                        }
+                        if (trainings.isNotEmpty()) {
+                            SecondaryButton("Add to completed training", { addingSheet = true }, Modifier.weight(1f), minHeight = 60.dp,
+                                edge = BorderStroke(1.dp, colors.footButtonEdge)) {
+                                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null)
+                            }
                         }
                     }
                 }
@@ -388,7 +403,7 @@ private fun StatsBand(stats: List<Pair<AnnotatedString, String>>) {
 @Composable
 private fun TotalStat(value: AnnotatedString, label: String, modifier: Modifier) {
     Column(modifier.semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = NumberStyle.Total, maxLines = 1)
+        HistoryNumber(value, NumberStyle.Total)
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
@@ -437,23 +452,83 @@ private fun HistoryRow(record: SessionRecord, sport: Sport, selecting: Boolean, 
 @Composable
 private fun AllTime(records: List<SessionRecord>, today: LocalDate, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
-    val points = remember(records) { records.ballsOverTime() }
-    val totals = remember(records) { records.totals() }
+    val allPoints = remember(records) { records.ballsOverTime() }
+    var range by rememberSaveable { mutableStateOf(HistoryRange.All) }
+    val filtered = remember(records, range, today) { records.inRange(range, today) }
+    val points = remember(filtered) { filtered.ballsOverTime() }
+    val totals = remember(filtered) { filtered.totals() }
     val scroll = rememberScrollState()
     Column(modifier.fillMaxWidth().verticalScroll(scroll).padding(bottom = 24.dp)) {
-        if (points.isEmpty()) {
+        if (allPoints.isEmpty()) {
             Text("No sessions yet", Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
                 style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
             return@Column
         }
-        BallsChart(points, today, canScroll = scroll.maxValue > 0) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TotalStat(timeValue(totals.ms), "Play time", Modifier.weight(1f))
-                TotalStat(timeValue(totals.totalMs), "Total time", Modifier.weight(1f))
-                TotalStat(AnnotatedString("${points.size}"), "Days played", Modifier.weight(1f))
+        val startDay = range.startDay(today) ?: allPoints.first().day
+        val lastDay = maxOf(today, points.lastOrNull()?.day ?: today)
+        val rangeLabel = remember(startDay, lastDay, today) {
+            val startText = (if (startDay.year == today.year) ShortDay else ShortDayYear).format(startDay)
+            val endText = if (lastDay == today) "Today" else (if (lastDay.year == today.year) ShortDay else ShortDayYear).format(lastDay)
+            "$startText – $endText"
+        }
+        Column(Modifier.fillMaxWidth().background(colors.surface)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(rangeLabel, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                HistoryRangePicker(range) { range = it }
+            }
+            if (points.isEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("0", style = NumberStyle.Giant, color = colors.onSurface, maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Balls", style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
+                    Spacer(Modifier.height(18.dp))
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TotalStat(timeValue(overviewDurationText(0)), "Play time", Modifier.weight(1f))
+                        TotalStat(timeValue(overviewDurationText(0)), "Session time", Modifier.weight(1f))
+                        TotalStat(AnnotatedString("0"), "Days played", Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(24.dp))
+                    Text("No sessions in this period", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                }
+            } else {
+                BallsChart(points, startDay, today, rangeKey = range, canScroll = scroll.maxValue > 0) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TotalStat(timeValue(overviewDurationText(totals.ms)), "Play time", Modifier.weight(1f))
+                        TotalStat(timeValue(overviewDurationText(totals.totalMs)), "Session time", Modifier.weight(1f))
+                        TotalStat(AnnotatedString("${points.size}"), "Days played", Modifier.weight(1f))
+                    }
+                }
             }
         }
         HorizontalDivider(color = colors.outlineVariant)
+    }
+}
+
+@Composable
+private fun HistoryRangePicker(selected: HistoryRange, onSelect: (HistoryRange) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(Modifier.clip(CircleShape).background(colors.surfaceContainerLow)
+            .border(1.dp, colors.outlineVariant, CircleShape)
+            .clickable(role = Role.Button, onClickLabel = "Change time range") { open = true }
+            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(selected.label, style = MaterialTheme.typography.labelLarge, color = colors.onSurface, maxLines = 1)
+            Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+        }
+        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = colors.surface) {
+            HistoryRange.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label, style = MaterialTheme.typography.bodyMedium) },
+                    trailingIcon = if (option == selected) {
+                        { Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = colors.secondary) }
+                    } else null,
+                    onClick = { open = false; onSelect(option) })
+            }
+        }
     }
 }
 
@@ -486,8 +561,8 @@ private class BallsLine(private val points: List<LinePoint>) {
 }
 
 @Composable
-private fun BallsChart(points: List<BallsPoint>, today: LocalDate, canScroll: Boolean = false,
-    details: @Composable () -> Unit) {
+private fun BallsChart(points: List<BallsPoint>, startDay: LocalDate, today: LocalDate, rangeKey: HistoryRange,
+    canScroll: Boolean = false, details: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val density = LocalDensity.current
@@ -496,7 +571,7 @@ private fun BallsChart(points: List<BallsPoint>, today: LocalDate, canScroll: Bo
     val measurer = rememberTextMeasurer()
     val ball = painterResource(LocalSport.current.ballMark)
     val total = points.last().total
-    val first = points.first().day
+    val first = minOf(startDay, points.first().day)
     val last = maxOf(today, points.last().day)
     val days = ChronoUnit.DAYS.between(first, last) + 1
     val ticks = remember(total) { ballTicks(total) }
@@ -505,24 +580,35 @@ private fun BallsChart(points: List<BallsPoint>, today: LocalDate, canScroll: Bo
     val tickTexts = remember(ticks, axisStyle) {
         ticks.map { measurer.measure(tickText(it, compact = top >= 10_000), axisStyle) }
     }
-    val startText = remember(first, today, axisStyle) {
-        measurer.measure((if (first.year == today.year) ShortDay else ShortDayYear).format(first), axisStyle)
+    val endLabel = remember(last, today) {
+        if (last == today) "Today" else (if (last.year == today.year) ShortDay else ShortDayYear).format(last)
     }
-    val endText = remember(axisStyle) { measurer.measure("Today", axisStyle) }
+    val endText = remember(endLabel, axisStyle) { measurer.measure(endLabel, axisStyle) }
     var chartSize by remember { mutableStateOf(IntSize.Zero) }
     var scrub by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(rangeKey) { scrub = null }
     val ballPx = with(density) { BallSize.toPx() }
     val ringPx = with(density) { 2.dp.toPx() }
+    val tickMarkPx = with(density) { 4.dp.toPx() }
+    val labelGapPx = with(density) { 10.dp.toPx() }
+    val minTickStepPx = with(density) { 56.dp.toPx() }
     val left = tickTexts.maxOf { it.size.width } + with(density) { 8.dp.toPx() }
     val plotTop = ballPx / 2 + ringPx
-    val bottom = chartSize.height - endText.size.height - with(density) { 6.dp.toPx() }
-    fun xOf(day: LocalDate): Float {
-        val right = chartSize.width - ballPx / 2 - ringPx
-        return left + (right - left) * (ChronoUnit.DAYS.between(first, day) + 1) / days
+    val bottom = chartSize.height - endText.size.height - tickMarkPx - with(density) { 4.dp.toPx() }
+    val plotRight = (chartSize.width - ballPx / 2 - ringPx).coerceAtLeast(left)
+    val maxDateTicks = if (plotRight > left) ((plotRight - left) / minTickStepPx).toInt().coerceIn(3, 6) else 5
+    val dateTicks = remember(first, last, maxDateTicks) { chartDateTicks(first, last, maxDateTicks) }
+    val dateTickTexts = remember(dateTicks, axisStyle) {
+        dateTicks.map { tick -> tick to measurer.measure(formatDateTick(tick), axisStyle) }
     }
+    fun xOf(day: LocalDate): Float =
+        left + (plotRight - left) * (ChronoUnit.DAYS.between(first, day) + 1) / days
     fun yOf(balls: Int) = bottom - (bottom - plotTop) * balls / top
-    val line = remember(points, chartSize, left, top, last) {
-        BallsLine(listOf(LinePoint(left, bottom, 0f)) + points.map { LinePoint(xOf(it.day), yOf(it.total), it.total.toFloat()) } +
+    val line = remember(points, chartSize, left, top, first, last) {
+        val lead = if (points.first().day.isAfter(first)) {
+            listOf(LinePoint(left, bottom, 0f), LinePoint(xOf(points.first().day.minusDays(1)), bottom, 0f))
+        } else listOf(LinePoint(left, bottom, 0f))
+        BallsLine(lead + points.map { LinePoint(xOf(it.day), yOf(it.total), it.total.toFloat()) } +
             LinePoint(xOf(last), yOf(total), total.toFloat()))
     }
     val reveal = remember { Animatable(0f) }
@@ -542,7 +628,7 @@ private fun BallsChart(points: List<BallsPoint>, today: LocalDate, canScroll: Bo
     val heat = heatAnimation.value
     val pageCanScroll by rememberUpdatedState(canScroll)
     val description = "${"%,d".format(total)} balls since ${DayFormat.format(first)}"
-    Column(Modifier.fillMaxWidth().background(colors.surface).padding(top = 22.dp, bottom = 12.dp),
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text("%,d".format(shown.roundToInt()),
             Modifier.graphicsLayer {
@@ -591,8 +677,22 @@ private fun BallsChart(points: List<BallsPoint>, today: LocalDate, canScroll: Bo
                 val text = tickTexts[i]
                 drawText(text, topLeft = Offset(left - 8.dp.toPx() - text.size.width, y - text.size.height / 2))
             }
-            drawText(startText, topLeft = Offset(left, size.height - startText.size.height))
-            drawText(endText, topLeft = Offset(size.width - endText.size.width, size.height - endText.size.height))
+            val endLeft = size.width - endText.size.width
+            drawText(endText, topLeft = Offset(endLeft, size.height - endText.size.height))
+            var lastRight = Float.NEGATIVE_INFINITY
+            dateTickTexts.forEachIndexed { i, (tick, text) ->
+                if (tick.day == last) return@forEachIndexed
+                val tickX = left + (plotRight - left) * ChronoUnit.DAYS.between(first, tick.day) / days
+                val labelLeft = if (i == 0 && tick.day == first) left else (tickX - text.size.width / 2f).coerceAtLeast(left)
+                val labelRight = labelLeft + text.size.width
+                if (labelLeft < lastRight + labelGapPx) return@forEachIndexed
+                if (labelRight + labelGapPx > endLeft) return@forEachIndexed
+                if (tickX > left + 1f) {
+                    drawLine(colors.outlineVariant, Offset(tickX, bottom), Offset(tickX, bottom + tickMarkPx), 1.dp.toPx())
+                }
+                drawText(text, topLeft = Offset(labelLeft, size.height - text.size.height))
+                lastRight = labelRight
+            }
             val path = Path().apply { line.trace(this) }
             val wash = Path().apply {
                 line.trace(this)
@@ -615,6 +715,13 @@ private fun BallsChart(points: List<BallsPoint>, today: LocalDate, canScroll: Bo
             translate(ballAt.x - ballPx / 2, ballAt.y - ballPx / 2) { with(ball) { draw(Size(ballPx, ballPx)) } }
         }
     }
+}
+
+private fun formatDateTick(tick: ChartDateTick): String = when (tick.style) {
+    DateTickStyle.DayMonth -> ShortDay.format(tick.day)
+    DateTickStyle.Month -> ShortMonth.format(tick.day)
+    DateTickStyle.MonthYear -> ShortMonthYear.format(tick.day)
+    DateTickStyle.Year -> tick.day.year.toString()
 }
 
 private const val RevealMillis = 1300
@@ -660,24 +767,28 @@ internal fun BallCount(balls: Int, modifier: Modifier = Modifier, style: TextSty
 @Composable
 internal fun PlayTime(ms: Long, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val minutes = minutesOf(ms)
-    Row(modifier.clearAndSetSemantics { contentDescription = "$minutes min play time" },
+    val time = durationText(ms)
+    Row(modifier.clearAndSetSemantics { contentDescription = "$time play time" },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End)) {
-        Text("$minutes min", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1)
+        Text(time, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1)
         Icon(Icons.Outlined.Timer, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
     }
 }
 
-internal fun minutesOf(ms: Long) = if (ms in 1 until 60_000) 1 else (ms / 60_000.0).roundToInt()
+internal fun timeValue(time: String): AnnotatedString = buildAnnotatedString {
+    time.forEach { char ->
+        if (char.isLetter()) withStyle(NumberStyle.Suffix) { append(char) } else append(char)
+    }
+}
 
-internal fun timeValue(ms: Long): AnnotatedString = buildAnnotatedString {
-    val minutes = minutesOf(ms)
-    if (minutes >= 60) {
-        append("${minutes / 60}")
-        withStyle(NumberStyle.Suffix) { append(" h ") }
-        append("${minutes % 60}")
-    } else append("$minutes")
-    withStyle(NumberStyle.Suffix) { append(" min") }
+@Composable
+internal fun HistoryNumber(value: AnnotatedString, style: TextStyle) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints {
+        val width = measurer.measure(value, style, maxLines = 1).size.width
+        val scale = (constraints.maxWidth.toFloat() / width).coerceAtMost(1f)
+        Text(value, style = style.copy(fontSize = style.fontSize * scale), maxLines = 1, softWrap = false)
+    }
 }
 
 internal fun dayHeading(day: LocalDate, today: LocalDate, withMonth: Boolean): String = when (day) {
@@ -693,6 +804,8 @@ private val MonthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDef
 private val DayFormat = DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault())
 private val ShortDay = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
 private val ShortDayYear = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
+private val ShortMonth = DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
+private val ShortMonthYear = DateTimeFormatter.ofPattern("MMM ''yy", Locale.getDefault())
 private val DayHeading = DateTimeFormatter.ofPattern("EEEE d", Locale.getDefault())
 private val DayMonthHeading = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())
 private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())

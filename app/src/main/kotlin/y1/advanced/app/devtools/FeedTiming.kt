@@ -232,7 +232,7 @@ internal fun FeedTimingTest(connection: Y1Connection, showWarning: Boolean, onCo
     LaunchedEffect(running, reload, exiting, control, feed, connection.playTapReady, machine.connected, machine.noBall) {
         if (machine.connected == null || control.pending != null) return@LaunchedEffect
         when {
-            control.leaving -> if (!control.configured) connection.finishLeaving()
+            control.leaving -> if (!control.mustStop(feed)) connection.finishLeaving()
             control.configured && (control.program != want || exiting || reload) -> connection.leaveSession()
             machine.noBall -> Unit
             !running -> if (feed == FeedState.Active) control.program?.let { connection.playback(Y1Command.Pause, it) }

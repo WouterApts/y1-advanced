@@ -89,6 +89,33 @@ class TagStoreTest {
         assertEquals(KitchenStyle.Dark, reloaded.kitchenStyle)
     }
 
+    @Test fun historyKeepsTheUnsavedShotAndTrainingAcrossLibraryChangesAndRestart() {
+        val store = AdvancedStore(app)
+        val quick = store.custom
+        val solo = Outing("", startedAt = 0).add("", 12, 24_000, 30_000, DrillSnapshot(quick).pack())
+        store.addRecord(solo.soloRecord()!!)
+        store.saveCustom(quick.copy(shot = BasicShot(speed = 4)))
+        val saved = quick.duplicate("Warmup").copy(tags = listOf("Slice"))
+        store.save(saved)
+        val entry = TrainingEntry(saved.id)
+        val training = Training("Saturday", entries = listOf(entry))
+        store.saveTraining(training)
+        store.playOuting(training.id, entry.id, 100_000)
+        store.addOutingProgress(training.id, entry.id, 10, 32_000, 140_000, DrillSnapshot(saved).pack())
+        store.save(saved.copy(name = "Later", shot = BasicShot(speed = 5)))
+        store.endOuting(300_000)
+        store.renameTag("Slice", "Chip")
+        store.remove(saved)
+
+        val restored = AdvancedStore(app).history
+        assertEquals(quick, DrillSnapshot.unpack(restored.last().versions.single().snapshot)!!.drill)
+        val row = restored.first().drills.single()
+        assertEquals("Warmup", row.name)
+        assertEquals(saved.tags, restored.first().tags)
+        assertEquals(saved, DrillSnapshot.unpack(row.versions.single().snapshot)!!.drill)
+        assertEquals(32_000L, restored.first().totalMs)
+    }
+
     @Test fun renameMergeAndDeleteReachEveryDrillAndAreSaved() {
         val store = AdvancedStore(app)
         store.save(Drill("Slice", "a", steps = listOf(Step(6)), tags = listOf("Backhands", "Slice")))
@@ -160,5 +187,20 @@ class TagStoreTest {
         assertEquals(null, reloaded.sampleHistory)
         assertEquals(0, reloaded.shownHistory.size)
         assertEquals(null, AdvancedStore(app).sampleHistory)
+    }
+
+    @Test fun theFineTuneTipWaitsForASavedDrillOrAFinishedSession() {
+        val store = AdvancedStore(app)
+        assertEquals(false, store.fineTipDue)
+        store.addRecord(SessionRecord("Quick Shot", startedAt = 0, endedAt = 60_000, balls = 20, ms = 60_000, training = false))
+        assertEquals(true, store.fineTipDue)
+        store.markFineTipSeen()
+        assertEquals(false, store.fineTipDue)
+        assertEquals(false, AdvancedStore(app).fineTipDue)
+
+        app.getSharedPreferences("advanced", Context.MODE_PRIVATE).edit().clear().commit()
+        val saved = AdvancedStore(app)
+        saved.save(Drill("Rally", "rally", steps = listOf(Step(7))))
+        assertEquals(true, saved.fineTipDue)
     }
 }

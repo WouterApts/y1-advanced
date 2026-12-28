@@ -160,7 +160,7 @@ extension BasicShot {
 
     func entry(pan: Int, count: Int, index: Int, model: MachineModel = .Y1, neo: Bool = false) throws -> MachineVisit {
         try require((neo ? ProgramLevels.neoSpeed : ProgramLevels.speed).contains(speed) && ProgramLevels.spin.contains(spin) &&
-                    ProgramLevels.angle.contains(angle) && ProgramLevels.feed.contains(feed) &&
+                    ProgramLevels.fineAngle.contains(angle) && ProgramLevels.feed.contains(feed) &&
                     (neo ? 1...20 : ProgramLevels.count).contains(count),
                     "Check the settings for shot \(index + 1).")
         let wheels = model.tables.wheelPair(speed, spin, neo: neo)

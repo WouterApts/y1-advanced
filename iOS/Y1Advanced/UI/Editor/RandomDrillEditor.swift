@@ -56,6 +56,8 @@ struct RandomDrillEditor: View {
     @State private var tool = GraphTool.edit
     @State private var selected: [String] = []
     @State private var memberId: String?
+    @State private var tipShown = false
+    @Environment(\.fineTip) private var fineTip
     @State private var stateId: String?
     @State private var dialog: EditorDialog?
     @State private var pan: CGPoint = .zero
@@ -154,7 +156,8 @@ struct RandomDrillEditor: View {
                                      if active { finishShot(drill, drill.with { $0.graph = graph.removeMember(edit.state, memberId: edit.step.id) }) }
                                  },
                                  copyShot: { source, member in if active { copyShot(source, member) } },
-                                 onTestShot: onTestShot, testingShot: testingShot, active: active, showConnections: openOnConnections,
+                                 onTestShot: onTestShot, testingShot: testingShot, active: active, tipShown: $tipShown,
+                                 showConnections: openOnConnections,
                                  close: { finalGraph in
                                      if active { finishShot(finalGraph == graph ? drill : drill.with { $0.graph = finalGraph }) }
                                  })
@@ -162,7 +165,7 @@ struct RandomDrillEditor: View {
         }
         .coordinateSpace(name: EditorSpace)
         .backHandler(enabled: needsBackIntercept) {
-            if memberId != nil { finishShot(drill) } else { leave() }
+            if tipShown { fineTip.seen() } else if memberId != nil { finishShot(drill) } else { leave() }
         }
         .materialDialog(item: $dialog) { which in
             dialogView(which, graph)

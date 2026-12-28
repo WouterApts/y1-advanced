@@ -74,6 +74,9 @@ class AdvancedStore(context: Context) {
         private set
     internal var drillCollections by mutableStateOf(loadCollections(sport))
         private set
+    /** Waits for the first saved drill or finished session, so it does not interrupt someone's first try at the editor. */
+    internal val fineTipDue get() = !fineTipSeen && (drills.isNotEmpty() || history.isNotEmpty())
+    private var fineTipSeen by mutableStateOf(prefs.getBoolean("fineTipSeen", false))
     internal var collectionTipSeen by mutableStateOf(prefs.getBoolean("collectionTipSeen", false))
         private set
     var draft by mutableStateOf(loadDraft(sport))
@@ -90,6 +93,8 @@ class AdvancedStore(context: Context) {
         private set
     val builtInTrainings get() = BuiltInTrainings.forSport(sport)
     var outing by mutableStateOf(loadOuting(sport))
+        private set
+    var activeSession by mutableStateOf(read<ActiveSession>("activeSession"))
         private set
     var history by mutableStateOf(loadHistory(sport))
         private set
@@ -160,13 +165,21 @@ class AdvancedStore(context: Context) {
             else allTags.firstOrNull { it.equals(clean, ignoreCase = true) && !it.equals(from, ignoreCase = true) } ?: clean
         drills = drills.map { drill -> renamedTags(drill.tags, from, target).let { if (it === drill.tags) drill else drill.copy(tags = it) } }
         val edit = prefs.edit().putJson(sport.key("drills"), drills)
-        // Past sessions keep a deleted tag, because they record what was played at the time.
+        // Older records use the library's tag names. Snapshots keep the names used during play.
         if (target.isNotEmpty()) {
-            history = history.map { record -> renamedTags(record.tags, from, target).let { if (it === record.tags) record else record.copy(tags = it) } }
+            history = history.map { record ->
+                if (record.versions.isNotEmpty() || record.drills.any { it.versions.isNotEmpty() }) record
+                else renamedTags(record.tags, from, target).let { if (it === record.tags) record else record.copy(tags = it) }
+            }
             edit.putJson(sport.key("history"), history)
         }
         edit.apply()
         drillFilter = drillFilter.copy(tags = renamedTags(drillFilter.tags, from, target))
+    }
+
+    internal fun markFineTipSeen() {
+        fineTipSeen = true
+        prefs.edit().putBoolean("fineTipSeen", true).apply()
     }
 
     internal fun markCollectionTipSeen() {
@@ -235,13 +248,14 @@ class AdvancedStore(context: Context) {
         outing = next
         write(sport.key("outing"), next)
     }
-    fun playOuting(trainingId: String, entryId: String?, now: Long) {
+    fun playOuting(trainingId: String, entryId: String?, now: Long, resume: Boolean = false) {
         val current = outing
-        putOuting(if (current?.trainingId == trainingId) current.copy(entryId = entryId) else Outing(trainingId, entryId, startedAt = now))
+        putOuting(if (current?.trainingId == trainingId) current.copy(entryId = entryId, newSpan = resume || current.newSpan)
+            else Outing(trainingId, entryId, startedAt = now))
     }
-    fun addOutingProgress(trainingId: String, entryId: String, balls: Int, ms: Long, now: Long) {
+    fun addOutingProgress(trainingId: String, entryId: String, balls: Int, ms: Long, now: Long, snapshot: String) {
         val current = outing?.takeIf { it.trainingId == trainingId } ?: return
-        val next = current.add(entryId, balls, ms, now)
+        val next = current.add(entryId, balls, ms, now, snapshot)
         if (next != current) putOuting(next)
     }
     fun endOuting(endedAt: Long): SessionRecord? {
@@ -252,6 +266,19 @@ class AdvancedStore(context: Context) {
     }
     fun lapseOuting(now: Long) {
         outing?.takeIf { it.lapsed(now) }?.let { endOuting(it.updatedAt) }
+    }
+    fun rememberActiveSession(session: ActiveSession) {
+        if (activeSession == session) return
+        activeSession = session
+        write("activeSession", session)
+    }
+    fun clearActiveSession() {
+        if (activeSession == null) return
+        activeSession = null
+        write<ActiveSession>("activeSession", null)
+    }
+    fun expireActiveSession(now: Long) {
+        activeSession?.takeIf { it.expired(now) }?.let { clearActiveSession() }
     }
     internal fun placeIn(training: Training, items: List<TrainingItem> = itemsOf(training)): TrainingPlace? =
         outing?.takeIf { it.trainingId == training.id }?.placeIn(items)
@@ -264,6 +291,14 @@ class AdvancedStore(context: Context) {
     fun showSampleHistory(on: Boolean) {
         if (debuggable) prefs.edit().putBoolean("sampleSessions", on).apply()
         sampleHistory = if (on) sampleSessions(presets, BuiltInTrainings.forSport(sport)) else null
+    }
+    /** Settings › Developer: the court previews also show the ball's estimated flight after it bounces. */
+    var flightAfterBounce by mutableStateOf(debuggable && prefs.getBoolean("flightAfterBounce", false))
+        private set
+    fun showFlightAfterBounce(on: Boolean) {
+        if (!debuggable) return
+        flightAfterBounce = on
+        prefs.edit().putBoolean("flightAfterBounce", on).apply()
     }
     fun addRecord(record: SessionRecord) = putHistory(listOf(record) + history)
 

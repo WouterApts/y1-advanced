@@ -14,6 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -95,6 +96,7 @@ private val MorePadding = 7.dp
  */
 @Composable
 internal fun TagLine(tags: List<String>, expanded: Boolean, modifier: Modifier = Modifier, lines: Int = 1,
+    large: Boolean = false, centered: Boolean = false, onExpand: (() -> Unit)? = null,
     leading: @Composable () -> Unit = {}) {
     val colors = MaterialTheme.colorScheme
     val sorted = remember(tags) { sortedTags(tags) }
@@ -107,9 +109,14 @@ internal fun TagLine(tags: List<String>, expanded: Boolean, modifier: Modifier =
     var more by remember { mutableStateOf<TextLayoutResult?>(null) }
     var moreAt by remember { mutableStateOf(Offset.Zero) }
     var moreSize by remember { mutableStateOf(Size.Zero) }
-    val pills: @Composable () -> Unit = { sorted.forEach { TagPill(it, Modifier.clearAndSetSemantics {}) } }
+    var hiddenCount by remember { mutableIntStateOf(0) }
+    val pills: @Composable () -> Unit = { sorted.forEach { TagPill(it, Modifier.clearAndSetSemantics {}, large = large) } }
+    val clickable = if (onExpand != null && !expanded && hiddenCount > 0) {
+        Modifier.clickable(role = Role.Button, onClickLabel = "Show all tags", onClick = onExpand)
+    } else Modifier
     Layout(contents = listOf(leading, pills),
         modifier = modifier
+            .then(clickable)
             .semantics { if (sorted.isNotEmpty()) contentDescription = sorted.joinToString() }
             .drawWithContent {
                 drawContent()
@@ -127,6 +134,8 @@ internal fun TagLine(tags: List<String>, expanded: Boolean, modifier: Modifier =
         val room = constraints.maxWidth
         val xs = IntArray(items.size)
         val ys = IntArray(items.size)
+        val rowOf = IntArray(items.size)
+        val rowWidths = mutableListOf<Int>()
         var shown = items.size
         var width = 0
         var height: Int
@@ -134,14 +143,15 @@ internal fun TagLine(tags: List<String>, expanded: Boolean, modifier: Modifier =
         var moreX = 0
         var moreW = 0
         var moreY = 0
+        var moreRow = 0
         if (expanded) {
             var x = 0
             var y = 0
             var rowHeight = 0
-            val rowOf = IntArray(items.size)
             val rowHeights = mutableListOf<Int>()
             items.forEachIndexed { i, p ->
                 if (x > 0 && x + p.width > room) {
+                    rowWidths.add(x - gap)
                     rowHeights.add(rowHeight)
                     y += rowHeight + gap
                     x = 0
@@ -154,6 +164,7 @@ internal fun TagLine(tags: List<String>, expanded: Boolean, modifier: Modifier =
                 x += p.width + gap
                 rowHeight = maxOf(rowHeight, p.height)
             }
+            if (items.isNotEmpty()) rowWidths.add(x - gap)
             rowHeights.add(rowHeight)
             height = y + rowHeight
             items.forEachIndexed { i, p -> ys[i] += (rowHeights[rowOf[i]] - p.height) / 2 }
@@ -170,6 +181,7 @@ internal fun TagLine(tags: List<String>, expanded: Boolean, modifier: Modifier =
                 fun fits() = x + p.width + (if (line >= lines - 1 && i >= leadCount && rest > 0) gap + moreWidth(rest) else 0) <= room
                 // The mode and ball limit always show. When they fill the row, wrap before clipping the count.
                 if (x > 0 && !fits() && (line < lines - 1 || i < leadCount || x + moreWidth(rest + 1) > room)) {
+                    rowWidths.add(x - gap)
                     line++
                     x = 0
                 }
@@ -179,6 +191,7 @@ internal fun TagLine(tags: List<String>, expanded: Boolean, modifier: Modifier =
                 }
                 xs[i] = x
                 ys[i] = line * (lineHeight + gap) + (lineHeight - p.height) / 2
+                rowOf[i] = line
                 width = maxOf(width, x + p.width)
                 x += p.width + gap
             }
@@ -189,12 +202,26 @@ internal fun TagLine(tags: List<String>, expanded: Boolean, modifier: Modifier =
                 moreW = moreText.size.width + 2 * MorePadding.roundToPx()
                 moreX = x
                 moreY = line * (lineHeight + gap)
+                moreRow = line
                 width = maxOf(width, x + moreW)
+                rowWidths.add(x + moreW)
+            } else if (x > 0) {
+                rowWidths.add(x - gap)
             }
         }
-        val layoutWidth = width.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val layoutWidth = if (centered) constraints.maxWidth else width.coerceIn(constraints.minWidth, constraints.maxWidth)
+        if (centered && rowWidths.isNotEmpty()) {
+            for (i in 0 until shown) {
+                val shift = ((layoutWidth - rowWidths.getOrElse(rowOf[i]) { layoutWidth }) / 2).coerceAtLeast(0)
+                xs[i] += shift
+            }
+            if (moreText != null) {
+                moreX += ((layoutWidth - rowWidths.getOrElse(moreRow) { layoutWidth }) / 2).coerceAtLeast(0)
+            }
+        }
         val pillHeight = tagPills.takeIf { it.isNotEmpty() }?.let { items[leadCount].height } ?: height
         val lineHeight = if (expanded) height else items.maxOfOrNull { it.height } ?: 0
+        hiddenCount = items.size - shown
         more = moreText
         moreSize = Size(moreW.toFloat(), pillHeight.toFloat())
         moreAt = Offset((if (layoutDirection == LayoutDirection.Rtl) layoutWidth - moreX - moreW else moreX).toFloat(),

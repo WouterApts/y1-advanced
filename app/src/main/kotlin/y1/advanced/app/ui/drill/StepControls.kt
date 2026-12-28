@@ -15,23 +15,32 @@ import y1.advanced.app.ui.components.icon
 import y1.advanced.app.ui.components.AdvancedIcons
 import y1.advanced.app.ui.components.LocalFeedSeconds
 import y1.advanced.app.ui.components.ColouredButton
+import y1.advanced.app.ui.components.FeatureTip
 import y1.advanced.app.ui.components.PageTitle
 import y1.advanced.app.ui.components.SecondaryButton
+import y1.advanced.app.ui.components.TipTarget
 import y1.advanced.app.ui.components.buttonFinish
 import y1.advanced.app.ui.components.rememberPressScale
 import y1.advanced.app.ui.editor.TargetBadge
 import y1.advanced.app.ui.theme.AdvancedTheme
 import y1.advanced.app.ui.theme.NumberStyle
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -46,18 +55,29 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
@@ -71,6 +91,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -91,7 +112,9 @@ internal fun EditStep(step: Step, index: Int, change: (Step) -> Unit, close: () 
         then()
     }
     androidx.activity.compose.BackHandler(enabled = active, onBack = close)
-    ShotEditor(step, bag, customBag, change, header = {
+    val fineAim = rememberFineSteps(ProgramLevels.fineAim)
+    val fineAngle = rememberFineAngle()
+    ShotEditor(step, bag, customBag, change, fineAim, fineAngle, header = {
         PageTitle(title, close, titleBadge = { LiveTargetBadge(step.target) }) {
             onBag?.let { BagPositionButton(bag, it, customBag = customBag) }
         }
@@ -99,10 +122,12 @@ internal fun EditStep(step: Step, index: Int, change: (Step) -> Unit, close: () 
         if (goTo != null && shots > 1) ShotStrip(shots, index) { i -> leave { goTo(i) } }
         ShotActionRow(removeLabel, remove, "Copy shot", copy, testingShot = testingShot, test = { onTestShot(shown) }, done = { leave(close) })
     }
+    if (active) FineStepsTip(fineAim, fineAngle)
 }
 
 @Composable
 internal fun ShotEditor(step: Step, bag: BagPosition, customBag: CustomBagPosition?, change: (Step) -> Unit,
+    fineAim: FineSteps = rememberFineSteps(ProgramLevels.fineAim), fineAngle: FineSteps = rememberFineAngle(),
     header: @Composable () -> Unit, actions: @Composable () -> Unit) {
     val shown = ProgramLevels.supported(step)
     val colors = MaterialTheme.colorScheme
@@ -113,7 +138,7 @@ internal fun ShotEditor(step: Step, bag: BagPosition, customBag: CustomBagPositi
                 FlightCourt(shown.speed, shown.angle, shown.heading, shown.spin, bag, customBag = customBag, target = shown.target)
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    ShotParameters(step, { change(ShotGeometry.follow(it, bag, customBag)) })
+                    ShotParameters(step, { change(ShotGeometry.follow(it, bag, customBag)) }, fineAim, fineAngle)
                 }
                 HorizontalDivider(color = colors.outlineVariant)
                 actions()
@@ -193,14 +218,15 @@ internal fun LiveTargetBadge(target: Int) {
 }
 
 @Composable
-internal fun ShotParameters(step: Step, change: (Step) -> Unit, onSliding: (String, Boolean) -> Unit = { _, _ -> }) {
+internal fun ShotParameters(step: Step, change: (Step) -> Unit, fineAim: FineSteps = rememberFineSteps(ProgramLevels.fineAim),
+    fineAngle: FineSteps = rememberFineAngle(), onSliding: (String, Boolean) -> Unit = { _, _ -> }) {
     val levels = ProgramLevels
     val shown = levels.supported(step)
     val colors = MaterialTheme.colorScheme
-    LevelSlider("Speed", shown.speed, levels.speed, onSliding = { onSliding("Speed", it) }) { change(step.copy(speed = it)) }
-    LevelSlider("Aim", shown.heading, levels.aim, "°", onSliding = { onSliding("Aim", it) }) { change(step.copy(aim = it)) }
-    LevelSlider("Angle", shown.angle, levels.angle, "°", onSliding = { onSliding("Angle", it) }) { change(step.copy(angle = it)) }
-    LevelSlider("Spin", shown.spin, levels.spin, onSliding = { onSliding("Spin", it) }) { change(step.copy(spin = it)) }
+    LevelSlider("Speed", shown.speed, levels.speed, onSliding = { onSliding("Speed", it) }, owner = step.id) { change(step.copy(speed = it)) }
+    LevelSlider("Aim", shown.heading, levels.aim, "°", onSliding = { onSliding("Aim", it) }, fine = fineAim, owner = step.id) { change(step.copy(aim = it)) }
+    LevelSlider("Angle", shown.angle, levels.angle, "°", onSliding = { onSliding("Angle", it) }, fine = fineAngle, owner = step.id) { change(step.copy(angle = it)) }
+    LevelSlider("Spin", shown.spin, levels.spin, onSliding = { onSliding("Spin", it) }, owner = step.id) { change(step.copy(spin = it)) }
     HorizontalDivider(Modifier.padding(top = 2.dp, bottom = 8.dp), color = colors.outlineVariant)
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Count", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -210,14 +236,14 @@ internal fun ShotParameters(step: Step, change: (Step) -> Unit, onSliding: (Stri
         }
         CountButton(true, shown.count < levels.count.last, size = 40.dp) { change(step.copy(count = shown.count + 1)) }
     }
-    FeedSlider(shown.feed, levels.feed, onSliding = { onSliding("Feed", it) }) { change(step.copy(feed = it)) }
+    FeedSlider(shown.feed, levels.feed, onSliding = { onSliding("Feed", it) }, owner = step.id) { change(step.copy(feed = it)) }
 }
 
 @Composable internal fun FeedSlider(feed: Int, levels: IntProgression = ProgramLevels.feed, enabled: Boolean = true,
-    onSliding: (Boolean) -> Unit = {}, change: (Int) -> Unit) {
+    onSliding: (Boolean) -> Unit = {}, owner: Any? = null, change: (Int) -> Unit) {
     val text: ((Float) -> String)? = if (LocalFeedSeconds.current) { level -> "${ProgramLevels.seconds(level.roundToInt())}$SecondsUnit" }
         else null
-    LevelSlider("Feed", feed, levels, enabled = enabled, onSliding = onSliding, text = text, change = change)
+    LevelSlider("Feed", feed, levels, enabled = enabled, onSliding = onSliding, text = text, owner = owner, change = change)
 }
 
 /**
@@ -317,18 +343,166 @@ private fun levelLabel(text: String) = buildAnnotatedString {
 
 private val LabelWidth = 84.dp
 
-@Composable internal fun LevelSlider(label: String, value: Int, levels: IntProgression, unit: String = "",
-    enabled: Boolean = true, labelContent: (@Composable () -> Unit)? = null, onSliding: (Boolean) -> Unit = {},
-    text: ((Float) -> String)? = null, change: (Int) -> Unit) {
-    val values = remember(levels) { levels.map(Int::toFloat) }
-    LevelSlider(label, value.toFloat(), values, unit, enabled, labelContent, onSliding, text) { change(it.roundToInt()) }
+/** The small steps of a slider, which a tap on its number switches [on] and off. */
+@Stable
+internal class FineSteps(val values: List<Float>, on: Boolean = false) {
+    var on by mutableStateOf(on)
+    /** Where the slider's number is, for the tip that explains the tap. */
+    var number by mutableStateOf<Rect?>(null)
+    val step get() = values[1] - values[0]
 }
 
+@Composable
+internal fun rememberFineSteps(values: List<Float>): FineSteps =
+    rememberSaveable(values, saver = Saver({ it.on }, { FineSteps(values, it) })) { FineSteps(values) }
+
+@Composable
+internal fun rememberFineAngle(): FineSteps =
+    rememberFineSteps(remember { ProgramLevels.fineAngle.map(Int::toFloat) })
+
+@Composable internal fun LevelSlider(label: String, value: Int, levels: IntProgression, unit: String = "",
+    enabled: Boolean = true, labelContent: (@Composable () -> Unit)? = null, onSliding: (Boolean) -> Unit = {},
+    text: ((Float) -> String)? = null, fine: FineSteps? = null, owner: Any? = null, change: (Int) -> Unit) {
+    val values = remember(levels) { levels.map(Int::toFloat) }
+    LevelSlider(label, value.toFloat(), values, unit, enabled, labelContent, onSliding, text, fine, owner) { change(it.roundToInt()) }
+}
+
+/**
+ * A scale of [values] that slides under a fixed window. With [fine], a tap on the number in the window zooms in to
+ * smaller steps. A fine value between two [values] keeps a place of its own on the normal scale until [owner] changes.
+ * The owner is the shot the slider belongs to: a scale that still moves when another one opens does not change it.
+ */
 @Composable internal fun LevelSlider(label: String, value: Float, values: List<Float>, unit: String = "",
     enabled: Boolean = true, labelContent: (@Composable () -> Unit)? = null, onSliding: (Boolean) -> Unit = {},
-    text: ((Float) -> String)? = null, change: (Float) -> Unit) {
+    text: ((Float) -> String)? = null, fine: FineSteps? = null, owner: Any? = null, change: (Float) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shown = text ?: { level -> levelText(level, unit) }
+    val haptics = LocalHapticFeedback.current
+    val latestValue by rememberUpdatedState(value)
+    val zoomedIn = fine?.on == true
+    val between = remember(owner) { object { var value: Float? = null } }
+    if (fine != null && !zoomedIn && value !in values) between.value = value
+    val extra = if (fine == null) null else between.value
+    val scale = remember(values, extra) { if (extra == null || extra in values) values else (values + extra).sorted() }
+    val active = if (zoomedIn) fine!!.values else scale
+    // TalkBack moves by an even part of the range, so a scale with a place of its own counts places instead of degrees.
+    val uneven = active === scale && scale.size != values.size
+    fun switchSteps() {
+        if (fine == null || !enabled) return
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (fine.on) between.value = latestValue.takeIf { it !in values }
+        fine.on = !fine.on
+    }
+    val toggle: (() -> Unit)? = if (fine == null) null else ::switchSteps
+    val fineLabel = fine?.let { "${levelText(it.step, unit)} mode" }
+    // 0 is the normal scale and 1 the fine one.
+    val zoom = animateFloatAsState(if (zoomedIn) 1f else 0f, tween(ZoomMillis, easing = FastOutSlowInEasing), label = "Zoom")
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
+        .graphicsLayer { alpha = if (enabled) 1f else .42f }
+        .clearAndSetSemantics {
+            contentDescription = label
+            stateDescription = if (zoomedIn) "${shown(value)}, $fineLabel" else shown(value)
+            if (!enabled) disabled()
+            val between = (active.size - 2).coerceAtLeast(0)
+            progressBarRangeInfo = if (uneven) ProgressBarRangeInfo(active.indexOf(value).toFloat(), 0f..active.lastIndex.toFloat(), between)
+                else ProgressBarRangeInfo(value, active.first()..active.last(), between)
+            setProgress { target ->
+                if (!enabled) return@setProgress false
+                val i = active.indices.minBy { abs((if (uneven) it.toFloat() else active[it]) - target) }
+                if (active[i] != latestValue) change(active[i])
+                true
+            }
+            if (toggle != null && enabled) onClick(if (zoomedIn) "Use default mode" else "Use $fineLabel") { toggle(); true }
+        }, verticalAlignment = Alignment.CenterVertically) {
+        if (labelContent != null) labelContent()
+        else if (toggle == null) {
+            Text(label, Modifier.width(LabelWidth).padding(end = 6.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2)
+        } else {
+            Column(Modifier.width(LabelWidth).padding(end = 6.dp)
+                .clickable(interactionSource = null, indication = null, enabled = enabled, onClick = toggle)) {
+                Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 2)
+                AnimatedVisibility(zoomedIn, enter = fadeIn(tween(ZoomMillis)) + expandVertically(tween(ZoomMillis), Alignment.Top),
+                    exit = fadeOut(tween(ZoomMillis / 2)) + shrinkVertically(tween(ZoomMillis), Alignment.Top)) {
+                    Text(fineLabel.orEmpty(), style = MaterialTheme.typography.labelMedium, color = colors.primary,
+                        maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        BoxWithConstraints(Modifier.weight(1f).height(56.dp)) {
+            val slot = (maxWidth / 5).coerceIn(48.dp, 64.dp)
+            Box(Modifier.align(Alignment.Center).fillMaxWidth().height(40.dp)
+                .background(colors.onSurface.copy(alpha = .065f), MaterialTheme.shapes.medium))
+            val window = Modifier.align(Alignment.Center).size(slot, 48.dp)
+            if (fine == null) {
+                Box(window.background(colors.primaryContainer, MaterialTheme.shapes.small))
+                LevelScale(value, values, shown, maxWidth, slot, enabled, owner, onSliding = onSliding, change = change)
+            } else {
+                val shape = MaterialTheme.shapes.small
+                Box(window.onGloballyPositioned { fine.number = it.boundsInRoot() }.drawBehind {
+                    // The window grows a little and gets an outline as it zooms in.
+                    val grow = ZoomedWindowMargin.toPx() * zoom.value
+                    val line = 1.5.dp.toPx()
+                    inset(-grow, 0f) { drawOutline(shape.createOutline(size, layoutDirection, this), colors.primaryContainer) }
+                    if (zoom.value > 0f) inset(line / 2 - grow, line / 2) {
+                        drawOutline(shape.createOutline(size, layoutDirection, this), colors.primary, zoom.value, Stroke(line))
+                    }
+                })
+                // Both scales move as one while it zooms: the normal steps spread out and the fine ones appear between them.
+                val ratio = (values[1] - values[0]) / fine.step
+                val normalShown by remember(fine) { derivedStateOf { zoom.value < 1f } }
+                val fineShown by remember(fine) { derivedStateOf { zoom.value > 0f } }
+                if (!zoomedIn || normalShown) key("normal", scale) {
+                    LevelScale(value, scale, shown, maxWidth, slot, enabled, owner, active = !zoomedIn,
+                        spread = { ratio.pow(zoom.value) }, visible = { 1f - zoom.value }, snug = { zoom.value }, onSliding = onSliding, onNumber = toggle, change = change)
+                }
+                if (zoomedIn || fineShown) key("fine") {
+                    LevelScale(value, fine.values, shown, maxWidth, slot, enabled, owner, active = zoomedIn,
+                        spread = { ratio.pow(zoom.value - 1f) }, visible = { ((zoom.value - .7f) / .3f).coerceAtLeast(0f) }, snug = { zoom.value }, onSliding = onSliding,
+                        onNumber = toggle, change = change)
+                }
+            }
+        }
+    }
+}
+
+private const val ZoomMillis = 280
+
+/** How far the window of a zoomed-in slider reaches past its slot on either side. */
+private val ZoomedWindowMargin = 4.dp
+
+/** Whether the tip about the fine steps still has to be shown, and what to do once it has been. */
+internal class FineTip(val due: Boolean, val seen: () -> Unit)
+
+internal val LocalFineTip = compositionLocalOf { FineTip(false) {} }
+
+/** Shown once, over a shot editor: explains the tap on the numbers of [aim] and [angle], with one highlight around both. */
+@Composable
+internal fun FineStepsTip(aim: FineSteps, angle: FineSteps) {
+    val tip = LocalFineTip.current
+    if (!tip.due) return
+    fun target(steps: FineSteps, name: String) = steps.number?.takeIf { !it.isEmpty }?.let {
+        TipTarget(it, "Use ${levelText(steps.step, "°")} mode for $name") { tip.seen(); steps.on = true }
+    }
+    val targets = listOfNotNull(target(aim, "aim"), target(angle, "angle"))
+    if (targets.isEmpty()) return
+    val around = targets.map { it.bounds }.reduce { a, b ->
+        Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
+    }
+    androidx.activity.compose.BackHandler(onBack = tip.seen)
+    FeatureTip(targets, around.inflate(with(LocalDensity.current) { 6.dp.toPx() }), "Fine-tune aim and angle",
+        "Tap a selected number for finer control. Tap it again to go back to the default mode.", done = tip.seen)
+}
+
+/**
+ * The sliding numbers of a [LevelSlider]. [spread] is the distance between two levels, in slots, and [visible] fades every
+ * number but the one in the window. At 1, [snug] keeps the numbers clear of the window's outline. Only an [active] scale
+ * can be moved. A tap in the window calls [onNumber].
+ */
+@Composable
+private fun LevelScale(value: Float, values: List<Float>, shown: (Float) -> String, width: Dp, slot: Dp, enabled: Boolean,
+    owner: Any?, active: Boolean = true, spread: () -> Float = { 1f }, visible: () -> Float = { 1f },
+    snug: () -> Float = { 0f }, onSliding: (Boolean) -> Unit, onNumber: (() -> Unit)? = null, change: (Float) -> Unit) {
+    val colors = MaterialTheme.colorScheme
     val index = values.indexOf(value).takeIf { it >= 0 } ?: values.indices.minBy { abs(values[it] - value) }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = index)
     val haptics = LocalHapticFeedback.current
@@ -336,6 +510,9 @@ private val LabelWidth = 84.dp
     val latestChange by rememberUpdatedState(change)
     val latestSliding by rememberUpdatedState(onSliding)
     val latestValue by rememberUpdatedState(value)
+    val latestActive by rememberUpdatedState(active)
+    val latestOwner by rememberUpdatedState(owner)
+    val reporting = remember { object { var owner = owner } }
     // Counts the scale's own animations, so the slider does not report the levels it passes.
     var moving by remember { mutableIntStateOf(0) }
     fun moveTo(i: Int) = scope.launch {
@@ -343,82 +520,98 @@ private val LabelWidth = 84.dp
         try { list.animateScrollToItem(i) } finally { moving-- }
     }
     fun pick(i: Int) {
-        if (!enabled) return
+        if (!enabled || !active) return
         val picked = values[i]
         if (picked != latestValue) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); latestChange(picked) }
         moveTo(i)
     }
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
-        .graphicsLayer { alpha = if (enabled) 1f else .42f }
-        .clearAndSetSemantics {
-            contentDescription = label
-            stateDescription = shown(value)
-            if (!enabled) disabled()
-            progressBarRangeInfo = ProgressBarRangeInfo(value, values.first()..values.last(), (values.size - 2).coerceAtLeast(0))
-            setProgress { target ->
-                if (!enabled) return@setProgress false
-                val i = values.indices.minBy { abs(values[it] - target) }
-                if (values[i] != latestValue) latestChange(values[i])
-                true
-            }
-        }, verticalAlignment = Alignment.CenterVertically) {
-        if (labelContent == null) {
-            Text(label, Modifier.width(LabelWidth).padding(end = 6.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2)
-        } else {
-            labelContent()
+    // How far from the middle of the window the last touch went down, in pixels.
+    val touch = remember { object { var fromMiddle = Float.NaN } }
+    Box(Modifier.fillMaxSize().zIndex(if (active) 1f else 0f).pointerInput(Unit) {
+        awaitEachGesture {
+            touch.fromMiddle = awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial).position.x - size.width / 2f
         }
-        BoxWithConstraints(Modifier.weight(1f).height(56.dp)) {
-            val slot = (maxWidth / 5).coerceIn(48.dp, 64.dp)
-            val slotPx = with(LocalDensity.current) { slot.toPx() }
-            // The fractional index at the centre of the window.
-            val position = { list.firstVisibleItemIndex + list.firstVisibleItemScrollOffset / slotPx }
-            val centred by remember(slotPx) { derivedStateOf { position().roundToInt().coerceIn(values.indices) } }
-            val scrolling = list.isScrollInProgress
-            val sliding = scrolling && moving == 0
-            LaunchedEffect(sliding) { latestSliding(sliding) }
-            DisposableEffect(Unit) { onDispose { latestSliding(false) } }
-            LaunchedEffect(list, values, slotPx) {
-                snapshotFlow { centred }.collect { i ->
-                    if (moving == 0 && values[i] != latestValue) {
-                        if (list.isScrollInProgress) latestSliding(true)
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        latestChange(values[i])
-                    }
+    }) {
+        val slotPx = with(LocalDensity.current) { slot.toPx() }
+        val marginPx = with(LocalDensity.current) { ZoomedWindowMargin.toPx() }
+        // The fractional index at the centre of the window.
+        val position = { list.firstVisibleItemIndex + list.firstVisibleItemScrollOffset / slotPx }
+        val centred by remember(slotPx) { derivedStateOf { position().roundToInt().coerceIn(values.indices) } }
+        val scrolling = list.isScrollInProgress
+        val sliding = active && scrolling && moving == 0
+        LaunchedEffect(sliding) { if (latestActive) latestSliding(sliding) }
+        DisposableEffect(Unit) { onDispose { if (latestActive) latestSliding(false) } }
+        LaunchedEffect(list, values, slotPx) {
+            snapshotFlow { centred }.collect { i ->
+                if (latestActive && moving == 0 && reporting.owner == latestOwner && values[i] != latestValue) {
+                    if (list.isScrollInProgress) latestSliding(true)
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    latestChange(values[i])
                 }
             }
-            // Follow outside changes, and go back to the value if the caller kept the old one.
-            LaunchedEffect(index, scrolling, slotPx) { if (!scrolling && centred != index) moveTo(index) }
-            Box(Modifier.align(Alignment.Center).fillMaxWidth().height(40.dp)
-                .background(colors.onSurface.copy(alpha = .065f), MaterialTheme.shapes.medium))
-            Box(Modifier.align(Alignment.Center).size(slot, 48.dp).background(colors.primaryContainer, MaterialTheme.shapes.small))
-            LazyRow(Modifier.fillMaxSize()
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithCache {
-                    val fade = Brush.easedHorizontalGradient(0f to Color.Transparent, .2f to Color.Black,
-                        .8f to Color.Black, 1f to Color.Transparent)
-                    onDrawWithContent {
-                        drawContent()
-                        drawRect(fade, blendMode = BlendMode.DstIn)
+        }
+        // A fling from the shot before must stop here instead of changing this one.
+        LaunchedEffect(owner) {
+            if (reporting.owner == owner) return@LaunchedEffect
+            moving++
+            try {
+                list.stopScroll()
+                list.animateScrollToItem(index)
+            } finally {
+                reporting.owner = owner
+                moving--
+            }
+        }
+        // Follow outside changes, and go back to the value if the caller kept the old one.
+        LaunchedEffect(index, scrolling, slotPx, active) { if (active && !scrolling && centred != index) moveTo(index) }
+        LazyRow(Modifier.fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithCache {
+                val fade = Brush.easedHorizontalGradient(0f to Color.Transparent, .2f to Color.Black,
+                    .8f to Color.Black, 1f to Color.Transparent)
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(fade, blendMode = BlendMode.DstIn)
+                }
+            },
+            state = list, userScrollEnabled = enabled && active, flingBehavior = rememberSnapFlingBehavior(list, SnapPosition.Center),
+            contentPadding = PaddingValues(horizontal = (width - slot) / 2),
+            verticalAlignment = Alignment.CenterVertically) {
+            itemsIndexed(values) { i, level ->
+                var textWidth by remember { mutableIntStateOf(0) }
+                Box(Modifier.width(slot).fillMaxHeight()
+                    .clickable(interactionSource = null, indication = null) {
+                        // The window of a zoomed-in slider reaches into the slots beside it.
+                        val inWindow = i == centred || abs(touch.fromMiddle) < slotPx / 2 + marginPx * snug()
+                        touch.fromMiddle = Float.NaN
+                        when {
+                            inWindow && onNumber != null -> if (active) onNumber()
+                            // While it zooms, the numbers are not yet where a tap would find them.
+                            abs(spread() - 1f) < .15f -> pick(i)
+                        }
                     }
-                },
-                state = list, userScrollEnabled = enabled, flingBehavior = rememberSnapFlingBehavior(list, SnapPosition.Center),
-                contentPadding = PaddingValues(horizontal = (maxWidth - slot) / 2),
-                verticalAlignment = Alignment.CenterVertically) {
-                itemsIndexed(values) { i, level ->
-                    Box(Modifier.width(slot).fillMaxHeight().clickable(interactionSource = null, indication = null) { pick(i) }
-                        .graphicsLayer {
-                            val distance = abs(i - position())
-                            val scale = lerp(1f, .6f, distance.coerceAtMost(1f))
-                            scaleX = scale
-                            scaleY = scale
-                            alpha = (1f - .22f * distance).coerceAtLeast(.25f)
-                            // Fade the text itself. An offscreen layer would clip a number wider than its slot.
-                            compositingStrategy = CompositingStrategy.ModulateAlpha
-                        }, contentAlignment = Alignment.Center) {
-                        Text(levelLabel(shown(level)), Modifier.wrapContentWidth(unbounded = true), style = NumberStyle.Large,
-                            color = if (i == centred) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                            maxLines = 1, softWrap = false)
-                    }
+                    .graphicsLayer {
+                        val offset = i - position()
+                        val apart = spread()
+                        translationX = offset * (apart - 1f) * slotPx
+                        val distance = abs(offset) * apart
+                        val away = abs(offset).coerceAtMost(1f)
+                        // Beside the window a wide number shrinks only on narrow phones, where it would touch the outline.
+                        val room = slotPx * lerp(1f, 1.13f, away)
+                        val fit = if (textWidth > room) room / textWidth else 1f
+                        val scale = lerp(1f, .6f, away) * lerp(1f, fit, snug())
+                        scaleX = scale
+                        scaleY = scale
+                        // The two scales of a zoom share the number in the window, so only the active one draws it.
+                        val shownPart = if (i != centred) visible() else if (active) 1f else 0f
+                        alpha = (1f - .22f * distance).coerceAtLeast(.25f) * shownPart
+                        // Fade the text itself. An offscreen layer would clip a number wider than its slot.
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    }, contentAlignment = Alignment.Center) {
+                    Text(levelLabel(shown(level)), Modifier.wrapContentWidth(unbounded = true).onSizeChanged { textWidth = it.width },
+                        style = NumberStyle.Large,
+                        color = if (i == centred) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                        maxLines = 1, softWrap = false)
                 }
             }
         }

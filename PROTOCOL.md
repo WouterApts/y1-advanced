@@ -104,6 +104,8 @@ Neo shows an angle from 5 to 60 in steps of 5. That is not the real launch angle
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Elevation | 1305 | 1500 | 1630 | 1745 | 1890 | 2025 | 2215 | 2320 | 2465 | 2590 | 2740 | 2900 |
 
+The app can also send angles in 1° steps. An angle between two columns gets an elevation in proportion between theirs, so 27° is 1944. Neo never sends these, and they have not been checked on court.
+
 ### Pan
 
 Aim runs from −10° (left, seen from the receiving end) to +10° in 2.5° steps:
@@ -113,6 +115,8 @@ Aim runs from −10° (left, seen from the receiving end) to +10° in 2.5° step
 | Pan | 2700 | 2550 | 2400 | 2250 | 2100 | 1975 | 1850 | 1625 | 1400 |
 
 Neo sends 1500 for +10° and never sends the half steps. On court, 1400 is the mirror image of 2700 (−10°) and 1500 is not, so the app sends 1400. The machine follows the half steps, which are halfway between two whole steps.
+
+The app can also send aims in 0.5° steps, again in proportion between the two whole steps around them: +0.5° is 2075 and −3.5° is 2310. These have not been checked on court.
 
 ### Timing and Feed
 
@@ -136,7 +140,7 @@ A second ball at the same visit comes about 0.5 s sooner.
 | Load the drill | FFF5 | the drill packet | while idle |
 | Play | FFF1 | `18 01` | after loading a drill or test shot, or while paused |
 | Pause | FFF1 | `18 03` | while feeding |
-| Exit | FFF1 | `18 02` | while paused or idle, to leave the session |
+| Exit | FFF1 | `18 02` | while paused or idle, to leave the session or replace a drill |
 | Acknowledge an alert | FFF3 | `18 00` | after the no-ball alert |
 
 The app sends one write at a time and waits for the write response, and for Play, Pause and Exit also for the status report that confirms the new state. A test shot is a drill packet with `18 00` at its start and one shot. On 16 December 2026, two Neo Test taps on the virtual Y1 each wrote FFF5 followed by FFF1 `18 01` (519 and 521 ms later). Advanced waits 500 ms after the upload response and checks that the machine is still idle before sending Play once.
@@ -145,7 +149,11 @@ On firmware 1.2.11, a Pause sent within about 0.3 s after a ball report is lost:
 
 ### Stopping after a reconnect or a lost drill
 
-A connected Y1 or Y1PB reporting Active accepts a Pause request in Advanced even when the app has lost the loaded drill. The app starts the same 1 s hold when connecting to an active machine. It stops crediting balls and suspends the automatic ball limit while the drill is unknown. From Paused, **End drill** sends Exit and waits for Idle. A separate Play tap is required to load and start the selected drill. Leaving a session while feeding uses Pause followed by Exit, and waits for Idle and the write response before navigating. Idle during Pause also counts as stopped. If the machine reports Active after it acknowledged Exit, the app offers Pause again at once.
+A connected Y1 or Y1PB reporting Active accepts a Pause request even when Advanced cannot identify the drill. The app starts the same 1 s hold when connecting to an active machine. It stops crediting balls and suspends the automatic ball limit while the drill is unknown. Acknowledging an out-of-balls alert leaves the automatic Pause retry in place.
+
+From Paused, Play resumes a known, unchanged drill. If the drill changed or the app cannot identify it, one Play tap sends Exit, waits for a confirmed stop, uploads the drill shown on screen and starts it from the first shot. Leaving the session, losing the connection, a new alert or unexpected feeding cancels that start.
+
+Back while feeding requests Pause, followed by Exit if the machine reports Paused. When Active or Paused changes to Idle, Advanced requires another Idle report at least 1 s later. It reads FFF2 for that check. The app waits for the write response and the stop confirmation before leaving or replacing the drill. If feeding resumes during the check, Back can retry Pause once.
 
 If a stop write was acknowledged but its status never arrived, the app warns after 12 s and keeps the link available for a retry. If the write response itself is missing, the app disconnects to avoid confusing a late response with a later command.
 
@@ -174,7 +182,7 @@ For example, `18 01 20 01 28 03 30 02 38 01` reads: feeding, visit 1 of 3, 2 bal
 
 The Y1 and Y1PB firmware images that Neo 2.3.2 ships define this message the same way: five unsigned numbers, fields 3 to 7. They encode it with nanopb, which leaves out a field that is zero. So a report can be as short as `18 01`, although we only recorded longer ones. The app reads any valid Protocol Buffers message: the fields can come in any order, and it skips fields it does not know. We have no recording of a physical Y1PB.
 
-If a report is damaged, or its state is not 1, 2 or 3, the app stays connected and keeps the last state it could read. Pause and Exit still work from that state, but Play, uploads and test shots wait until a report can be read again. The app reads FFF2 again within about five seconds, because the machine only reports changes. If a command is still waiting for its status after 12 s, the usual timeout applies.
+If a report is damaged, or its state is not 1, 2 or 3, the app stays connected and keeps the last state it could read. Pause and Exit still work from that state, but Play, uploads and test shots wait until a report can be read again. The app reads FFF2 again within about five seconds, because the machine only reports changes. It also reads FFF2 when a Play, Pause or Exit write succeeds and the expected notification never arrives. If a command is still waiting for its status after 12 s, the usual timeout applies.
 
 The machine sends nothing before a ball, so a report always describes the ball just fed. The app works out the next ball from it (`Y1Program.nextBall`). The first report after Play can still carry the counters from where the previous run stopped, so the app ignores the counters until they change.
 

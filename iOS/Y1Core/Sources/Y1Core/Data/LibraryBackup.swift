@@ -1,7 +1,8 @@
 import Foundation
 
 struct LibraryBackup: Codable, Hashable, Sendable, Copyable {
-    static let CurrentVersion = 1
+    /// Version 2 has aims or angles between the usual steps, which older apps cannot play.
+    static let CurrentVersion = 2
 
     var version: Int = CurrentVersion
     var sport: Sport = .Tennis
@@ -81,6 +82,19 @@ private func portableCover(_ cover: String?) -> String? {
     return nil
 }
 
+/// Other files stay version 1, so older apps can still open them.
+private func versionFor(_ drills: [Drill]) -> Int { drills.contains(where: \.hasFineSteps) ? LibraryBackup.CurrentVersion : 1 }
+
+private extension Drill {
+    var hasFineSteps: Bool {
+        func fine(_ angle: Int, _ aims: Float?...) -> Bool {
+            !ProgramLevels.angle.contains(angle) || aims.contains { $0.map { !ProgramLevels.aim.contains($0) } ?? false }
+        }
+        return shot.map { fine($0.angle, $0.aim, $0.spread) } ?? false ||
+            (steps + (graph?.targets ?? [])).contains { fine($0.angle, $0.aim) }
+    }
+}
+
 /// Includes every saved drill that a chosen training plays, so imported trainings keep their entries.
 func buildBackup(_ sport: Sport, _ allTrainings: [Training], _ allDrills: [Drill], _ allCustomPositions: [CustomBagPosition],
                  _ selectedTrainingIds: Set<String>, _ selectedDrillIds: Set<String>, now: Int = epochMillis()) -> LibraryBackup {
@@ -91,7 +105,7 @@ func buildBackup(_ sport: Sport, _ allTrainings: [Training], _ allDrills: [Drill
     let usedCustomIds = Set(chosenDrills.compactMap { $0.customBag?.id })
     let customPositions = (allCustomPositions.filter { usedCustomIds.contains($0.id) } + chosenDrills.compactMap(\.customBag))
         .distinct(by: \.id)
-    return LibraryBackup(version: LibraryBackup.CurrentVersion, sport: sport, exportedAt: now, trainings: chosenTrainings,
+    return LibraryBackup(version: versionFor(chosenDrills), sport: sport, exportedAt: now, trainings: chosenTrainings,
                          drills: chosenDrills, customPositions: customPositions)
 }
 

@@ -136,6 +136,8 @@ fun Settings(store: AdvancedStore, connectedMachine: String? = null, onCalibrate
         onFeedTiming = onFeedTiming,
         sampleSessions = store.sampleHistory != null,
         onSampleSessionsChange = store::showSampleHistory,
+        flightAfterBounce = store.flightAfterBounce,
+        onFlightAfterBounceChange = store::showFlightAfterBounce,
         tagSummary = tagSummary,
         onTags = onTags,
         onAbout = onAbout,
@@ -205,6 +207,8 @@ private fun SettingsContent(
     onFeedTiming: () -> Unit,
     sampleSessions: Boolean,
     onSampleSessionsChange: (Boolean) -> Unit,
+    flightAfterBounce: Boolean,
+    onFlightAfterBounceChange: (Boolean) -> Unit,
     tagSummary: String,
     onTags: () -> Unit,
     onAbout: () -> Unit,
@@ -264,6 +268,9 @@ private fun SettingsContent(
                     SettingsRow(Icons.Rounded.Timer, colors.onSurfaceVariant, "Feed timing", onFeedTiming)
                     SettingsDivider(start = 20.dp)
                     SettingsSwitchRow("Sample sessions", sampleSessions, onSampleSessionsChange)
+                    SettingsDivider(start = 20.dp)
+                    SettingsSwitchRow("Flight after bounce", flightAfterBounce, onFlightAfterBounceChange,
+                        detail = "Show the estimated path and its height")
                 }
             }
         }
@@ -351,7 +358,8 @@ private fun SettingsPreview() = AdvancedTheme {
             canResetCalibration = false, onResetCalibration = {}, onCalibrate = {},
             librarySummary = "2 trainings and 7 drills",
             canExport = true, onExport = {}, onImport = {},
-            developer = true, onRecorder = {}, onFeedTiming = {}, sampleSessions = false, onSampleSessionsChange = {}, tagSummary = "12", onTags = {}, onAbout = {},
+            developer = true, onRecorder = {}, onFeedTiming = {}, sampleSessions = false, onSampleSessionsChange = {},
+            flightAfterBounce = false, onFlightAfterBounceChange = {}, tagSummary = "12", onTags = {}, onAbout = {},
             snackbar = remember { SnackbarHostState() }, back = {}
         )
     }

@@ -52,8 +52,10 @@ class DrillTest {
     }
 
     @Test fun stepOutsideTheLevelsIsClampedWithoutChangingItsIdentity() {
-        val older = Step(3, count = 99, spin = -4, angle = 58)
+        val older = Step(3, count = 99, spin = -4, angle = 63)
         assertEquals(older.copy(count = 19, spin = -2, angle = 60), ProgramLevels.supported(older))
+        val fine = Step(3, angle = 27, aim = 3.5f)
+        assertEquals(fine, ProgramLevels.supported(fine))
         val legacyTop = Step(15, count = 20, spin = 2, speed = 9, angle = 60, interval = 10, feed = 9)
         assertEquals(legacyTop.copy(count = 19), ProgramLevels.supported(legacyTop))
         val limits = Step(15, count = 19, spin = 2, speed = 9, angle = 60, interval = 10, feed = 9)

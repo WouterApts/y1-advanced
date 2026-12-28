@@ -17,10 +17,13 @@ import y1.advanced.app.ui.components.GreyButton
 import y1.advanced.app.ui.components.PageTitle
 import y1.advanced.app.ui.components.PrimaryButton
 import y1.advanced.app.ui.drill.BagPositionButton
+import y1.advanced.app.ui.drill.FineStepsTip
 import y1.advanced.app.ui.drill.FlightCourt
 import y1.advanced.app.ui.drill.LiveTargetBadge
 import y1.advanced.app.ui.drill.ShotActionRow
 import y1.advanced.app.ui.drill.ShotParameters
+import y1.advanced.app.ui.drill.rememberFineAngle
+import y1.advanced.app.ui.drill.rememberFineSteps
 import y1.advanced.app.ui.theme.NumberStyle
 import androidx.compose.animation.*
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -75,6 +78,8 @@ internal fun RandomShotDialog(graph: RandomGraph, source: DrillState, step: Step
         settledSource.value = source
         settledTitle.value = title
     }
+    val fineAim = rememberFineSteps(ProgramLevels.fineAim)
+    val fineAngle = rememberFineAngle()
     val chipSource = settledSource.value
     val shownTitle = settledTitle.value
     var connections by rememberSaveable(source.id) { mutableStateOf(showConnections) }
@@ -161,7 +166,7 @@ internal fun RandomShotDialog(graph: RandomGraph, source: DrillState, step: Step
                         })
                     } else {
                         key(step.id) {
-                            ShotParameters(step, { changeShot(it) }) { slider, isSliding ->
+                            ShotParameters(step, { changeShot(it) }, fineAim, fineAngle) { slider, isSliding ->
                                 activeSliders[slider] = isSliding
                             }
                         }
@@ -180,6 +185,7 @@ internal fun RandomShotDialog(graph: RandomGraph, source: DrillState, step: Step
                 testingShot = testingShot, test = { onTestShot(supported) }, done = { finish() })
         }
     }
+    if (active && !connections) FineStepsTip(fineAim, fineAngle)
     if (showTotalError) AppAlertDialog(onDismissRequest = { showTotalError = false },
         title = { Text("Percentages must total 100%") },
         text = { Text("The current total is $total%.") },

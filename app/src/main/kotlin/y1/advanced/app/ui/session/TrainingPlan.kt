@@ -1,5 +1,7 @@
 package y1.advanced.app.ui.session
 
+import y1.advanced.app.data.DrillSnapshot
+import y1.advanced.app.data.cardDrill
 import y1.advanced.app.data.Drill
 import y1.advanced.app.data.Preset
 import y1.advanced.app.data.RandomGraph
@@ -55,4 +57,19 @@ internal fun prepareTraining(chosen: Drill?, preset: Preset?, seed: Long): Train
     val sessionDrill = chosen.copy(graph = null, steps = route)
     return TrainingPlan(sessionDrill, machineProgram(sessionDrill, preset, seed).map { it.withExtraSeconds(extras) },
         badged, nodes, visitNodes, extras)
+}
+
+/** Use the original dynamic drill so history retains the groups, probabilities and extra waits. */
+internal fun playedSnapshot(drill: Drill?, preset: Preset?, program: Y1Program, seed: Long): DrillSnapshot? {
+    val source = drill ?: preset?.cardDrill() ?: return null
+    if (source.graph != null) return DrillSnapshot(source.copy(updatedAt = 0), seed)
+    val shot = source.shot
+    val played = if (shot != null) {
+        source.copy(shot = shot.copy(feed = 10 - program.entries.first().timing))
+    } else {
+        source.copy(steps = program.entries.mapIndexed { i, visit ->
+            source.steps[visit.selectionIndex].copy(id = i.toString(), feed = 10 - visit.timing, count = visit.count)
+        })
+    }
+    return DrillSnapshot(played.copy(updatedAt = 0), if (shot?.runMode?.random == true) seed else 0)
 }

@@ -41,6 +41,8 @@ enum Y1Command: String, Sendable {
 
 // Firmware 1.2.11 ignores Pause sent within ~0.3 s of a ball report, so hold it past this window.
 let PauseGuardMs = 1000
+// A transient Idle can precede another ball. Require a second status after this interval.
+private let idleConfirmationMs = 1000
 
 /// Which command is waiting for the Y1, and which commands the Y1's state allows.
 struct ControlState: Hashable, Sendable, Copyable {
@@ -52,6 +54,7 @@ struct ControlState: Hashable, Sendable, Copyable {
     var acknowledged: Bool = false
     var observed: FeedState? = nil
     var leaving: Bool = false
+    var idleCheckAt: Int? = nil
     var y1Count: Int? = nil
     var lastBallAt: Int? = nil
     var canRetryPause: Bool = false
@@ -67,7 +70,10 @@ struct ControlState: Hashable, Sendable, Copyable {
     // Two in a row. The connection asks again after the first one, so this is more than a passing glitch.
     var statusLost: Bool { unreadable > 1 }
 
-    func testingShot(_ feed: FeedState) -> Bool { pending?.isTest == true || (!configured && feed == .Active) }
+    // Another shot is refused until the Idle after this one is confirmed.
+    func testingShot(_ feed: FeedState) -> Bool {
+        pending?.isTest == true || !configured && (feed == .Active || idleCheckAt != nil)
+    }
 
     // A reconnect or unsolicited Idle can lose the program while the wheels keep running.
     func stopCommand(_ feed: FeedState) -> Y1Command? {
@@ -79,7 +85,19 @@ struct ControlState: Hashable, Sendable, Copyable {
         }
     }
 
-    func mustStop(_ feed: FeedState) -> Bool { configured || pending != nil || stopCommand(feed) != nil }
+    func mustStop(_ feed: FeedState) -> Bool {
+        configured || pending != nil || idleCheckAt != nil || stopCommand(feed) != nil
+    }
+
+    // Missing notifications and malformed ones both need a read. Never read over an outstanding write.
+    func needsStatusRead(askedAgain: Bool) -> Bool {
+        acknowledged || (pending == nil && (idleCheckAt != nil || (statusUnclear && !askedAgain)))
+    }
+
+    func pollDelayMs(_ now: Int) -> Int {
+        guard let idleCheckAt, pending == nil, !statusUnclear else { return 5000 }
+        return max(0, idleCheckAt - now)
+    }
 
     func writeDelayMs(_ now: Int, waitingSince: Int? = nil) -> Int {
         if pending == .TestPlay && !sent { return (testPlayAt - now).atLeast(0) }
@@ -90,7 +108,7 @@ struct ControlState: Hashable, Sendable, Copyable {
     }
 
     func permits(_ command: Y1Command, _ feed: FeedState, _ alert: Bool) -> Bool {
-        if !available || pending != nil { return false }
+        if !available || pending != nil || (idleCheckAt != nil && command != .Acknowledge) { return false }
         switch command {
         case .Apply, .TestShot, .TestPlay:
             return !leaving && !statusUnclear && !configured && !alert && feed == .Idle
@@ -103,6 +121,8 @@ struct ControlState: Hashable, Sendable, Copyable {
 
     func begin(_ command: Y1Command, _ feed: FeedState, _ alert: Bool) -> ControlState {
         guard permits(command, feed, alert) else { return self }
+        // Clearing the hopper alert does not change the user's playback request.
+        if command == .Acknowledge { return with { $0.pending = command } }
         return with {
             $0.pending = command
             $0.stopFailed = false
@@ -134,6 +154,7 @@ struct ControlState: Hashable, Sendable, Copyable {
 
     func onWriteResponse(_ now: Int = 0) -> ControlState {
         if !sent { return self }
+        if pending == .Acknowledge { return with { $0.pending = nil; $0.sent = false } }
         // Wait 500 ms between loading a test shot and sending Play, matching Neo.
         if pending == .TestShot { return with { $0.pending = .TestPlay; $0.sent = false; $0.testPlayAt = now + 500 } }
         return with { $0.acknowledged = true }.settle()
@@ -143,7 +164,20 @@ struct ControlState: Hashable, Sendable, Copyable {
 
     func onReport(_ report: FeedReport, _ previous: FeedReport, _ now: Int = 0) -> ControlState {
         if statusUnclear { return with { $0.unreadable = 0 }.onReport(report, previous, now) }
-        let next = onReport(report.state, previous.state)
+        var next = onReport(report.state, previous.state)
+        if report.state == .Idle {
+            // Hold the session open across a short Idle, including a Back tap just after feeding stopped.
+            if previous.state == .Active || previous.state == .Paused {
+                next.idleCheckAt = now + idleConfirmationMs
+                next.canRetryPause = canRetryPause || (pending == .Pause && !retryingPause && !leaving)
+            } else if let idleCheckAt, now >= idleCheckAt {
+                next.idleCheckAt = nil
+                next.canRetryPause = false
+                next.stopFailed = false
+            }
+            return next
+        }
+        next.idleCheckAt = nil
         // Time the guard without crediting balls from an unknown drill. Ignore duplicate reports.
         if next.program == nil && report.state == .Active &&
             (previous.state != .Active || report.programCount != previous.programCount) {
@@ -152,7 +186,8 @@ struct ControlState: Hashable, Sendable, Copyable {
         guard let count = report.programCount, let visits = program?.entries else { return next }
         if !configured || report.visitFor(visits.count) == nil { return next }
         // The write response can still be on its way. Then the retry has not started yet.
-        let dropped = next.retryingPause || (next.pending == .Pause && next.observed == .Active)
+        let dropped = next.retryingPause || (next.pending == .Pause && next.observed == .Active) ||
+            (next.pending == .Acknowledge && next.canRetryPause)
         let ballAfterDroppedPause = y1Count == nil && dropped &&
             previous.state == .Paused && report.state == .Active &&
             count != previous.programCount && (report.countAtVisit ?? 0) > 0
@@ -184,8 +219,12 @@ struct ControlState: Hashable, Sendable, Copyable {
         if feed == .Idle && previous != feed && (configured || program == nil) {
             return with { $0.program = nil; $0.stopFailed = false; $0.lastBallAt = nil; $0.canRetryPause = false; $0.retryingPause = false }
         }
-        // Firmware 1.2.11 can acknowledge Pause and keep feeding; retry Pause once if Active returns unasked.
-        if feed == .Active && previous == .Paused && pending == nil && canRetryPause && !leaving {
+        return retryPauseIfNeeded(feed)
+    }
+
+    // Also called when an alert write that overlapped the unexpected Active has finished.
+    func retryPauseIfNeeded(_ feed: FeedState) -> ControlState {
+        if feed == .Active && pending == nil && canRetryPause && !leaving {
             return with { $0.pending = .Pause; $0.canRetryPause = false; $0.retryingPause = true }
         }
         return self
@@ -211,7 +250,7 @@ struct ControlState: Hashable, Sendable, Copyable {
             $0.testPlayAt = 0
             $0.acknowledged = false
             $0.observed = nil
-            $0.canRetryPause = observed == .Paused && !retryingPause && !leaving
+            $0.canRetryPause = (observed == .Paused || (command == .Pause && idleCheckAt != nil)) && !retryingPause && !leaving
             $0.retryingPause = false
             if clearProgram { $0.lastBallAt = nil }
         }

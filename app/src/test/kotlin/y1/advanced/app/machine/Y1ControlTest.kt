@@ -254,6 +254,14 @@ class Y1ControlTest {
         assertEquals(settled, playing.onReport(FeedState.Active, FeedState.Idle).onWriteResponse())
         assertNull(settled.program)
         assertNull(settled.pending)
+        // The Y1 stops after the ball. Another shot is refused until a second report confirms it, so the button waits too.
+        val idle = FeedReport(FeedState.Idle)
+        val stopped = settled.onReport(idle, FeedReport(FeedState.Active), 5_000)
+        assertFalse(stopped.permits(Y1Command.TestShot, FeedState.Idle, false))
+        assertTrue(stopped.testingShot(FeedState.Idle))
+        val confirmed = stopped.onReport(idle, idle, 6_000)
+        assertTrue(confirmed.permits(Y1Command.TestShot, FeedState.Idle, false))
+        assertFalse(confirmed.testingShot(FeedState.Idle))
     }
 
     @Test fun randomizedSessionUploadsTheDisplayedRouteAndRestoresFromItsSeed() {

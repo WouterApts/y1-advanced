@@ -24,6 +24,20 @@ class ProgressTest {
         assertSame(played, played.add("c", 0, 0, now = 11_000))
     }
 
+    @Test fun aTrainingStartedInAnOlderVersionKeepsItsFirstPartAndLeavesOutTheTimeBeforeItWentOn() {
+        // Version 1.1.3 saved no spans: 20 balls between 10:00 and 10:30 on this clock.
+        val saved = Outing("t", "a", listOf(DrillProgress("a", 20, 600_000)), startedAt = 1_000_000, updatedAt = 2_800_000)
+        val later = saved.add("b", 5, 10_000, now = 9_000_000).add("b", 5, 10_000, now = 9_020_000)
+        assertEquals(listOf(SessionSpan(1_000_000, 2_800_000), SessionSpan(8_990_000, 9_020_000)), later.spans)
+        val record = later.record(training, items, endedAt = 9_500_000)!!
+        assertEquals(1_000_000, record.startedAt)
+        assertEquals(9_020_000, record.endedAt)
+        assertEquals(1_830_000, record.totalMs)
+        // Opened but never fed: there is no first part to keep.
+        val unplayed = Outing("t", "a", startedAt = 1_000_000).add("a", 1, 1_000, now = 5_000_000)
+        assertEquals(listOf(SessionSpan(4_999_000, 5_000_000)), unplayed.spans)
+    }
+
     @Test fun aTrainingLapsesHalfADayAfterItsLastBall() {
         val outing = Outing("t", "a", startedAt = 0).add("a", 1, 1_000, now = 60_000)
         assertFalse(outing.lapsed(60_000 + Outing.Lapse))
@@ -139,6 +153,42 @@ class ProgressTest {
         assertEquals(listOf(0, 1_000, 2_000, 3_000), ballTicks(3_000))
     }
 
+    @Test fun chartDateTicksAdaptFromDaysToWeeksMonthsAndYears() {
+        val today = java.time.LocalDate.of(2026, 12, 28)
+        val week = chartDateTicks(today.minusDays(6), today, maxTicks = 6)
+        assertEquals(listOf(today.minusDays(6), today.minusDays(4), today.minusDays(2), today), week.map { it.day })
+        assertTrue(week.all { it.style == DateTickStyle.DayMonth })
+
+        val month = chartDateTicks(today.minusDays(29), today, maxTicks = 6)
+        assertEquals(5, month.size)
+        assertEquals(7L, java.time.temporal.ChronoUnit.DAYS.between(month[0].day, month[1].day))
+
+        val sixMonths = chartDateTicks(today.minusMonths(6), today, maxTicks = 6)
+        assertEquals(listOf(7, 8, 9, 10, 11, 12), sixMonths.map { it.day.monthValue })
+        assertTrue(sixMonths.all { it.day.dayOfMonth == 1 && it.style == DateTickStyle.Month })
+
+        val oneYear = chartDateTicks(today.minusYears(1), today, maxTicks = 6)
+        assertEquals(listOf(1, 3, 5, 7, 9, 11), oneYear.map { it.day.monthValue })
+        assertEquals(DateTickStyle.MonthYear, oneYear.first().style)
+
+        val fourYears = chartDateTicks(java.time.LocalDate.of(2023, 1, 1), today, maxTicks = 6)
+        assertEquals(listOf(2023, 2024, 2025, 2026), fourYears.map { it.day.year })
+        assertTrue(fourYears.all { it.style == DateTickStyle.Year })
+    }
+
+    @Test fun historyRangeFiltersRecordsFromStartDay() {
+        val utc = java.time.ZoneOffset.UTC
+        val today = java.time.LocalDate.of(2026, 12, 28)
+        fun at(day: java.time.LocalDate) = day.atStartOfDay(utc).toInstant().toEpochMilli() + 3_600_000L
+        val old = SessionRecord("Old", at(today.minusDays(40)), at(today.minusDays(40)) + 1_000, 100, 1_000)
+        val recent = SessionRecord("Recent", at(today.minusDays(5)), at(today.minusDays(5)) + 1_000, 50, 1_000)
+        val records = listOf(old, recent)
+        assertEquals(listOf(recent), records.inRange(HistoryRange.Week, today, utc))
+        assertEquals(listOf(recent), records.inRange(HistoryRange.Month, today, utc))
+        assertEquals(records, records.inRange(HistoryRange.ThreeMonths, today, utc))
+        assertEquals(records, records.inRange(HistoryRange.All, today, utc))
+    }
+
     @Test fun recordsSavedBeforeDrillsWereKeptStillLoad() {
         val format = kotlinx.serialization.json.Json { encodeDefaults = true; ignoreUnknownKeys = true }
         val saved = """[{"name":"Advanced","startedAt":1,"endedAt":2,"balls":12,"ms":3,"tags":["Net"],"training":true,""" +
@@ -158,7 +208,7 @@ class ProgressTest {
     @Test fun totalsAddUpTimeBallsAndSessions() {
         val records = listOf(SessionRecord("A", 0, 1, 10, 60_000), SessionRecord("B", 0, 1, 5, 3_600_000, training = false))
         assertEquals(HistoryTotals(3_660_000, 3_660_000, 15, 2), records.totals())
-        assertEquals("1 h 1 min", durationText(3_660_000))
-        assertEquals("45 min", durationText(45 * 60_000))
+        assertEquals("1h 01m 00s", durationText(3_660_000))
+        assertEquals("45m 00s", durationText(45 * 60_000))
     }
 }

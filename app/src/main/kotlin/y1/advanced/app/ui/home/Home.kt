@@ -21,6 +21,7 @@ import y1.advanced.app.ui.components.BottomAction
 import y1.advanced.app.ui.components.PrimaryButton
 import y1.advanced.app.ui.components.headerBand
 import y1.advanced.app.ui.components.rememberPressProgress
+import y1.advanced.app.ui.components.rememberPressScale
 import y1.advanced.app.ui.drill.SelectionSummary
 import y1.advanced.app.ui.theme.AdvancedTheme
 import y1.advanced.app.ui.theme.BrandTitleStyle
@@ -599,8 +600,12 @@ private fun ConnectCard(link: LinkState, onConnect: () -> Unit, backdrop: CourtB
     val spacing = RoomyCard.takeIf { it.fits("Connecting…", title) && it.fits("Disconnected", detail) } ?: TightCard
     // Enlarged text may shrink further, to the size normal text shrinks to.
     val minScale = MinLabelScale / density.fontScale.coerceAtLeast(1f)
-    FrostedPill(backdrop, Modifier.fillMaxWidth().clip(shape)
-        .clickable(enabled = !pending, role = Role.Button, onClick = onConnect)
+    val interactions = remember { MutableInteractionSource() }
+    val press by rememberPressScale(interactions, .97f)
+    FrostedPill(backdrop, Modifier.fillMaxWidth()
+        .graphicsLayer { scaleX = press; scaleY = press }
+        .clip(shape)
+        .clickable(interactions, LocalIndication.current, enabled = !pending, role = Role.Button, onClick = onConnect)
         .semantics { if (pending) stateDescription = "Connecting" },
         minHeight = 66.dp, horizontalPadding = spacing.side, shape = shape) {
         Box(Modifier.size(spacing.icon)
