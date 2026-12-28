@@ -21,6 +21,11 @@ struct CustomShotScreen: View {
     @State private var leaving = false
     @State private var renaming = false
     @State private var endless: EndlessPreview?
+    @State private var fineAim = FineSteps.aim()
+    @State private var fineWidth = FineSteps.width()
+    @State private var fineAngle = FineSteps.angle()
+    @State private var tipShown = false
+    @Environment(\.fineTip) private var fineTip
 
     private struct PreviewKey: Hashable {
         let shot: BasicShot
@@ -31,6 +36,9 @@ struct CustomShotScreen: View {
     var body: some View {
         let shot = drill.shot ?? BasicShot()
         let update: (BasicShot) -> Void = { next in change(drill.with { $0.shot = next }) }
+        // Random draws its aims from the usual steps, so its width has no fine mode.
+        let randomWidth = shot.runMode == .OSCILLATE
+        let tipAim: FineSteps? = shot.runMode == .NORMAL ? fineAim : shot.runMode.symmetric && !randomWidth ? fineWidth : nil
         VStack(spacing: 0) {
             PageTitle(title: saved ? drill.name : "Quick Shot", back: leave, section: saved ? sectionLabel : nil,
                       onTitleClick: saved ? { if showStart { renaming = true } else { naming = true } } : nil) {
@@ -58,16 +66,19 @@ struct CustomShotScreen: View {
                             update(shot.with { $0.speed = v })
                         }
                         if shot.runMode == .NORMAL {
-                            LevelSlider(label: "Aim", value: shot.aim, values: ProgramLevels.aim, unit: "°") { v in
+                            LevelSlider(label: "Aim", value: shot.aim, values: ProgramLevels.aim, unit: "°", fine: fineAim,
+                                        owner: drill.id) { v in
                                 update(shot.with { $0.aim = v })
                             }
                         }
                         if shot.runMode.symmetric {
-                            LevelSlider(label: "Aim", value: shot.width, values: RunMode.widths, unit: "°") { v in
+                            LevelSlider(label: "Aim", value: shot.width, values: RunMode.widths, unit: "°",
+                                        fine: randomWidth ? nil : fineWidth, owner: "\(drill.id) \(randomWidth)") { v in
                                 update(shot.with { $0.spread = v })
                             }
                         }
-                        LevelSlider(label: "Angle", value: shot.angle, levels: ProgramLevels.angle, unit: "°") { v in
+                        LevelSlider(label: "Angle", value: shot.angle, levels: ProgramLevels.angle, unit: "°", fine: fineAngle,
+                                    owner: drill.id) { v in
                             update(shot.with { $0.angle = v })
                         }
                         LevelSlider(label: "Spin", value: shot.spin, levels: Array(ProgramLevels.spin)) { v in
@@ -126,7 +137,8 @@ struct CustomShotScreen: View {
                 .padding(16)
             }
         }
-        .backHandler(enabled: saved && hasChanges) { leave() }
+        .fineStepsTip(tipAim, fineAngle, shown: $tipShown)
+        .backHandler(enabled: tipShown || (saved && hasChanges)) { if tipShown { fineTip.seen() } else { leave() } }
         .materialDialog(isPresented: $naming) {
             if saved && !showStart {
                 SaveDrillDialog(drill: drill, suggested: drill.name, taken: nameTaken, tagLibrary: tagLibrary,

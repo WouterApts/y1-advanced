@@ -133,6 +133,8 @@ enum RunMode: String, Codable, CaseIterable, Sendable {
 
     static let selectable: [RunMode] = [.NORMAL, .TWO_LINE, .TWO_LINE_RANDOM, .SWEEP, .OSCILLATE]
     static let widths: [Float] = ProgramLevels.aim.filter { $0 > 0 }
+    /// Two lines can stand at any fine width. Random keeps to `widths`, because it draws its aims from the usual steps.
+    static let fineWidths: [Float] = ProgramLevels.fineAim.filter { $0 >= widths[0] }
 }
 
 struct BasicShot: Codable, Hashable, Sendable, Copyable {

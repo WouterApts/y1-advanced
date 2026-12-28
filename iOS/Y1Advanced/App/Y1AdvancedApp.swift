@@ -7,7 +7,13 @@ struct Y1AdvancedApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if let screen = ScreenshotLaunch.requested, screen.hasPrefix("check-fling") {
+                FlingCheck(owned: screen != "check-fling-old", fine: screen == "check-fling-fine").advancedTheme(mode: "Light", sport: .Tennis, kitchenStyle: .Light)
+            } else { AppContent(model: model) }
+            #else
             AppContent(model: model)
+            #endif
         }
     }
 }
@@ -22,6 +28,11 @@ final class AppModel {
     let navigation: AppNavigation
 
     init() {
+        #if DEBUG
+        if let screen = ScreenshotLaunch.requested, screen.hasPrefix("check-") {
+            for key in ["fineTipSeen", "history", "custom"] { UserDefaults.standard.removeObject(forKey: "advanced." + key) }
+        }
+        #endif
         store = AdvancedStore()
         transport = CoreBluetoothTransport()
         connection = Y1Connection(transport: transport)
@@ -45,6 +56,7 @@ private struct AppContent: View {
             .environment(\.bluetoothAccess, BluetoothAccess(request: model.transport.requestAccess,
                                                             denied: { model.transport.accessDenied }))
             .environment(\.feedSeconds, store.feedSeconds)
+            .environment(\.fineTip, FineTip(due: store.fineTipDue, seen: store.markFineTipSeen))
             // Android draws the app in its light theme only.
             .advancedTheme(mode: "Light", sport: store.sport, kitchenStyle: store.kitchenStyle)
             .preferredColorScheme(.light)

@@ -8,6 +8,8 @@ struct QuickEdit: View {
     let close: () -> Void
     let done: (Step) -> Void
     @State private var step: Step
+    @State private var fineAim = FineSteps.aim()
+    @State private var fineAngle = FineSteps.angle()
 
     init(drill: Drill, index: Int, close: @escaping () -> Void, done: @escaping (Step) -> Void) {
         self.drill = drill; self.index = index; self.close = close; self.done = done
@@ -15,7 +17,8 @@ struct QuickEdit: View {
     }
 
     var body: some View {
-        ShotEditor(step: step, bag: drill.placement, customBag: drill.customBag, change: { step = $0 }) {
+        ShotEditor(step: step, bag: drill.placement, customBag: drill.customBag, fineAim: fineAim, fineAngle: fineAngle,
+                   change: { step = $0 }) {
             HStack(spacing: 10) {
                 Text("Quick Edit Shot \(index + 1)").textStyle(Typo.headlineSmall)
                     .accessibilityAddTraits(.isHeader)

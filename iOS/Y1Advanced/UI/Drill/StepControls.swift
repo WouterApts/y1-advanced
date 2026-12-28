@@ -18,6 +18,10 @@ struct EditStep: View {
     var copy: (() -> Void)? = nil
     var shots = 0
     var goTo: ((Int) -> Void)? = nil
+    var active = true
+    var tipShown: Binding<Bool> = .constant(false)
+    @State private var fineAim = FineSteps.aim()
+    @State private var fineAngle = FineSteps.angle()
 
     var body: some View {
         let shown = ProgramLevels.supported(step)
@@ -27,7 +31,7 @@ struct EditStep: View {
             if shown != step { aim(shown) }
             then()
         }
-        return ShotEditor(step: step, bag: bag, customBag: customBag, change: change) {
+        return ShotEditor(step: step, bag: bag, customBag: customBag, fineAim: fineAim, fineAngle: fineAngle, change: change) {
             PageTitle(title: title ?? "Edit Shot \(index)", back: close, titleBadge: { LiveTargetBadge(target: step.target) }) {
                 if let onBag { BagPositionButton(bag: bag, select: onBag, customBag: customBag) }
             }
@@ -36,6 +40,7 @@ struct EditStep: View {
             ShotActionRow(removeLabel: removeLabel, remove: remove, copyLabel: "Copy shot", copy: copy,
                           testingShot: testingShot, test: { onTestShot(shown) }, done: { leave(close) })
         }
+        .fineStepsTip(fineAim, fineAngle, enabled: active, shown: tipShown)
     }
 }
 
@@ -44,6 +49,8 @@ struct ShotEditor<Header: View, Actions: View>: View {
     let step: Step
     let bag: BagPosition
     var customBag: CustomBagPosition? = nil
+    let fineAim: FineSteps
+    let fineAngle: FineSteps
     let change: (Step) -> Void
     @ViewBuilder let header: () -> Header
     @ViewBuilder let actions: () -> Actions
@@ -55,7 +62,10 @@ struct ShotEditor<Header: View, Actions: View>: View {
             header()
             FlightCourt(speed: shown.speed, angle: shown.angle, aim: shown.heading, spin: shown.spin, bag: bag, customBag: customBag)
             ScrollView {
-                VStack(spacing: 2) { ShotParameters(step: step, change: { change(ShotGeometry.follow($0, bag, customBag)) }) }
+                VStack(spacing: 2) {
+                    ShotParameters(step: step, fineAim: fineAim, fineAngle: fineAngle,
+                                   change: { change(ShotGeometry.follow($0, bag, customBag)) })
+                }
                     .padding(.horizontal, 20).padding(.vertical, 10)
             }
             Divider().overlay(palette.outlineVariant)
@@ -165,6 +175,8 @@ struct LiveTargetBadge: View {
 
 struct ShotParameters: View {
     let step: Step
+    let fineAim: FineSteps
+    let fineAngle: FineSteps
     let change: (Step) -> Void
     var onSliding: (String, Bool) -> Void = { _, _ in }
     @Environment(\.palette) private var palette
@@ -172,16 +184,18 @@ struct ShotParameters: View {
     var body: some View {
         let levels = ProgramLevels.self
         let shown = levels.supported(step)
-        LevelSlider(label: "Speed", value: shown.speed, levels: Array(levels.speed), onSliding: { onSliding("Speed", $0) }) { v in
+        LevelSlider(label: "Speed", value: shown.speed, levels: Array(levels.speed), owner: step.id, onSliding: { onSliding("Speed", $0) }) { v in
             change(step.with { $0.speed = v })
         }
-        LevelSlider(label: "Aim", value: shown.heading, values: levels.aim, unit: "°", onSliding: { onSliding("Aim", $0) }) { v in
+        LevelSlider(label: "Aim", value: shown.heading, values: levels.aim, unit: "°", fine: fineAim, owner: step.id,
+                    onSliding: { onSliding("Aim", $0) }) { v in
             change(step.with { $0.aim = v })
         }
-        LevelSlider(label: "Angle", value: shown.angle, levels: levels.angle, unit: "°", onSliding: { onSliding("Angle", $0) }) { v in
+        LevelSlider(label: "Angle", value: shown.angle, levels: levels.angle, unit: "°", fine: fineAngle, owner: step.id,
+                    onSliding: { onSliding("Angle", $0) }) { v in
             change(step.with { $0.angle = v })
         }
-        LevelSlider(label: "Spin", value: shown.spin, levels: Array(levels.spin), onSliding: { onSliding("Spin", $0) }) { v in
+        LevelSlider(label: "Spin", value: shown.spin, levels: Array(levels.spin), owner: step.id, onSliding: { onSliding("Spin", $0) }) { v in
             change(step.with { $0.spin = v })
         }
         Divider().overlay(palette.outlineVariant).padding(.top, 2).padding(.bottom, 8)
@@ -196,7 +210,7 @@ struct ShotParameters: View {
             }
         }
         .frame(minHeight: 44)
-        LevelSlider(label: "Feed", value: shown.feed, levels: Array(levels.feed), onSliding: { onSliding("Feed", $0) }) { v in
+        LevelSlider(label: "Feed", value: shown.feed, levels: Array(levels.feed), owner: step.id, onSliding: { onSliding("Feed", $0) }) { v in
             change(step.with { $0.feed = v })
         }
     }
@@ -345,111 +359,102 @@ extension Detail {
     }
 }
 
-/// A scale of levels that scrolls under a highlighted slot; the level in the slot is the value.
+/// The small steps of a slider, which a tap on its number switches on and off.
+@MainActor
+@Observable
+final class FineSteps {
+    let values: [Float]
+    var on = false
+    /// Where the slider's number is on its editor, for the tip that explains the tap.
+    var number: CGRect?
+
+    init(_ values: [Float]) { self.values = values }
+
+    var step: Float { values[1] - values[0] }
+    func modeName(_ unit: String) -> String { "\(levelText(step, unit)) mode" }
+
+    static func aim() -> FineSteps { FineSteps(ProgramLevels.fineAim) }
+    static func width() -> FineSteps { FineSteps(RunMode.fineWidths) }
+    static func angle() -> FineSteps { FineSteps(ProgramLevels.fineAngle.map { Float($0) }) }
+}
+
+private let ZoomSeconds = 0.28
+
+/// How far the window of a zoomed-in slider reaches past its slot on either side.
+private let ZoomedWindowMargin: CGFloat = 4
+
+/// A scale of `values` that slides under a fixed window. With `fine`, a tap on the number in the window zooms in to
+/// smaller steps. A fine value between two `values` keeps a place of its own on the normal scale until `owner` changes.
+/// The owner is the shot the slider belongs to: a scale that still moves when another one opens does not change it.
 struct LevelSlider: View {
     let label: String
     let value: Float
     let values: [Float]
     var unit = ""
     var enabled = true
+    let fine: FineSteps?
+    let owner: AnyHashable?
     var onSliding: (Bool) -> Void = { _ in }
     let change: (Float) -> Void
-    /// The fractional index at the centre of the window, read from the scroll offset, as Android's `position()`.
-    @State private var position: CGFloat?
-    /// A finger moves the scale or it coasts after a fling. The scale's own moves do not count, as on Android.
-    @State private var scrolling = false
-    /// Whether the scale has been put on the value since it appeared.
-    @State private var placed = false
+    /// The fine value that has a place of its own on the normal scale.
+    @State private var between: Float?
+    /// 0 is the normal scale and 1 the fine one.
+    @State private var zoom: CGFloat
+    /// The zooms that are still running. A number does not move under a tap while there is one.
+    @State private var zooming = 0
     @Environment(\.palette) private var palette
     @Environment(\.feedSeconds) private var feedSeconds
 
-    init(label: String, value: Float, values: [Float], unit: String = "", enabled: Bool = true,
-         onSliding: @escaping (Bool) -> Void = { _ in }, change: @escaping (Float) -> Void) {
+    init(label: String, value: Float, values: [Float], unit: String = "", enabled: Bool = true, fine: FineSteps? = nil,
+         owner: AnyHashable? = nil, onSliding: @escaping (Bool) -> Void = { _ in }, change: @escaping (Float) -> Void) {
         self.label = label; self.value = value; self.values = values; self.unit = unit; self.enabled = enabled
-        self.onSliding = onSliding; self.change = change
+        self.fine = fine; self.owner = owner; self.onSliding = onSliding; self.change = change
+        _zoom = State(initialValue: fine?.on == true ? 1 : 0)
     }
 
-    init(label: String, value: Int, levels: [Int], unit: String = "", enabled: Bool = true,
-         onSliding: @escaping (Bool) -> Void = { _ in }, change: @escaping (Int) -> Void) {
-        self.init(label: label, value: Float(value), values: levels.map(Float.init), unit: unit, enabled: enabled,
-                  onSliding: onSliding) {
+    init(label: String, value: Int, levels: [Int], unit: String = "", enabled: Bool = true, fine: FineSteps? = nil,
+         owner: AnyHashable? = nil, onSliding: @escaping (Bool) -> Void = { _ in }, change: @escaping (Int) -> Void) {
+        self.init(label: label, value: Float(value), values: levels.map(Float.init), unit: unit, enabled: enabled, fine: fine,
+                  owner: owner, onSliding: onSliding) {
             change(roundToInt($0))
         }
     }
 
-    private var index: Int {
-        values.firstIndex(of: value) ?? values.indices.min { abs(values[$0] - value) < abs(values[$1] - value) } ?? 0
-    }
-
-    /// The level in the middle of the window.
-    private var centred: Int {
-        guard let position, !values.isEmpty else { return index }
-        return Int(position.rounded()).clamped(0, values.count - 1)
-    }
-
+    private var zoomedIn: Bool { fine?.on == true }
     private var showsSeconds: Bool { feedSeconds && label == "Feed" }
 
-    private func shown(_ raw: Float) -> Float { showsSeconds ? Float(ProgramLevels.seconds(Int(raw))) : raw }
+    private var normalValues: [Float] {
+        guard fine != nil else { return values }
+        let extra: Float? = values.contains(value) ? (zoomedIn ? nil : between) : value
+        guard let extra, !values.contains(extra) else { return values }
+        return (values + [extra]).sorted()
+    }
+
+    /// The scale that can be moved now.
+    private var activeValues: [Float] {
+        if let fine, fine.on { return fine.values }
+        return normalValues
+    }
+
+    private var spoken: String {
+        let raw = showsSeconds ? Float(ProgramLevels.seconds(Int(value))) : value
+        let text = levelText(raw, showsSeconds ? "s" : unit)
+        if let fine, fine.on { return "\(text), \(fine.modeName(unit))" }
+        return text
+    }
 
     var body: some View {
         HStack(spacing: 0) {
-            Text(label).textStyle(Typo.titleMedium).lineLimit(2).frame(width: LabelWidth - 6, alignment: .leading).padding(.trailing, 6)
+            title
             GeometryReader { geo in
                 let slot = (geo.size.width / 5).clamped(48, 64)
-                let at = position ?? CGFloat(index)
                 ZStack {
                     RoundedRectangle(cornerRadius: Radius.medium).fill(palette.onSurface.opacity(0.065)).frame(height: 40)
-                    RoundedRectangle(cornerRadius: Radius.small).fill(palette.primaryContainer).frame(width: slot, height: 48)
-                    ScrollViewReader { proxy in
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            // Not lazy, so every level has its exact place before the first scroll. The longest list
-                            // has 19 levels.
-                            HStack(spacing: 0) {
-                                ForEach(values.indices, id: \.self) { i in
-                                    levelItem(i, at: at, slot: slot, proxy: proxy).id(i)
-                                }
-                            }
-                            .scrollTargetLayout()
-                        }
-                        .scrollDisabled(!enabled)
-                        .contentMargins(.horizontal, (geo.size.width - slot) / 2, for: .scrollContent)
-                        .scrollTargetBehavior(.viewAligned)
-                        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                            (geometry.contentOffset.x + geometry.contentInsets.leading) / slot
-                        } action: { _, new in
-                            // The first report means the scale has its size: start on the value without flashing
-                            // the first item at full scale.
-                            if !placed {
-                                placed = true
-                                Task { @MainActor in
-                                    proxy.scrollTo(index, anchor: .center)
-                                    position = CGFloat(index)
-                                }
-                            } else {
-                                position = new
-                            }
-                        }
-                        .onScrollPhaseChange { _, phase in
-                            let moving = phase == .interacting || phase == .tracking || phase == .decelerating
-                            guard moving != scrolling else { return }
-                            scrolling = moving
-                            onSliding(moving)
-                            // Go back to the value if the caller kept the old one.
-                            if !moving && centred != index { move(proxy, to: index) }
-                        }
-                        // A finger picks each level it passes, as Android's slider does.
-                        .onChange(of: centred) { _, new in
-                            guard scrolling, enabled, values[new] != value else { return }
-                            tickHaptic()
-                            change(values[new])
-                        }
-                        // Follow outside changes.
-                        .onChange(of: value) { _, _ in if !scrolling && centred != index { move(proxy, to: index) } }
-                        .onChange(of: geo.size.width) { _, _ in proxy.scrollTo(index, anchor: .center) }
-                        .mask(LinearGradient(easedStops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2),
-                                                     .init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
-                                             startPoint: .leading, endPoint: .trailing))
-                    }
+                    window(slot)
+                    scale(normalValues, isFine: false, width: geo.size.width, slot: slot)
+                    // Both scales move as one while it zooms: the normal steps spread out and the fine ones appear
+                    // between them.
+                    if let fine { scale(fine.values, isFine: true, width: geo.size.width, slot: slot) }
                 }
             }
             .frame(height: 56)
@@ -458,45 +463,319 @@ struct LevelSlider: View {
         .padding(.vertical, 4)
         .opacity(enabled ? 1 : 0.42)
         .allowsHitTesting(enabled)
-        .onDisappear { onSliding(false); placed = false }
+        .onChange(of: zoomedIn) { _, on in
+            zooming += 1
+            withAnimation(.fastOutSlowIn(duration: ZoomSeconds)) { zoom = on ? 1 : 0 } completion: { zooming -= 1 }
+        }
+        .onChange(of: value, initial: true) { _, new in if !zoomedIn && !values.contains(new) { between = new } }
+        .onChange(of: owner) { _, _ in between = zoomedIn || values.contains(value) ? nil : value }
         .accessibilityElement()
         .accessibilityLabel(label)
-        .accessibilityValue(levelText(shown(value), showsSeconds ? "s" : unit))
+        .accessibilityValue(spoken)
         .accessibilityAdjustableAction { direction in
             guard enabled else { return }
-            let next = direction == .increment ? index + 1 : index - 1
-            if values.indices.contains(next) { change(values[next]) }
+            let levels = activeValues
+            let next = nearest(value, in: levels) + (direction == .increment ? 1 : -1)
+            if levels.indices.contains(next) { change(levels[next]) }
+        }
+        .accessibilityActions {
+            if let fine, enabled {
+                Button(fine.on ? "Use default mode" : "Use \(fine.modeName(unit))", action: switchSteps)
+            }
+        }
+    }
+
+    private var title: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(label).textStyle(Typo.titleMedium).lineLimit(2)
+            if let fine, fine.on {
+                Text(fine.modeName(unit)).textStyle(Typo.labelMedium).foregroundStyle(palette.primary)
+                    .lineLimit(1).fixedSize()
+                    .transition(.opacity)
+            }
+        }
+        .animation(.fastOutSlowIn(duration: ZoomSeconds), value: zoomedIn)
+        .frame(width: LabelWidth - 6, alignment: .leading)
+        .padding(.trailing, 6)
+        .contentShape(Rectangle())
+        .onTapGesture { switchSteps() }
+    }
+
+    /// The window grows a little and gets an outline as it zooms in.
+    private func window(_ slot: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.small)
+        return shape.fill(palette.primaryContainer)
+            .overlay(shape.strokeBorder(palette.primary, lineWidth: 1.5).opacity(Double(zoom)))
+            .frame(width: slot + 2 * ZoomedWindowMargin * zoom, height: 48)
+            .background {
+                Color.clear.frame(width: slot, height: 48)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(FineTipSpace)) } action: { fine?.number = $0 }
+            }
+    }
+
+    private func scale(_ levels: [Float], isFine: Bool, width: CGFloat, slot: CGFloat) -> some View {
+        let active = isFine == zoomedIn
+        let ratio: Float = fine.map { (values[1] - values[0]) / $0.step } ?? 1
+        return LevelScale(value: value, values: levels, unit: unit, showsSeconds: showsSeconds, width: width, slot: slot,
+                          enabled: enabled, owner: owner, active: active, isFine: isFine, ratio: CGFloat(ratio), zoom: zoom,
+                          still: zooming == 0, onSliding: onSliding, onNumber: fine == nil ? nil : switchSteps, change: change)
+            .allowsHitTesting(active)
+            .zIndex(active ? 1 : 0)
+    }
+
+    private func switchSteps() {
+        guard let fine, enabled else { return }
+        confirmHaptic()
+        if fine.on { between = values.contains(value) ? nil : value }
+        fine.on.toggle()
+    }
+}
+
+private func nearest(_ value: Float, in levels: [Float]) -> Int {
+    levels.firstIndex(of: value) ?? levels.indices.min { abs(levels[$0] - value) < abs(levels[$1] - value) } ?? 0
+}
+
+/// The sliding numbers of a `LevelSlider`. Only an `active` scale can be moved, and a tap in the window calls `onNumber`.
+/// A slider with fine steps has two of them, and the inactive one follows the value out of sight.
+private struct LevelScale: View {
+    let value: Float
+    let values: [Float]
+    let unit: String
+    let showsSeconds: Bool
+    let width: CGFloat
+    let slot: CGFloat
+    let enabled: Bool
+    let owner: AnyHashable?
+    let active: Bool
+    let isFine: Bool
+    /// How many fine steps fit in a normal one.
+    let ratio: CGFloat
+    let zoom: CGFloat
+    /// Whether no zoom is running, so each number is where a tap would find it.
+    let still: Bool
+    let onSliding: (Bool) -> Void
+    let onNumber: (() -> Void)?
+    let change: (Float) -> Void
+    /// The fractional index at the centre of the window, read from the scroll offset, as Android's `position()`.
+    @State private var position: CGFloat?
+    /// A finger moves the scale or it coasts after a fling. The scale's own moves do not count, as on Android.
+    @State private var scrolling = false
+    /// The owner the finger moved the scale for.
+    @State private var movedOwner: AnyHashable?
+    /// Whether the scale has been put on the value since it appeared.
+    @State private var placed = false
+    @Environment(\.palette) private var palette
+
+    private var index: Int { nearest(value, in: values) }
+
+    /// The level in the middle of the window.
+    private var centred: Int {
+        guard let position, !values.isEmpty else { return index }
+        return Int(position.rounded()).clamped(0, values.count - 1)
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                // Not lazy, so every level has its exact place before the first scroll. Only the levels near the window
+                // are drawn.
+                HStack(spacing: 0) {
+                    ForEach(Array(values.enumerated()), id: \.element) { i, level in number(i, level).id(level) }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollDisabled(!enabled || !active)
+            .contentMargins(.horizontal, (width - slot) / 2, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .contentShape(Rectangle())
+            .onTapGesture(coordinateSpace: .local) { point in tap(point.x - width / 2, proxy) }
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                (geometry.contentOffset.x + geometry.contentInsets.leading) / slot
+            } action: { _, new in
+                // The first report means the scale has its size: start on the value without flashing the first item at
+                // full scale.
+                if !placed {
+                    placed = true
+                    jump(proxy)
+                } else {
+                    position = new
+                }
+            }
+            .onScrollPhaseChange { _, phase in
+                // A touch moves the scale for the shot that is open now. A fling goes on for the shot it began with.
+                if phase == .interacting || phase == .tracking { movedOwner = owner }
+                let moving = phase == .interacting || phase == .tracking || phase == .decelerating
+                guard moving != scrolling else { return }
+                scrolling = moving
+                if active { onSliding(moving) }
+                // Go back to the value if the caller kept the old one.
+                if !moving && centred != index { move(proxy, to: index) }
+            }
+            // A finger picks each level it passes, as Android's slider does.
+            .onChange(of: centred) { _, new in
+                guard active, scrolling, enabled, movedOwner == owner, values[new] != value else { return }
+                tickHaptic()
+                change(values[new])
+            }
+            // Follow outside changes.
+            .onChange(of: index) { _, new in
+                if !active { jump(proxy) } else if !scrolling && centred != new { move(proxy, to: new) }
+            }
+            // A fling from the shot before must not take this one's place.
+            .onChange(of: owner) { _, _ in if active && scrolling { move(proxy, to: index) } }
+            .onChange(of: active) { _, _ in if centred != index { jump(proxy) } }
+            .onChange(of: width) { _, _ in proxy.scrollTo(values[index], anchor: .center) }
+            .onDisappear { if active { onSliding(false) }; placed = false }
+            .mask(LinearGradient(easedStops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2),
+                                             .init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
+                                 startPoint: .leading, endPoint: .trailing))
         }
     }
 
     /// One level on the scale. It is a separate function because the compiler cannot type-check the body in time with
     /// this inline.
-    private func levelItem(_ i: Int, at: CGFloat, slot: CGFloat, proxy: ScrollViewProxy) -> some View {
-        // As Android: full size in the middle, 0.6 from one slot away, fading with distance.
-        let distance: CGFloat = abs(CGFloat(i) - at)
-        let scale: CGFloat = 1 - 0.4 * min(1, distance)
-        let fade: Double = Double(max(0.25, 1 - 0.22 * distance))
-        let color: Color = i == centred ? palette.onPrimaryContainer : palette.onSurfaceVariant
-        let shownValue = shown(values[i])
-        let shownUnit = showsSeconds ? "s" : unit
-        let style = sliderStyle(slot: slot, text: levelText(shownValue, shownUnit))
-        return levelLabel(shownValue, shownUnit, style).textStyle(style)
-            .foregroundStyle(color)
-            .lineLimit(1).fixedSize()
-            .frame(width: slot, height: 56)
-            .contentShape(Rectangle())
-            .onTapGesture { pick(i, proxy) }
-            .scaleEffect(scale)
-            .opacity(fade)
+    @ViewBuilder private func number(_ i: Int, _ level: Float) -> some View {
+        let offset: CGFloat = CGFloat(i) - (position ?? CGFloat(index))
+        if abs(offset) > 6 {
+            Color.clear.frame(width: slot, height: 56)
+        } else {
+            let color: Color = i == centred ? palette.onPrimaryContainer : palette.onSurfaceVariant
+            let shownValue: Float = showsSeconds ? Float(ProgramLevels.seconds(Int(level))) : level
+            let shownUnit: String = showsSeconds ? "s" : unit
+            let style: TextStyle = sliderStyle(slot: slot, text: levelText(shownValue, shownUnit))
+            levelLabel(shownValue, shownUnit, style).textStyle(style)
+                .foregroundStyle(color)
+                .lineLimit(1).fixedSize()
+                .frame(width: slot, height: 56)
+                .modifier(LevelPlace(zoom: zoom, offset: offset, slot: slot, ratio: ratio, isFine: isFine, active: active,
+                                     centred: i == centred))
+        }
+    }
+
+    /// A tap this far from the middle of the window.
+    private func tap(_ x: CGFloat, _ proxy: ScrollViewProxy) {
+        guard enabled, active else { return }
+        // The window of a zoomed-in slider reaches into the slots beside it.
+        let reach = slot / 2 + (isFine ? ZoomedWindowMargin : 0)
+        if let onNumber, abs(x) < reach {
+            onNumber()
+            return
+        }
+        // While it zooms, the numbers are not yet where a tap would find them.
+        guard still else { return }
+        let i = Int(((position ?? CGFloat(index)) + x / slot).rounded())
+        guard values.indices.contains(i) else { return }
+        if values[i] != value { tickHaptic(); change(values[i]) }
+        move(proxy, to: i)
     }
 
     private func move(_ proxy: ScrollViewProxy, to i: Int) {
-        withAnimation { proxy.scrollTo(i, anchor: .center) }
+        withAnimation { proxy.scrollTo(values[i], anchor: .center) }
     }
 
-    private func pick(_ i: Int, _ proxy: ScrollViewProxy) {
-        guard enabled else { return }
-        if values[i] != value { tickHaptic(); change(values[i]) }
-        move(proxy, to: i)
+    /// Puts the scale on the value at once. It waits for the layout, which may still lack a level that was just added.
+    private func jump(_ proxy: ScrollViewProxy) {
+        Task { @MainActor in
+            proxy.scrollTo(values[index], anchor: .center)
+            position = CGFloat(index)
+        }
+    }
+}
+
+/// Places one number `offset` slots from the window, spread out or drawn together by the `zoom` from 0 to 1.
+private struct LevelPlace: ViewModifier, Animatable {
+    nonisolated var zoom: CGFloat
+    let offset: CGFloat
+    let slot: CGFloat
+    let ratio: CGFloat
+    let isFine: Bool
+    let active: Bool
+    let centred: Bool
+
+    nonisolated var animatableData: CGFloat {
+        get { zoom }
+        set { zoom = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        // The distance between two levels, in slots.
+        let spread: CGFloat = pow(ratio, isFine ? zoom - 1 : zoom)
+        // As Android: full size in the middle, 0.6 from one slot away, fading with distance.
+        let scale: CGFloat = 1 - 0.4 * min(1, abs(offset))
+        let fade: CGFloat = max(0.25, 1 - 0.22 * abs(offset) * spread)
+        let visible: CGFloat = isFine ? max(0, (zoom - 0.7) / 0.3) : 1 - zoom
+        // The two scales of a zoom share the number in the window, so only the active one draws it.
+        let part: CGFloat = centred ? (active ? 1 : 0) : visible
+        return content
+            .scaleEffect(scale)
+            .offset(x: offset * (spread - 1) * slot)
+            .opacity(Double(fade * part))
+    }
+}
+
+/// Whether the tip about the fine steps still has to be shown, and what to do once it has been.
+struct FineTip {
+    var due = false
+    var seen: @MainActor () -> Void = {}
+}
+
+private struct FineTipKey: EnvironmentKey {
+    static var defaultValue: FineTip { FineTip() }
+}
+
+extension EnvironmentValues {
+    var fineTip: FineTip {
+        get { self[FineTipKey.self] }
+        set { self[FineTipKey.self] = newValue }
+    }
+}
+
+private let FineTipSpace = "fineTip"
+
+/// Shown once, over a shot editor: explains the tap on the numbers of `aim` and `angle`, with one highlight around both.
+private struct FineStepsTip: ViewModifier {
+    let aim: FineSteps?
+    let angle: FineSteps
+    let enabled: Bool
+    @Binding var shown: Bool
+    @Environment(\.fineTip) private var tip
+
+    func body(content: Content) -> some View {
+        let targets = targets
+        content
+            .accessibilityHidden(!targets.isEmpty)
+            .overlay(alignment: .topLeading) {
+                if let first = targets.first {
+                    FeatureTip(targets: targets,
+                               highlight: targets.dropFirst().reduce(first.bounds) { $0.union($1.bounds) }.insetBy(dx: -6, dy: -6),
+                               title: "Fine-tune aim and angle",
+                               message: "Tap a selected number for finer control. Tap it again to go back to the default mode.",
+                               done: tip.seen)
+                }
+            }
+            .coordinateSpace(.named(FineTipSpace))
+            .onChange(of: targets.isEmpty, initial: true) { _, none in shown = !none }
+            .onDisappear { shown = false }
+    }
+
+    private var targets: [TipTarget] {
+        guard enabled, tip.due, let aim else { return [] }
+        return [target(aim, "aim"), target(angle, "angle")].compactMap { $0 }
+    }
+
+    private func target(_ steps: FineSteps, _ name: String) -> TipTarget? {
+        guard let bounds = steps.number, !bounds.isEmpty else { return nil }
+        return TipTarget(bounds: bounds, action: "Use \(steps.modeName("°")) for \(name)") {
+            tip.seen()
+            steps.on = true
+        }
+    }
+}
+
+extension View {
+    /// The tip about the fine steps, over a shot editor with these sliders. `shown` tells the editor's back handler that
+    /// the tip is up, because a page has one handler.
+    func fineStepsTip(_ aim: FineSteps?, _ angle: FineSteps, enabled: Bool = true, shown: Binding<Bool>) -> some View {
+        modifier(FineStepsTip(aim: aim, angle: angle, enabled: enabled, shown: shown))
     }
 }

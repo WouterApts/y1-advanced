@@ -1,0 +1,24 @@
+include:
+  - path: project.yml
+targets:
+  UIChecks:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UIChecks]
+    dependencies:
+      - target: Y1Advanced
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: y1.advanced.uichecks
+        GENERATE_INFOPLIST_FILE: true
+        TEST_TARGET_NAME: Y1Advanced
+        SWIFT_VERSION: "5.0"
+        SWIFT_STRICT_CONCURRENCY: minimal
+schemes:
+  UIChecks:
+    build:
+      targets:
+        Y1Advanced: all
+        UIChecks: [test]
+    test:
+      targets: [UIChecks]

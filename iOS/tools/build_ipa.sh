@@ -62,3 +62,5 @@ cp -R "$APP" "$BUILD_DIR/Payload/"
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist")
 build=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Info.plist")
 echo "Built $BUILD_DIR/Y1Advanced.ipa ($CONFIGURATION, version $version ($build))"
+
+"$IOS_DIR/tools/ui_checks.sh" || true

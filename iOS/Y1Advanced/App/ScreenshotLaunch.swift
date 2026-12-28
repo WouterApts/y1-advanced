@@ -51,6 +51,23 @@ enum ScreenshotLaunch {
         case "connect": app.connect()
         case "support": app.dialog = .support
         case "about": app.navigateFromHome(.about)
+        case "check-quick": app.navigateFromHome(.custom(drillId: CUSTOM_ID))
+        case "check-single":
+            store.saveCustom(store.custom.with { $0.shot = BasicShot(speed: 8, angle: 27, feed: 7, runMode: .NORMAL, aim: -3.5) })
+            app.navigateFromHome(.custom(drillId: CUSTOM_ID))
+        case "check-tip":
+            store.saveCustom(firstQuickShot(.Tennis))
+            store.addRecord(SessionRecord(name: "Quick Shot", startedAt: 0, endedAt: 60_000, balls: 20, ms: 60_000, training: false))
+            app.navigateFromHome(.custom(drillId: CUSTOM_ID))
+        case "check-sequence":
+            UserDefaults.standard.set(false, forKey: "advanced.fineTipSeen")
+            store.saveDraft(Drill("", steps: [Step(3, id: "one", angle: 27, aim: 0.5), Step(8, id: "two", angle: 45)], bagPosition: .BASELINE))
+            store.addRecord(SessionRecord(name: "Quick Shot", startedAt: 0, endedAt: 60_000, balls: 20, ms: 60_000, training: false))
+            app.draft(dynamic: false)
+        case "check-dynamic":
+            store.saveRandomDraft(Drill("", bagPosition: .BASELINE, graph: RandomGraph(states: [
+                DrillState(members: [Step(3, id: "one", angle: 27, aim: 0.5)], x: 0, y: 0, id: "a", chances: [("a", 100)])], startId: "a").withBadges()))
+            app.draft(dynamic: true)
         case "tags": app.navigateFromHome(.tags)
         // The machine panels, without a machine.
         case "pickleball-calibrate-prompt": app.dialog = .calibrate(machine: "NESP-5101")

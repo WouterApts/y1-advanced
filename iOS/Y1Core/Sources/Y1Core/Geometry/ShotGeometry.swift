@@ -244,9 +244,11 @@ struct CourtPosition: Hashable, Sendable {
         let b = columnBounds(sport, z)
         return (1..<columns).filter { x >= b[$0] }.count
     }
-    // A half step takes the column nearer the centre.
+    /// The nearest column. Halfway between two takes the one nearer the centre.
     static func column(aim: Float) -> Int {
-        Int(aim.clamped(ProgramLevels.aim.first!, ProgramLevels.aim.last!) / Float(ProgramLevels.neoAimStep)) + columns / 2
+        let level = aim.clamped(ProgramLevels.aim.first!, ProgramLevels.aim.last!) / Float(ProgramLevels.neoAimStep)
+        let steps = Int((abs(level) - 0.5).rounded(.up))
+        return columns / 2 + (level < 0 ? -steps : steps)
     }
     static func of(_ x: Float, _ z: Float, _ sport: Sport = .Tennis) -> CourtPosition {
         all[row(z, sport) * columns + column(x, z, sport)]
@@ -289,11 +291,11 @@ enum ShotGeometry {
     private static let panAnchors = MachineModel.Y1.tables.pans
 
     struct AimError: LocalizedError {
-        var errorDescription: String? { "Choose an aim in 2.5-degree steps." }
+        var errorDescription: String? { "Choose an aim in 0.5-degree steps." }
     }
 
     static func pan(_ heading: Float, neo: Bool = false, model: MachineModel = .Y1) throws -> Int {
-        guard heading.truncatingRemainder(dividingBy: 2.5) == 0 else { throw AimError() }
+        guard heading.truncatingRemainder(dividingBy: ProgramLevels.fineAimStep) == 0 else { throw AimError() }
         return model.tables.pan(heading, neo: neo)
     }
 
@@ -366,8 +368,7 @@ enum ShotGeometry {
         let tables = (customBag?.sport ?? bag.sport).machine.tables
         let wheels = tables.wheelPair(speed.clamped(to: neo ? ProgramLevels.neoSpeed : ProgramLevels.speed),
                                      spin.clamped(to: ProgramLevels.spin), neo: neo)
-        let nearest = ProgramLevels.angle.min { abs($0 - elevation) < abs($1 - elevation) }!
-        let raw = tables.elevation(nearest)
+        let raw = tables.elevation(elevation.clamped(to: ProgramLevels.fineAngle))
         return Trajectory(wheels.a, wheels.b, raw, tables.pan(heading, neo: neo), bag, customBag, profile)
     }
 

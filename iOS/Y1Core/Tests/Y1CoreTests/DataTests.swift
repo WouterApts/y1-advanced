@@ -233,11 +233,26 @@ final class BackupTests: XCTestCase {
     private let trainingB = Training("Photo cover", id: "t-2", entries: [TrainingEntry(drillId: "d-one", id: "e3")],
                                      cover: "photo:local-only.jpg")
 
+    func testOnlyAFileWithFineStepsNeedsTheNewVersion() throws {
+        func version(_ drill: Drill) throws -> Int {
+            let backup = buildBackup(.Tennis, [], [drill], [], [], [drill.id])
+            XCTAssertEqual([drill], try decodeBackup(encodeBackup(backup)).get().drills)
+            return backup.version
+        }
+        let usual = Step(3, angle: 25, aim: 7.5)
+        XCTAssertEqual(1, try version(Drill("Usual", steps: [Step(3), usual])))
+        XCTAssertEqual(2, try version(Drill("Angle", steps: [usual, usual.with { $0.angle = 27 }])))
+        XCTAssertEqual(2, try version(Drill("Aim", steps: [usual.with { $0.aim = 7 }])))
+        XCTAssertEqual(1, try version(Drill("Shot", shot: BasicShot(runMode: .TWO_LINE))))
+        XCTAssertEqual(2, try version(Drill("Width", shot: BasicShot(runMode: .TWO_LINE, spread: 5.5))))
+        XCTAssertEqual(2, try version(Drill("Dynamic", graph: RandomGraph(states: [DrillState(members: [usual.with { $0.angle = 31 }], x: 0, y: 0)]))))
+    }
+
     func testRoundTripPreservesDrillsTrainingsCustomBagsAndArtCoversOnly() throws {
         let backup = buildBackup(.Tennis, [trainingA, trainingB], [sequence, dynamic, single], [customBag],
                                  ["t-1", "t-2"], ["d-seq", "d-dyn", "d-one"], now: 1_700_000_000_000)
         let decoded = try decodeBackup(try encodeBackup(backup)).get()
-        XCTAssertEqual(LibraryBackup.CurrentVersion, decoded.version)
+        XCTAssertEqual(1, decoded.version)
         XCTAssertEqual(.Tennis, decoded.sport)
         XCTAssertEqual(2, decoded.trainings.count)
         XCTAssertEqual(CoverArt.ForehandMan.key, decoded.trainings[0].cover)
@@ -622,6 +637,23 @@ final class DrillCollectionsTests: XCTestCase {
             XCTAssertEqual(["fh"], reopened.collection("Practice"))
             reopened.remove(drill)
             XCTAssertTrue(AdvancedStore(prefs: prefs, presets: []).drillCollections.allSatisfy { $0.ids.isEmpty })
+        }
+    }
+
+    func testTheFineTuneTipWaitsForASavedDrillOrAFinishedSession() {
+        MainActor.assumeIsolated {
+            let prefs = MemoryStore()
+            let store = AdvancedStore(prefs: prefs, presets: [])
+            XCTAssertFalse(store.fineTipDue)
+            store.addRecord(SessionRecord(name: "Quick Shot", startedAt: 0, endedAt: 60_000, balls: 20, ms: 60_000, training: false))
+            XCTAssertTrue(store.fineTipDue)
+            store.markFineTipSeen()
+            XCTAssertFalse(store.fineTipDue)
+            XCTAssertFalse(AdvancedStore(prefs: prefs, presets: []).fineTipDue)
+
+            let saved = AdvancedStore(prefs: MemoryStore(), presets: [])
+            saved.save(Drill("Rally", id: "rally", steps: [Step(7)]))
+            XCTAssertTrue(saved.fineTipDue)
         }
     }
 

@@ -67,8 +67,10 @@ final class DrillTests: XCTestCase {
     }
 
     func testStepOutsideTheLevelsIsClampedWithoutChangingItsIdentity() {
-        let older = Step(3, count: 99, angle: 58, spin: -4)
+        let older = Step(3, count: 99, angle: 63, spin: -4)
         XCTAssertEqual(older.with { $0.count = 19; $0.spin = -2; $0.angle = 60 }, ProgramLevels.supported(older))
+        let fine = Step(3, angle: 27, aim: 3.5)
+        XCTAssertEqual(fine, ProgramLevels.supported(fine))
         let limits = Step(15, count: 19, speed: 9, angle: 60, interval: 10, feed: 10, spin: 2)
         XCTAssertEqual(limits, ProgramLevels.supported(limits))
     }

@@ -138,6 +138,9 @@ final class AdvancedStore {
     /// Favourites first, then the user's collections in the order they were made.
     private(set) var drillCollections: [DrillCollection] = []
     private(set) var collectionTipSeen: Bool
+    private var fineTipSeen: Bool
+    /// Waits for the first saved drill or finished session, so it does not interrupt someone's first try at the editor.
+    var fineTipDue: Bool { !fineTipSeen && (!drills.isEmpty || !history.isEmpty) }
     private(set) var draft: Drill?
     private(set) var randomDraft: Drill?
     private(set) var custom: Drill
@@ -179,6 +182,7 @@ final class AdvancedStore {
         seenMachines = []
         calibrationGuideSeen = prefs.bool("calibrationGuideSeen") ?? false
         collectionTipSeen = prefs.bool("collectionTipSeen") ?? false
+        fineTipSeen = prefs.bool("fineTipSeen") ?? false
         showDynamicGuideOnOpen = prefs.bool("showDynamicGuideOnOpen") ?? true
         stepSwipeHintSeen = prefs.bool("stepSwipeHintSeen") ?? false
         inlineDrillPreview = prefs.bool("inlineDrillPreview") ?? true
@@ -313,6 +317,11 @@ final class AdvancedStore {
     var collectionNames: [String] { drillCollections.map(\.name) }
 
     func collection(_ name: String) -> Set<String>? { drillCollections.first { $0.name == name }?.ids }
+
+    func markFineTipSeen() {
+        fineTipSeen = true
+        prefs.set("fineTipSeen", true)
+    }
 
     func markCollectionTipSeen() {
         collectionTipSeen = true

@@ -23,6 +23,36 @@ final class ShotGeometryTests: XCTestCase {
         }
     }
 
+    func testFineStepsLieInProportionBetweenTheUsualOnesOnBothMachines() throws {
+        XCTAssertEqual(41, ProgramLevels.fineAim.count)
+        XCTAssertTrue(ProgramLevels.aim.allSatisfy(ProgramLevels.fineAim.contains) &&
+                      ProgramLevels.angle.allSatisfy(ProgramLevels.fineAngle.contains))
+        XCTAssertEqual([2100, 2075, 2050, 2025, 2000, 1975], try [0, 0.5, 1, 1.5, 2, 2.5].map { try ShotGeometry.pan($0) })
+        XCTAssertEqual([1890, 1917, 1944, 1971, 1998, 2025], (25...30).map(MachineTables.tennis.elevation))
+        for model in MachineModel.allCases {
+            let tables = model.tables
+            let elevations = ProgramLevels.fineAngle.map(tables.elevation)
+            let pans = ProgramLevels.fineAim.map { tables.pan($0) }
+            XCTAssertEqual(tables.elevations, ProgramLevels.angle.map(tables.elevation))
+            XCTAssertTrue(zip(elevations, elevations.dropFirst()).allSatisfy { $1 > $0 })
+            XCTAssertTrue(zip(pans, pans.dropFirst()).allSatisfy { $1 < $0 })
+            for (elevation, pan) in zip(elevations, pans) {
+                XCTAssertTrue(tables.accepts(MachineVisit(wheelA: 200, wheelB: 200, pan: pan, elevation: elevation, count: 1,
+                                                          timing: 3, recovery: false, selectionIndex: 0)))
+            }
+        }
+        XCTAssertThrowsError(try ShotGeometry.pan(0.25))
+        let step = Step(3, angle: 27, aim: -3.5)
+        let sent = try machineProgram(Drill("Fine", steps: [step]), nil, seed: 0).get().entries[0]
+        XCTAssertEqual([2310, 1944], [sent.pan, sent.elevation])
+        XCTAssertEqual(sent, try testShotProgram(step).get().entries[0])
+        let lines = Drill("Lines", shot: BasicShot(angle: 27, runMode: .TWO_LINE, spread: 5.5))
+        XCTAssertEqual([2430, 1805], try machineProgram(lines, nil, seed: 0).get().entries.map(\.pan))
+        // The drawn flight follows the fine values too.
+        let ends = (25...30).map { ShotGeometry.flight(10, $0, 0, 0, .BASELINE).points.last!.z }
+        XCTAssertTrue(zip(ends, ends.dropFirst()).allSatisfy { (0.15...0.6).contains($1 - $0) }, "\(ends)")
+    }
+
     func testAtTheBaselineTheBagStandsInsideTheCourt() {
         XCTAssertEqual(-TennisCourt.half, ShotGeometry.bagZ(.BASELINE) - ShotGeometry.bagBack, accuracy: 0.0001)
         XCTAssertEqual([.BASELINE, .M1, .M2, .M3, .M4, .T], Sport.Tennis.bagPositions)
@@ -77,7 +107,9 @@ final class ShotGeometryTests: XCTestCase {
         XCTAssertTrue(tennis.first! > tennis[2] && tennis.last! > tennis[2])
         let padel = widths(CourtPosition.columnBounds(.Padel))
         XCTAssertTrue(padel.first! < padel[2] && padel.last! < padel[2])
+        // Halfway between two columns takes the one nearer the centre.
         XCTAssertEqual([0, 1, 1, 2, 2, 2, 3, 3, 4], ProgramLevels.aim.map { CourtPosition.column(aim: $0) })
+        XCTAssertEqual([0, 1, 1, 2, 2, 3, 3, 4], [-8, -7, -3, -2, 2, 3, 7, 8].map { CourtPosition.column(aim: $0) })
         for sport in Sport.allCases {
             let rowBounds = CourtPosition.bounds(sport)
             for position in CourtPosition.all {
