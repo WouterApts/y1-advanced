@@ -70,7 +70,10 @@ struct ControlState: Hashable, Sendable, Copyable {
     // Two in a row. The connection asks again after the first one, so this is more than a passing glitch.
     var statusLost: Bool { unreadable > 1 }
 
-    func testingShot(_ feed: FeedState) -> Bool { pending?.isTest == true || (!configured && feed == .Active) }
+    // Another shot is refused until the Idle after this one is confirmed.
+    func testingShot(_ feed: FeedState) -> Bool {
+        pending?.isTest == true || !configured && (feed == .Active || idleCheckAt != nil)
+    }
 
     // A reconnect or unsolicited Idle can lose the program while the wheels keep running.
     func stopCommand(_ feed: FeedState) -> Y1Command? {

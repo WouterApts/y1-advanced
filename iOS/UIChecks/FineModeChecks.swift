@@ -157,6 +157,51 @@ final class FineModeChecks: XCTestCase {
         shot("dynamic-2-fine")
     }
 
+    /// A session that comes back by itself opens over the editor: nothing may cover it, and the edits must still be there after it.
+    @MainActor private func recover(_ screen: String, _ openSomething: () -> Void, _ covering: () -> Bool) {
+        open(screen)
+        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Edit shot 1, target 3'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "the editor is open")
+        first.tap()
+        sleep(1)
+        app.buttons["Remove shot"].tap()
+        sleep(1)
+        let edited = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Edit shot 1, target 8'")).firstMatch
+        XCTAssertTrue(edited.exists, "the first shot is gone")
+        openSomething()
+        sleep(1)
+        XCTAssertTrue(covering(), "something covers the editor")
+        shot("\(screen)-0-covered")
+        let reconnect = app.buttons["Reconnect"]
+        XCTAssertTrue(reconnect.waitForExistence(timeout: 30), "the session opens")
+        sleep(1)
+        shot("\(screen)-1-session")
+        XCTAssertTrue(reconnect.isHittable, "nothing covers the session")
+        XCTAssertFalse(covering(), "the dialog or sheet is closed")
+        swipeBack()
+        shot("\(screen)-2-back")
+        XCTAssertTrue(edited.exists && edited.isHittable, "the edit is still there")
+        XCTAssertFalse(covering(), "and nothing opens again")
+        swipeBack()
+        shot("\(screen)-3-question")
+        XCTAssertTrue(app.staticTexts["Save changes?"].exists, "Back still asks about the edit")
+    }
+
+    @MainActor private func swipeBack() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.75)).withOffset(CGVector(dx: 3, dy: 0))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.75)))
+        sleep(1)
+    }
+
+    @MainActor func testARecoveredSessionOpensOverADialog() {
+        recover("check-recover-dialog", { swipeBack() }, { app.staticTexts["Save changes?"].exists })
+    }
+
+    @MainActor func testARecoveredSessionOpensOverASheet() {
+        let button = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Bag position'"))
+        recover("check-recover-sheet", { button.firstMatch.tap() }, { app.staticTexts["Bag position"].exists && !app.buttons["Reconnect"].isHittable })
+    }
+
     @MainActor private func fling(_ screen: String) -> (a: Int, b: Int) {
         open(screen)
         point("Angle", 1.8).press(forDuration: 0.01, thenDragTo: point("Angle", -1.8), withVelocity: .fast, thenHoldForDuration: 0)

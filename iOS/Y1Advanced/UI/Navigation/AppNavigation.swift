@@ -111,6 +111,8 @@ final class AppNavigation {
     var historyNotice: HistoryNotice?
     /// The last request to open My Drills, and the drill to open it at.
     private(set) var libraryVisit: LibraryVisit?
+    /// Changes when a recovered session opens over an editor, to build that editor again.
+    private(set) var editorVisit = 0
     /// Counts calibration shots sent, so the calibration screen can mark its current shot as launched.
     private(set) var calibrationShotSent = 0
     /// Route-scoped back handlers consulted by the navigation controller's swipe-back delegates.
@@ -338,9 +340,19 @@ final class AppNavigation {
     func recoverActiveSession(_ saved: ActiveSession) {
         guard let model = connection.state.model, model == saved.sport.machine else { return }
         if inSession { return }
+        openRecovered(saved)
+    }
+
+    func openRecovered(_ saved: ActiveSession) {
         dialog = nil
-        if store.sport != saved.sport { store.chooseSport(saved.sport) }
-        if !path.isEmpty { path = [] }
+        // An editor can hold unsaved edits, so it stays open under the session. It only works in the sport it was opened in.
+        if store.sport == saved.sport, path.last?.editorId != nil {
+            // Building the screen again closes its dialogs and sheets, which would cover Pause. Its edits are kept by drill.
+            editorVisit += 1
+        } else {
+            if store.sport != saved.sport { store.chooseSport(saved.sport) }
+            if !path.isEmpty { path = [] }
+        }
         let training = saved.trainingId.flatMap(store.training)
         let entry = training.flatMap { store.itemsOf($0).first { $0.entry.id == saved.entryId } }
         let request: SessionRequest

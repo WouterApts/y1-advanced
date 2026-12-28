@@ -72,6 +72,8 @@ struct Outing: Codable, Hashable, Sendable, Copyable {
             if let i = drills.firstIndex(where: { $0.entryId == entry }) { result.drills[i] = row }
             else { result.drills.append(row) }
             if balls > 0 { result.updatedAt = now }
+            // Versions before 1.2.0 saved no spans. Keep the part they played, and start a new one after the update.
+            if spans.isEmpty && self.balls > 0 { result.spans.append(SessionSpan(start: startedAt, end: updatedAt)) }
             if newSpan || spans.isEmpty { result.spans.append(SessionSpan(start: now - ms, end: now)) }
             else { result.spans[spans.count - 1].end = now }
             result.newSpan = false

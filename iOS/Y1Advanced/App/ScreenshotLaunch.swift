@@ -64,6 +64,15 @@ enum ScreenshotLaunch {
             store.saveDraft(Drill("", steps: [Step(3, id: "one", angle: 27, aim: 0.5), Step(8, id: "two", angle: 45)], bagPosition: .BASELINE))
             store.addRecord(SessionRecord(name: "Quick Shot", startedAt: 0, endedAt: 60_000, balls: 20, ms: 60_000, training: false))
             app.draft(dynamic: false)
+        case "check-recover-dialog", "check-recover-sheet":
+            store.markFineTipSeen()
+            let rally = Drill("My rally", id: "check-rally", steps: [Step(3, id: "one"), Step(8, id: "two")], bagPosition: .BASELINE)
+            store.save(rally)
+            app.openDrill(rally)
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(25))
+                app.openRecovered(ActiveSession(sport: .Tennis, machineAddress: "x", machineName: "NESP-5101", drillId: rally.id, updatedAt: epochMillis()))
+            }
         case "check-dynamic":
             store.saveRandomDraft(Drill("", bagPosition: .BASELINE, graph: RandomGraph(states: [
                 DrillState(members: [Step(3, id: "one", angle: 27, aim: 0.5)], x: 0, y: 0, id: "a", chances: [("a", 100)])], startId: "a").withBadges()))

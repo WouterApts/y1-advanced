@@ -243,6 +243,14 @@ final class Y1ControlTests: XCTestCase {
         XCTAssertEqual(settled, playing.onReport(.Active, .Idle).onWriteResponse())
         XCTAssertNil(settled.program)
         XCTAssertNil(settled.pending)
+        // The Y1 stops after the ball. Another shot is refused until a second report confirms it, so the button waits too.
+        let idle = FeedReport(state: .Idle)
+        let stopped = settled.onReport(idle, FeedReport(state: .Active), 5_000)
+        XCTAssertFalse(stopped.permits(.TestShot, .Idle, false))
+        XCTAssertTrue(stopped.testingShot(.Idle))
+        let confirmed = stopped.onReport(idle, idle, 6_000)
+        XCTAssertTrue(confirmed.permits(.TestShot, .Idle, false))
+        XCTAssertFalse(confirmed.testingShot(.Idle))
     }
 
     func testRandomizedSessionUploadsTheDisplayedRouteAndRestoresFromItsSeed() throws {

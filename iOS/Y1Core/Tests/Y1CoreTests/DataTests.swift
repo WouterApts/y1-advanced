@@ -34,6 +34,21 @@ final class ProgressTests: XCTestCase {
         XCTAssertEqual(played, played.add("c", balls: 0, ms: 0, now: 11_000))
     }
 
+    func testATrainingStartedInAnOlderVersionKeepsItsFirstPartAndLeavesOutTheTimeBeforeItWentOn() throws {
+        // Version 1.1.3 saved no spans.
+        let saved = Outing(trainingId: "t", entryId: "a", drills: [DrillProgress(entryId: "a", balls: 20, ms: 600_000)],
+                           startedAt: 1_000_000, updatedAt: 2_800_000)
+        let later = saved.add("b", balls: 5, ms: 10_000, now: 9_000_000).add("b", balls: 5, ms: 10_000, now: 9_020_000)
+        XCTAssertEqual([SessionSpan(start: 1_000_000, end: 2_800_000), SessionSpan(start: 8_990_000, end: 9_020_000)], later.spans)
+        let record = try XCTUnwrap(later.record(training, items, endedAt: 9_500_000))
+        XCTAssertEqual(1_000_000, record.startedAt)
+        XCTAssertEqual(9_020_000, record.endedAt)
+        XCTAssertEqual(1_830_000, record.totalMs)
+        // Opened but never fed: there is no first part to keep.
+        let unplayed = Outing(trainingId: "t", entryId: "a", startedAt: 1_000_000).add("a", balls: 1, ms: 1_000, now: 5_000_000)
+        XCTAssertEqual([SessionSpan(start: 4_999_000, end: 5_000_000)], unplayed.spans)
+    }
+
     func testATrainingLapsesHalfADayAfterItsLastBall() {
         let outing = Outing(trainingId: "t", entryId: "a", startedAt: 0).add("a", balls: 1, ms: 1_000, now: 60_000)
         XCTAssertFalse(outing.lapsed(60_000 + Outing.Lapse))

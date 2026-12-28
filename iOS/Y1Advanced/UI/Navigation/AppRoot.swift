@@ -87,9 +87,9 @@ struct AppRoot: View {
         case let .playlist(trainingId, mode):
             PlaylistDestination(app: app, trainingId: trainingId, mode: mode)
         case .editor:
-            EditorDestination(app: app, route: route)
+            EditorDestination(app: app, route: route).id(app.editorVisit)
         case .custom:
-            CustomDestination(app: app, route: route)
+            CustomDestination(app: app, route: route).id(app.editorVisit)
         case let .session(session):
             SessionDestination(app: app, route: session)
         case .settings:
