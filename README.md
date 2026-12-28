@@ -8,6 +8,8 @@ Build drills as a sequence of targets, or as dynamic patterns where chance picks
 
 [Get it on Google Play](https://play.google.com/store/apps/details?id=y1.advanced.app)
 
+[Install it on an iPhone with AltStore Classic](docs/install-iphone.md)
+
 <p align="center">
   <img src="docs/images/screenshots-1.png" alt="Home, trainings, and My Drills with the 3D shot preview">
 </p>

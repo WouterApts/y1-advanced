@@ -1,0 +1,89 @@
+{
+  "name": "Y1 Advanced",
+  "identifier": "y1.advanced.altstore",
+  "subtitle": "Custom and dynamic drills for the Nisplay Y1 ball machine",
+  "description": "Official AltStore Classic source for Y1 Advanced.",
+  "iconURL": "https://raw.githubusercontent.com/WouterApts/y1-advanced/main/iOS/Y1Advanced/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "headerURL": "https://raw.githubusercontent.com/WouterApts/y1-advanced/main/fastlane/metadata/android/en-US/images/featureGraphic.png",
+  "website": "https://github.com/WouterApts/y1-advanced",
+  "tintColor": "#CC3045",
+  "featuredApps": [
+    "y1.advanced.app"
+  ],
+  "sourceURL": "https://raw.githubusercontent.com/WouterApts/y1-advanced/main/altstore.json",
+  "apps": [
+    {
+      "name": "Y1 Advanced",
+      "bundleIdentifier": "y1.advanced.app",
+      "developerName": "Wouter Apts",
+      "subtitle": "Create custom drills & trainings for your Nisplay Y1: tennis, padel & pickleball",
+      "localizedDescription": "Y1 Advanced is a more advanced way to train with your Nisplay Y1 ball machine. Build your own drills shot by shot, make them unpredictable with dynamic patterns, see every shot in 3D and run whole training sessions from your phone.\n\nCustom drills:\n• Tap targets on the court to build a sequence of shots\n• Set speed, aim, angle, spin and feed for every shot\n• Watch each shot's flight and bounce on a live 3D court as you set it up\n• Save where the machine stands with each drill, so you know where to place it\n• Quick Shot for a single repeating shot or a moving pattern\n• Calibrate the 3D view to your own machine\n\nTrainings:\n• Built-in Basics and Advanced trainings to get you started\n• Put your favorite drills in order and play through them on court\n• Set a ball limit for each drill\n• Move on to the next drill with one tap\n\nOn court:\n• Large play and pause controls\n• See which target comes next\n• Ball count and battery level at a glance\n\nTrack your progress:\n• A calendar of every session, with balls played and time on court\n• Totals per day, per month and of all time\n\nTennis, padel and pickleball:\nSeparate drills, courts, calibrations and machine positions for each sport, with glass walls on the padel court and the kitchen on the pickleball court.\n\nSet up and edit everything without the machine, and preview your drills at home. Connect over Bluetooth when you're on court.\n\nPrivate:\nNo account, no ads and no internet access. Everything stays on your phone.\nI built Y1 Advanced for my own training on the Y1 and polished it so other owners can use it too, completely for free.\n\nRequires a Nisplay Y1 ball machine. Y1 Advanced is an independent third-party app and is not affiliated with Nisplay.",
+      "iconURL": "https://raw.githubusercontent.com/WouterApts/y1-advanced/main/iOS/Y1Advanced/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "#CC3045",
+      "category": "lifestyle",
+      "screenshots": {
+        "iphone": [
+          {
+            "imageURL": "https://raw.githubusercontent.com/WouterApts/y1-advanced/main/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+            "width": 1080,
+            "height": 1920
+          },
+          {
+            "imageURL": "https://raw.githubusercontent.com/WouterApts/y1-advanced/main/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+            "width": 1080,
+            "height": 1920
+          },
+          {
+            "imageURL": "https://raw.githubusercontent.com/WouterApts/y1-advanced/main/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png",
+            "width": 1080,
+            "height": 1920
+          },
+          {
+            "imageURL": "https://raw.githubusercontent.com/WouterApts/y1-advanced/main/fastlane/metadata/android/en-US/images/phoneScreenshots/4.png",
+            "width": 1080,
+            "height": 1920
+          },
+          {
+            "imageURL": "https://raw.githubusercontent.com/WouterApts/y1-advanced/main/fastlane/metadata/android/en-US/images/phoneScreenshots/5.png",
+            "width": 1080,
+            "height": 1920
+          },
+          {
+            "imageURL": "https://raw.githubusercontent.com/WouterApts/y1-advanced/main/fastlane/metadata/android/en-US/images/phoneScreenshots/6.png",
+            "width": 1080,
+            "height": 1920
+          },
+          {
+            "imageURL": "https://raw.githubusercontent.com/WouterApts/y1-advanced/main/fastlane/metadata/android/en-US/images/phoneScreenshots/8.png",
+            "width": 1080,
+            "height": 1920
+          },
+          {
+            "imageURL": "https://raw.githubusercontent.com/WouterApts/y1-advanced/main/fastlane/metadata/android/en-US/images/phoneScreenshots/9.png",
+            "width": 1080,
+            "height": 1920
+          }
+        ]
+      },
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSBluetoothAlwaysUsageDescription": "Y1 Advanced uses Bluetooth to find your Y1 ball machine and send it your drills."
+        }
+      },
+      "versions": [
+        {
+          "version": "1.2.1",
+          "buildVersion": "9",
+          "date": "2026-12-29",
+          "localizedDescription": "The first iPhone version of Y1 Advanced, with the same drills, trainings and 3D court as on Android.\n\nTap the selected number on the angle or aim slider for finer control: 1° mode for angle and 0.5° mode for aim. Tap it again to go back.",
+          "downloadURL": "https://github.com/WouterApts/y1-advanced/releases/download/v1.2.1-ios/Y1Advanced.ipa",
+          "size": 12255038,
+          "sha256": "9557a8af83c7a2473aa89927d7463e17c4275535ff88b871f8a48929e7b65036",
+          "minOSVersion": "18.0"
+        }
+      ]
+    }
+  ],
+  "news": []
+}
