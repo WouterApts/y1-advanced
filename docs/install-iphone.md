@@ -29,19 +29,17 @@ You set it up once with a computer. After that, you refresh the app once a week.
 
 AltStore now appears on your iPhone. It does not open yet: first do steps 2 and 3.
 
-## 2. Trust your own account
+## 2. Turn on Developer Mode
 
-On your iPhone, open **Settings > General > VPN & Device Management**. Tap your Apple Account, tap **Trust** and confirm.
+On your iPhone, open **Settings > Privacy & Security** and scroll down to **Developer Mode**. Your iPhone restarts and then asks for your passcode.
 
-<img src="images/iphone/2-trust.png" alt="Tap VPN and Device Management, then your Apple Account, then Trust">
+<img src="images/iphone/2-developer-mode.png" alt="Tap Developer Mode, turn it on and tap Restart, then tap Turn On after the restart">
 
-## 3. Turn on Developer Mode
+## 3. Trust your own account
 
-Open **Settings > Privacy & Security** and scroll down to **Developer Mode**. Your iPhone restarts and then asks for your passcode.
+Open **Settings > General > VPN & Device Management**. Tap your Apple Account, tap **Trust** and confirm.
 
-<img src="images/iphone/3-developer-mode.png" alt="Tap Developer Mode, turn it on and tap Restart, then tap Turn On after the restart">
-
-Your iPhone warns that this makes it less secure, because it allows apps from outside the App Store. AltStore and Y1 Advanced only open while it is on.
+<img src="images/iphone/3-trust.png" alt="Tap VPN and Device Management, then your Apple Account, then Trust">
 
 ## 4. Install Y1 Advanced
 
