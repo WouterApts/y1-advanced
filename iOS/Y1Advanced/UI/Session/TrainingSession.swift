@@ -6,6 +6,25 @@ private let PausedStatus = "Paused"
 
 /// The states the session button shows by itself. VoiceOver still gets them as the button's state.
 private let ButtonStatuses: Set<String> = [ReadyStatus, PlayingStatus, PausedStatus]
+
+private func waitStatus(_ command: Y1Command) -> String {
+    switch command {
+    case .Apply: "Loading drill…"
+    case .TestShot, .TestPlay: "Testing shot…"
+    case .Play: "Starting the Y1…"
+    case .Pause: "Pausing the Y1…"
+    case .Exit: "Waiting for the machine to stop…"
+    case .Acknowledge: "Clearing the alert…"
+    }
+}
+private let StopCheckStatus = "Checking that the machine has stopped…"
+private let StatusCheckStatus = "Checking the Y1's status…"
+
+/// Waits that normally end by themselves. They are shown only once they take `SlowWaitMs`.
+private let WaitStatuses: Set<String> = Set(
+    [Y1Command.Apply, .TestShot, .TestPlay, .Play, .Pause, .Exit, .Acknowledge].map(waitStatus)
+        + [StopCheckStatus, StatusCheckStatus])
+private let SlowWaitMs = 3000
 private let WaveReach: CGFloat = 24
 private let LimitButtonSize: CGFloat = 34
 private let LimitIconSize: CGFloat = 18
@@ -35,7 +54,7 @@ struct TrainingSessionScreen: View {
     var next: (() -> Void)? = nil
     var previous: (() -> Void)? = nil
     var finish: (() -> Void)? = nil
-    var progress: ((Int, Int) -> Void)? = nil
+    var progress: ((Int, Int, Int, Y1Program) -> Void)? = nil
 
     /// Keeps this screen's buttons as they were while it slides away.
     @State private var departed: PendingLeave?
@@ -45,6 +64,8 @@ struct TrainingSessionScreen: View {
     @State private var scrolled = false
     @State private var confirmLeave: PendingLeave?
     @State private var reloadToPlay = false
+    @State private var slowWait = false
+    @State private var disconnectedDuringDrill = false
     @State private var editing: Int?
     @State private var pauseForEdit: Int?
     @Environment(\.palette) private var palette
@@ -74,6 +95,15 @@ struct TrainingSessionScreen: View {
     private var uncounted: Bool {
         running && link?.connected != nil && (untracked || control.statusLost || report?.visitCount == nil)
     }
+    private var machineWarning: String {
+        if !untracked {
+            return "The machine is feeding, but the ball count is unreliable. The automatic limit may not work. You can still pause."
+        }
+        let reason = disconnectedDuringDrill ? "The machine disconnected during this session and is now reconnected. " : ""
+        return reason + (running
+            ? "Ball counting and the automatic ball limit are off. You can still pause."
+            : "Tap Play to start the selected drill from the beginning.")
+    }
 
     private func sessionNow() -> Int {
         let at = monotonicMillis()
@@ -81,8 +111,11 @@ struct TrainingSessionScreen: View {
     }
 
     private func tellProgress() {
-        guard let progress else { return }
-        model.reportProgress(direct ? control.y1Count : nil, now: sessionNow(), tell: progress)
+        guard let progress, let program, let report else { return }
+        let now = monotonicMillis()
+        model.reportProgress(control.y1Count, now: report.elapsedAt(now)) { count, ms in
+            progress(count, ms, epochMillis() - (now - report.activeEnd(now)), program)
+        }
     }
 
     /// The move to another drill, or to the summary, that is waiting for the Y1 or sliding away.
@@ -158,8 +191,12 @@ struct TrainingSessionScreen: View {
         let trail = nextBall.map { next in trailProgress(next, selection: selection, stepOf: stepOf) }
         let toggleMode: (() -> Void)? = switchMode.map { toggle in { if active { tellProgress(); toggle() } } }
         let status = statusText(controlLimit: controlLimit)
-        // The button already shows ready, playing and paused, so only waits and problems get a line under it.
-        let notice = ButtonStatuses.contains(status) ? " " : status
+        // One wait can take several commands, such as loading and then playing, so the timer runs across all of them.
+        let waiting = link?.connected != nil &&
+            (WaitStatuses.contains(status) || model.playWhenLoaded || reloadToPlay || control.leaving)
+        // The button already shows ready, playing and paused, and turns grey during a wait. Only a slow wait or a
+        // problem gets a line under it.
+        let notice = ButtonStatuses.contains(status) || WaitStatuses.contains(status) && !slowWait ? " " : status
         let goNext = next.map { _ in { leaveThen(.Next) } }
         let goPrevious = previous.map { _ in { leaveThen(.Previous) } }
         let goFinish = finish.map { _ in { leaveThen(.Finish) } }
@@ -197,9 +234,16 @@ struct TrainingSessionScreen: View {
         .onDisappear {
             model.pauseClock(now: sessionNow())
         }
+        // A lost drill does not, by itself, indicate a lost Bluetooth connection.
+        .onChange(of: link?.connected) { old, new in
+            if old != nil && new == nil { disconnectedDuringDrill = true }
+        }
         // Leaving waits for the Y1 to go idle; this runs the leave once it has.
-        .onChange(of: LeaveKey(active: active, leaving: control.leaving, configured: control.configured, pending: control.pending,
-                               connected: link?.connected, pendingLeave: model.pendingLeave, feed: feedState), initial: true) { _, _ in
+        .onChange(of: LeaveKey(active: active, leaving: control.leaving, mustStop: control.mustStop(feedState), connected: link?.connected,
+                               pendingLeave: model.pendingLeave, feed: feedState), initial: true) { _, _ in
+            if link?.connected != nil && (control.configured || feedState == .Idle && control.idleCheckAt == nil) {
+                disconnectedDuringDrill = false
+            }
             if let action = model.leaveAfterReport(active: active, control: control, connected: link?.connected != nil, feed: feedState) {
                 stopped(action)
             }
@@ -218,6 +262,12 @@ struct TrainingSessionScreen: View {
                 now = sessionNow()
             }
         }
+        .task(id: waiting) {
+            slowWait = false
+            guard waiting else { return }
+            try? await Task.sleep(for: .milliseconds(SlowWaitMs))
+            if !Task.isCancelled { slowWait = true }
+        }
         .onChange(of: control.y1Count, initial: true) { _, count in model.countReported(count) }
         .onChange(of: PlayKey(active: active, reload: reloadToPlay, playWhenLoaded: model.playWhenLoaded, control: control,
                               ready: machine?.playTapReady ?? false, feed: report?.state, noBall: link?.noBall,
@@ -225,12 +275,12 @@ struct TrainingSessionScreen: View {
             guard let machine, let program else { return }
             // Process a report once. Applying a replacement must not also consume the Play tap against the old idle state.
             if reloadToPlay {
-                if !active || link?.connected == nil || link?.noBall == true || control.leaving || running {
+                if !active || link?.connected == nil || link?.noBall == true || control.leaving || running ||
+                    control.statusUnclear || control.stopFailed {
                     reloadToPlay = false
-                } else if control.pending == nil {
+                } else if control.pending == nil && control.idleCheckAt == nil {
                     reloadToPlay = false
-                    // An unconfirmed stop needs a new tap.
-                    if !control.configured && !control.stopFailed && report?.state == .Idle { loadAndPlay() }
+                    if !control.configured && report?.state == .Idle { loadAndPlay() }
                 }
             } else if model.playWhenLoaded,
                       model.playAfterReport(active: active, program: program, link: link, control: control,
@@ -249,6 +299,7 @@ struct TrainingSessionScreen: View {
             pauseForEdit = nil
         }
         .onChange(of: launched) { _, _ in if active { tellProgress() } }
+        .onChange(of: feedState) { _, state in if active && state != .Active { tellProgress() } }
         .onChange(of: LimitKey(active: active, reached: limitReached, running: running), initial: true) { _, _ in
             if active && limitReached && running && model.reachLimit(now: sessionNow(), preview: machine == nil) {
                 if direct, let program { machine?.playback(.Pause, program) }
@@ -338,19 +389,11 @@ struct TrainingSessionScreen: View {
         if link.connected == nil { return link.message ?? "Disconnected · Check the Y1" }
         if control.stopFailed { return StopWarning }
         if let controlLimit { return controlLimit }
-        if let pending = control.pending {
-            switch pending {
-            case .Apply: return "Loading drill…"
-            case .TestShot, .TestPlay: return "Testing shot…"
-            case .Play: return "Waiting for Y1 to play…"
-            case .Pause: return "Waiting for Y1 to pause…"
-            case .Exit: return "Waiting for idle…"
-            case .Acknowledge: return "Acknowledging alert…"
-            }
-        }
+        if let pending = control.pending { return waitStatus(pending) }
         if link.noBall { return "Y1 reports no ball detected" }
+        if control.idleCheckAt != nil { return StopCheckStatus }
         if !running && control.statusLost { return "Can't read the Y1's status. Check the machine." }
-        if !running && control.statusUnclear { return "Checking the Y1's status…" }
+        if !running && control.statusUnclear { return StatusCheckStatus }
         if program == nil {
             if case let .failure(error) = compiled { return error.localizedDescription }
             return "Check the shot settings."
@@ -359,7 +402,7 @@ struct TrainingSessionScreen: View {
         if running { return PlayingStatus }
         if report?.state == .Paused { return PausedStatus }
         if report?.state == .Idle { return "Y1 idle" }
-        return "Waiting for Y1 feeding status"
+        return StatusCheckStatus
     }
 
     private func titleView(toggleMode: (() -> Void)?, ownsSession: Bool) -> some View {
@@ -406,10 +449,9 @@ struct TrainingSessionScreen: View {
                             .padding(.leading, 4).padding(.top, 12)
                         if untracked || uncounted {
                             HStack(alignment: .top, spacing: 6) {
-                                Icon(.warning, size: 18).foregroundStyle(Color(argb: 0xFFD58A00))
-                                Text(running ? "Machine is feeding. Ball count and automatic ball limit are unavailable."
-                                     : "Machine paused. End this drill before starting a new one.")
-                                    .textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurface)
+                                Icon(.warning, size: 16).foregroundStyle(Color(argb: 0xFFD58A00))
+                                Text(machineWarning)
+                                    .textStyle(Typo.bodySmall.with { $0.size = 11; $0.lineHeight = 16; $0.tracking = 0 }).foregroundStyle(palette.onSurface)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -460,26 +502,23 @@ struct TrainingSessionScreen: View {
                               label: "Reconnect", tint: (palette.bluetooth, palette.onBluetooth),
                               enabled: active && !switching, ready: !switching) { if active { reconnect() } }
                 Text(status).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
-            } else if let machine, let link, link.connected != nil, running || untracked {
-                // Ending an unknown drill never queues Play.
-                let command: Y1Command = running ? .Pause : .Exit
-                let ready = !control.leaving && !switching && (running || machine.playTapReady) &&
-                    control.permits(command, feedState, link.noBall)
-                SessionAction(icon: running ? .pause : .close, description: running ? "Pause Y1" : "End drill",
-                              running: running, diameter: diameter, status: status, label: running ? nil : "End drill",
-                              tint: running ? nil : (AdvancedRed, Color.white), enabled: active && ready, ready: ready) {
-                    if active { machine.playback(command) }
+            } else if let machine, let link, link.connected != nil, running {
+                // Stopping needs only the live status, even if the selected drill cannot be loaded.
+                let ready = !control.leaving && !switching && control.permits(.Pause, feedState, link.noBall)
+                // Feeding can be reported before Play is confirmed. A wait for a stop keeps the waves.
+                SessionAction(icon: .pause, description: "Pause Y1", running: true, diameter: diameter,
+                              status: status, enabled: active && ready, ready: ready,
+                              waves: control.pending != .Play) {
+                    if active { machine.playback(.Pause) }
                 }
                 Text(notice).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
             } else if direct, let machine, let program, let link {
-                // The Y1 drops the drill when it goes idle by itself, for example after Out of balls.
-                // A changed sequence or feed needs a fresh load on the next explicit Play.
-                let needsReload = control.configured && control.program != program
+                // Only resume a known match. One Play tap replaces any other paused drill.
+                let needsReload = untracked || control.configured && control.program != program
                 let command: Y1Command = needsReload ? .Exit : !control.configured ? .Apply : .Play
-                let label = control.configured && (feedState == .Paused || launched != nil) ? "Resume Y1" : "Play Y1"
+                let label = command == .Play && (feedState == .Paused || launched != nil) ? "Resume Y1" : "Play Y1"
                 let ready = !model.playWhenLoaded && !reloadToPlay && machine.playTapReady && controlLimit == nil &&
-                    !control.leaving && !switching && !control.statusUnclear &&
-                    (command != .Play || control.program == program) &&
+                    !control.leaving && !switching && !control.statusUnclear && !link.noBall &&
                     control.permits(command, link.feedReport.state, link.noBall)
                 SessionAction(icon: .play, description: label, running: false, diameter: diameter,
                               status: status, enabled: active && ready, ready: ready) {
@@ -487,7 +526,7 @@ struct TrainingSessionScreen: View {
                     switch command {
                     case .Apply: loadAndPlay()
                     case .Exit:
-                        machine.playback(.Exit, control.program ?? program)
+                        machine.playback(.Exit, control.program)
                         reloadToPlay = machine.control.pending == .Exit
                     default: machine.playback(command, program)
                     }
@@ -532,8 +571,7 @@ struct TrainingSessionScreen: View {
 }
 
 private struct LeaveKey: Equatable {
-    let active: Bool, leaving: Bool, configured: Bool
-    let pending: Y1Command?
+    let active: Bool, leaving: Bool, mustStop: Bool
     let connected: String?
     let pendingLeave: PendingLeave?
     let feed: FeedState
@@ -586,6 +624,8 @@ private struct SessionAction: View {
     var tint: (Color, Color)? = nil
     var enabled = true
     var ready = true
+    /// Nil shows the waves whenever the button is `running`.
+    var waves: Bool? = nil
     let onClick: () -> Void
     @Environment(\.palette) private var palette
 
@@ -611,7 +651,7 @@ private struct SessionAction: View {
         .accessibilityLabel(description)
         .accessibilityValue(status)
         .background {
-            if running { PlaybackWaves(color: palette.primary).padding(-WaveReach).allowsHitTesting(false) }
+            if waves ?? running { PlaybackWaves(color: palette.primary).padding(-WaveReach).allowsHitTesting(false) }
         }
         .frame(maxWidth: diameter, maxHeight: diameter)
         // The button's place on the screen includes the waves' reach. Where a small screen makes that place smaller, the
@@ -656,7 +696,7 @@ private struct SessionStats: View {
 
     var body: some View {
         HStack {
-            SessionStat(label: "Elapsed") {
+            SessionStat(label: "Play time") {
                 Text(elapsedText(elapsedMs)).textStyle(NumberStyle.large).lineLimit(1)
             }
             .accessibilityElement(children: .combine)

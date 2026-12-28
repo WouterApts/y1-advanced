@@ -145,6 +145,7 @@ final class AdvancedStore {
     private(set) var selected: String
     private(set) var trainings: [Training] = []
     private(set) var outing: Outing?
+    private(set) var activeSession: ActiveSession?
     private(set) var history: [SessionRecord] = []
     private(set) var warning: Bool
     private(set) var drillSort: DrillSort
@@ -188,6 +189,7 @@ final class AdvancedStore {
         kitchenStyle = prefs.string("kitchenStyle").flatMap(KitchenStyle.init(rawValue:)) ?? .Light
         seenMachines = Set(read([String].self, "seenMachines") ?? [])
         calibrations = loadCalibrations()
+        activeSession = read(ActiveSession.self, "activeSession")
         loadSport(sport)
         #if DEBUG
         // Debug builds keep the sample sessions switch, as Android's debuggable builds do.
@@ -276,7 +278,10 @@ final class AdvancedStore {
         write(sport.key("drills"), drills)
         // Past sessions keep a deleted tag, because they record what was played at the time.
         if !target.isEmpty {
-            history = history.map { record in record.with { $0.tags = renamedTags(record.tags, from: from, to: target) } }
+            history = history.map { record in
+                if !record.versions.isEmpty || record.drills.contains(where: { !$0.versions.isEmpty }) { return record }
+                return record.with { $0.tags = renamedTags(record.tags, from: from, to: target) }
+            }
             write(sport.key("history"), history)
         }
         drillFilter = drillFilter.with { $0.tags = renamedTags(drillFilter.tags, from: from, to: target) }
@@ -364,17 +369,17 @@ final class AdvancedStore {
         write(sport.key("outing"), next)
     }
 
-    func playOuting(_ trainingId: String, entryId: String?, now: Int) {
+    func playOuting(_ trainingId: String, entryId: String?, now: Int, resume: Bool = false) {
         if let current = outing, current.trainingId == trainingId {
-            putOuting(current.with { $0.entryId = entryId })
+            putOuting(current.with { $0.entryId = entryId; $0.newSpan = resume || current.newSpan })
         } else {
             putOuting(Outing(trainingId: trainingId, entryId: entryId, startedAt: now))
         }
     }
 
-    func addOutingProgress(_ trainingId: String, entryId: String, balls: Int, ms: Int, now: Int) {
+    func addOutingProgress(_ trainingId: String, entryId: String, balls: Int, ms: Int, now: Int, snapshot: Data? = nil) {
         guard let current = outing, current.trainingId == trainingId else { return }
-        let next = current.add(entryId, balls: balls, ms: ms, now: now)
+        let next = current.add(entryId, balls: balls, ms: ms, now: now, snapshot: snapshot)
         if next != current { putOuting(next) }
     }
 
@@ -390,6 +395,22 @@ final class AdvancedStore {
 
     func lapseOuting(_ now: Int) {
         if let current = outing, current.lapsed(now) { endOuting(current.updatedAt) }
+    }
+
+    func rememberActiveSession(_ session: ActiveSession) {
+        if activeSession == session { return }
+        activeSession = session
+        write("activeSession", session)
+    }
+
+    func clearActiveSession() {
+        if activeSession == nil { return }
+        activeSession = nil
+        write("activeSession", nil as ActiveSession?)
+    }
+
+    func expireActiveSession(_ now: Int) {
+        if let saved = activeSession, saved.expired(now) { clearActiveSession() }
     }
 
     func placeIn(_ training: Training, _ items: [TrainingItem]? = nil) -> TrainingPlace? {

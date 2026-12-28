@@ -266,15 +266,9 @@ private struct StepRow: View {
         let shape = RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
         HStack(spacing: 0) {
             Button(action: open) {
-                HStack(spacing: StepRowGap) {
-                    Text("\(index + 1)").textStyle(NumberStyle.small).foregroundStyle(palette.onSurfaceVariant)
-                        .frame(width: StepNumberWidth)
-                    TargetBadge(number: step.target)
-                    StepStats(step: step)
-                }
-                .padding(.leading, StepRowStart).padding(.trailing, StepRowEnd)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
+                StepRowContent(index: index, step: step)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Edit shot \(index + 1), target \(step.target)")

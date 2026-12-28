@@ -150,6 +150,49 @@ final class ProgressTests: XCTestCase {
         XCTAssertEqual([0, 1_000, 2_000, 3_000], ballTicks(3_000))
     }
 
+    func testChartDateTicksAdaptFromDaysToWeeksMonthsAndYears() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let today = Day(year: 2026, month: 12, day: 28)
+
+        let week = chartDateTicks(first: today.adding(days: -6, utc), last: today, maxTicks: 6)
+        XCTAssertEqual([today.adding(days: -6, utc), today.adding(days: -4, utc), today.adding(days: -2, utc), today],
+                       week.map(\.day))
+        XCTAssertTrue(week.allSatisfy { $0.style == .dayMonth })
+
+        let month = chartDateTicks(first: today.adding(days: -29, utc), last: today, maxTicks: 6)
+        XCTAssertEqual(5, month.count)
+        XCTAssertEqual(7, month[1].day.epochDay - month[0].day.epochDay)
+
+        let sixMonths = chartDateTicks(first: today.adding(months: -6, utc), last: today, maxTicks: 6)
+        XCTAssertEqual([7, 8, 9, 10, 11, 12], sixMonths.map(\.day.month))
+        XCTAssertTrue(sixMonths.allSatisfy { $0.day.day == 1 && $0.style == .month })
+
+        let oneYear = chartDateTicks(first: today.adding(years: -1, utc), last: today, maxTicks: 6)
+        XCTAssertEqual([1, 3, 5, 7, 9, 11], oneYear.map(\.day.month))
+        XCTAssertEqual(.monthYear, oneYear.first?.style)
+
+        let fourYears = chartDateTicks(first: Day(year: 2023, month: 1, day: 1), last: today, maxTicks: 6)
+        XCTAssertEqual([2023, 2024, 2025, 2026], fourYears.map(\.day.year))
+        XCTAssertTrue(fourYears.allSatisfy { $0.style == .year })
+    }
+
+    func testHistoryRangeFiltersRecordsFromStartDay() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let today = Day(year: 2026, month: 12, day: 28)
+        func at(_ day: Day) -> Int { Int(day.date(utc, hour: 1).timeIntervalSince1970 * 1000) }
+        let old = SessionRecord(name: "Old", startedAt: at(today.adding(days: -40, utc)),
+                                endedAt: at(today.adding(days: -40, utc)) + 1_000, balls: 100, ms: 1_000)
+        let recent = SessionRecord(name: "Recent", startedAt: at(today.adding(days: -5, utc)),
+                                   endedAt: at(today.adding(days: -5, utc)) + 1_000, balls: 50, ms: 1_000)
+        let records = [old, recent]
+        XCTAssertEqual([recent], records.inRange(.week, today: today, calendar: utc))
+        XCTAssertEqual([recent], records.inRange(.month, today: today, calendar: utc))
+        XCTAssertEqual(records, records.inRange(.threeMonths, today: today, calendar: utc))
+        XCTAssertEqual(records, records.inRange(.all, today: today, calendar: utc))
+    }
+
     func testRecordsSavedBeforeDrillsWereKeptStillLoad() throws {
         let saved = #"[{"name":"Advanced","startedAt":1,"endedAt":2,"balls":12,"ms":3,"tags":["Net"],"training":true,"# +
             #""drillsPlayed":1,"drillCount":7,"cover":null,"sourceId":"t","id":"r1"}]"#
@@ -171,8 +214,8 @@ final class ProgressTests: XCTestCase {
         let records = [SessionRecord(name: "A", startedAt: 0, endedAt: 1, balls: 10, ms: 60_000),
                        SessionRecord(name: "B", startedAt: 0, endedAt: 1, balls: 5, ms: 3_600_000, training: false)]
         XCTAssertEqual(HistoryTotals(ms: 3_660_000, totalMs: 3_660_000, balls: 15, sessions: 2), records.totals())
-        XCTAssertEqual("1 h 1 min", durationText(3_660_000))
-        XCTAssertEqual("45 min", durationText(45 * 60_000))
+        XCTAssertEqual("1h 01m 00s", durationText(3_660_000))
+        XCTAssertEqual("45m 00s", durationText(45 * 60_000))
     }
 }
 

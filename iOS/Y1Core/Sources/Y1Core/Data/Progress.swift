@@ -9,6 +9,7 @@ struct DrillProgress: Codable, Hashable, Sendable, Copyable {
     var entryId: String
     var balls: Int = 0
     var ms: Int = 0
+    var versions: [PlayedVersion] = []
 
     init(entryId: String, balls: Int = 0, ms: Int = 0) { self.entryId = entryId; self.balls = balls; self.ms = ms }
 
@@ -17,6 +18,7 @@ struct DrillProgress: Codable, Hashable, Sendable, Copyable {
         entryId = try c.decode(String.self, forKey: .entryId)
         balls = try c.value(.balls, or: 0)
         ms = try c.value(.ms, or: 0)
+        versions = try c.value(.versions, or: [])
     }
 }
 
@@ -27,6 +29,8 @@ struct Outing: Codable, Hashable, Sendable, Copyable {
     var drills: [DrillProgress] = []
     var startedAt: Int
     var updatedAt: Int
+    var spans: [SessionSpan] = []
+    var newSpan = false
 
     static let Lapse = 12 * 60 * 60 * 1000
 
@@ -42,6 +46,8 @@ struct Outing: Codable, Hashable, Sendable, Copyable {
         drills = try c.value(.drills, or: [])
         startedAt = try c.decode(Int.self, forKey: .startedAt)
         updatedAt = try c.value(.updatedAt, or: startedAt)
+        spans = try c.value(.spans, or: [])
+        newSpan = try c.value(.newSpan, or: false)
     }
 
 
@@ -49,12 +55,34 @@ struct Outing: Codable, Hashable, Sendable, Copyable {
     var ms: Int { drills.reduce(0) { $0 + $1.ms } }
     var played: Set<String> { Set(drills.filter { $0.balls > 0 }.map(\.entryId)) }
 
-    func add(_ entry: String, balls: Int, ms: Int, now: Int) -> Outing {
+    func add(_ entry: String, balls: Int, ms: Int, now: Int, snapshot: Data? = nil) -> Outing {
         if balls <= 0 && ms <= 0 { return self }
-        let before = drills.first { $0.entryId == entry } ?? DrillProgress(entryId: entry)
-        let after = before.with { $0.balls = before.balls + balls.atLeast(0); $0.ms = before.ms + ms.atLeast(0) }
-        let next = drills.contains { $0.entryId == entry } ? drills.map { $0.entryId == entry ? after : $0 } : drills + [after]
-        return with { $0.drills = next; $0.updatedAt = balls > 0 ? now : updatedAt }
+        var row = drills.first { $0.entryId == entry } ?? DrillProgress(entryId: entry)
+        if let snapshot {
+            if let i = row.versions.indices.last, balls == 0 || row.versions[i].snapshot == snapshot {
+                row.versions[i].balls += max(0, balls)
+                row.versions[i].ms += max(0, ms)
+            } else if balls > 0 {
+                row.versions.append(PlayedVersion(snapshot: snapshot, balls: balls, ms: max(0, ms) + (row.balls == 0 ? row.ms : 0)))
+            }
+        }
+        row.balls += max(0, balls)
+        row.ms += max(0, ms)
+        return with { result in
+            if let i = drills.firstIndex(where: { $0.entryId == entry }) { result.drills[i] = row }
+            else { result.drills.append(row) }
+            if balls > 0 { result.updatedAt = now }
+            if newSpan || spans.isEmpty { result.spans.append(SessionSpan(start: now - ms, end: now)) }
+            else { result.spans[spans.count - 1].end = now }
+            result.newSpan = false
+        }
+    }
+
+    func soloRecord() -> SessionRecord? {
+        guard balls > 0, let row = drills.first, let snapshot = row.versions.first?.snapshot,
+              let source = DrillSnapshot.unpack(snapshot)?.drill, let first = spans.first, let last = spans.last else { return nil }
+        return SessionRecord(name: source.name.ifBlank("Untitled drill"), startedAt: first.start, endedAt: last.end,
+                             balls: balls, ms: ms, tags: source.tags, training: false, sourceId: source.id, versions: row.versions)
     }
 
     func lapsed(_ now: Int) -> Bool { now - updatedAt > Self.Lapse }
@@ -68,15 +96,43 @@ struct Outing: Codable, Hashable, Sendable, Copyable {
 
     func record(_ training: Training?, _ items: [TrainingItem], endedAt: Int) -> SessionRecord? {
         if balls <= 0 { return nil }
-        let playedIds = played
-        let playedItems = items.filter { playedIds.contains($0.entry.id) }
-        // Copy the names now, because a drill can be renamed or deleted later.
-        let drillsPlayed = drills.filter { $0.balls > 0 }.map { progress in
-            RecordDrill(name: items.first { $0.entry.id == progress.entryId }?.name ?? "Drill", balls: progress.balls, ms: progress.ms)
+        let playedRows = drills.filter { $0.balls > 0 }
+        let sources = playedRows.map { progress -> TrainingItem? in
+            if let snapshot = progress.versions.first?.snapshot, let drill = DrillSnapshot.unpack(snapshot)?.drill {
+                return TrainingItem(entry: TrainingEntry(drillId: drill.id, id: progress.entryId), drill: drill, preset: nil)
+            }
+            return items.first { $0.entry.id == progress.entryId }
         }
-        return SessionRecord(name: training?.name ?? "Training", startedAt: startedAt, endedAt: endedAt, balls: balls, ms: ms,
-                             tags: rankTags(playedItems).map(\.tag), training: true, drillsPlayed: playedItems.count,
-                             drillCount: items.count, cover: training?.cover, sourceId: trainingId, drills: drillsPlayed)
+        let rows = zip(playedRows, sources).map { row, source in
+            RecordDrill(name: source?.name ?? "Drill", balls: row.balls, ms: row.ms, versions: row.versions)
+        }
+        let removed = played.subtracting(items.map { $0.entry.id }).count
+        return SessionRecord(name: training?.name ?? "Training", startedAt: spans.first?.start ?? startedAt,
+                             endedAt: spans.last?.end ?? endedAt, balls: balls, ms: ms,
+                             tags: rankTags(sources.compactMap { $0 }).map(\.tag), training: true, drillsPlayed: played.count,
+                             drillCount: items.count + removed, cover: training?.cover, sourceId: trainingId, drills: rows, spans: spans)
+    }
+}
+
+/// The live session that was running on a Y1, kept so reopening after closing the app can jump straight back.
+struct ActiveSession: Codable, Hashable, Sendable, Copyable {
+    var sport: Sport
+    var machineAddress: String
+    var machineName: String
+    var drillId: String? = nil
+    var presetId: String? = nil
+    var seed: Int = 0
+    var inlineDrill: Drill? = nil
+    var trainingId: String? = nil
+    var entryId: String? = nil
+    var updatedAt: Int
+
+    static let Window = 60 * 60 * 1000
+
+    func expired(_ now: Int) -> Bool { now - updatedAt > Self.Window }
+
+    func matches(id: String?, name: String?) -> Bool {
+        (id != nil && id == machineAddress) || (name != nil && name == machineName)
     }
 }
 
@@ -88,8 +144,10 @@ struct RecordDrill: Codable, Hashable, Sendable {
     var added: Bool = false
     var startedAt: Int = 0
     var endedAt: Int = 0
+    var versions: [PlayedVersion] = []
 
-    init(name: String, balls: Int, ms: Int, added: Bool = false, startedAt: Int = 0, endedAt: Int = 0) {
+    init(name: String, balls: Int, ms: Int, added: Bool = false, startedAt: Int = 0, endedAt: Int = 0, versions: [PlayedVersion] = []) {
+        self.versions = versions
         self.name = name; self.balls = balls; self.ms = ms; self.added = added; self.startedAt = startedAt; self.endedAt = endedAt
     }
 
@@ -101,6 +159,7 @@ struct RecordDrill: Codable, Hashable, Sendable {
         added = try c.value(.added, or: false)
         startedAt = try c.value(.startedAt, or: 0)
         endedAt = try c.value(.endedAt, or: 0)
+        versions = try c.value(.versions, or: [])
     }
 }
 
@@ -119,10 +178,13 @@ struct SessionRecord: Codable, Hashable, Sendable, Copyable, Identifiable {
     var sourceId: String? = nil
     var id: String = newId()
     var drills: [RecordDrill] = []
+    var versions: [PlayedVersion] = []
+    var spans: [SessionSpan] = []
 
     init(name: String, startedAt: Int, endedAt: Int, balls: Int, ms: Int, tags: [String] = [], training: Bool = true,
          drillsPlayed: Int = 0, drillCount: Int = 0, cover: String? = nil, sourceId: String? = nil, id: String = newId(),
-         drills: [RecordDrill] = []) {
+         drills: [RecordDrill] = [], versions: [PlayedVersion] = [], spans: [SessionSpan] = []) {
+        self.versions = versions; self.spans = spans
         self.name = name; self.startedAt = startedAt; self.endedAt = endedAt; self.balls = balls; self.ms = ms
         self.tags = tags; self.training = training; self.drillsPlayed = drillsPlayed; self.drillCount = drillCount
         self.cover = cover; self.sourceId = sourceId; self.id = id; self.drills = drills
@@ -143,15 +205,18 @@ struct SessionRecord: Codable, Hashable, Sendable, Copyable, Identifiable {
         sourceId = try c.decodeIfPresent(String.self, forKey: .sourceId)
         id = try c.value(.id, or: newId())
         drills = try c.value(.drills, or: [])
+        versions = try c.value(.versions, or: [])
+        spans = try c.value(.spans, or: [])
     }
 
 
     var totalMs: Int {
-        let spans = ([(startedAt, endedAt)] + drills.filter(\.added).map { ($0.startedAt, $0.endedAt) })
+        let base = spans.isEmpty ? [(startedAt, endedAt)] : spans.map { ($0.start, $0.end) }
+        let intervals = (base + drills.filter(\.added).map { ($0.startedAt, $0.endedAt) })
             .filter { $0.1 > $0.0 }.stableSorted { $0.0 < $1.0 }
         var total = 0
         var reach = Int.min
-        for (from, to) in spans {
+        for (from, to) in intervals {
             let start = max(from, reach)
             if to > start { total += to - start }
             reach = max(reach, to)
@@ -165,7 +230,7 @@ struct SessionRecord: Codable, Hashable, Sendable, Copyable, Identifiable {
             $0.ms = ms + drill.ms
             $0.tags = (tags + drill.tags).distinct { $0.lowercased() }
             $0.drills = drills + [RecordDrill(name: drill.name, balls: drill.balls, ms: drill.ms, added: true,
-                                              startedAt: drill.startedAt, endedAt: drill.endedAt)]
+                                              startedAt: drill.startedAt, endedAt: drill.endedAt, versions: drill.versions)]
         }
     }
 
@@ -202,6 +267,16 @@ struct Day: Hashable, Comparable, Sendable {
 
     func adding(days: Int, _ calendar: Calendar = .current) -> Day {
         let moved = calendar.date(byAdding: .day, value: days, to: date(calendar, hour: 12))!
+        return Day(epochMillis: Int(moved.timeIntervalSince1970 * 1000), calendar: calendar)
+    }
+
+    func adding(months: Int, _ calendar: Calendar = .current) -> Day {
+        let moved = calendar.date(byAdding: .month, value: months, to: date(calendar, hour: 12))!
+        return Day(epochMillis: Int(moved.timeIntervalSince1970 * 1000), calendar: calendar)
+    }
+
+    func adding(years: Int, _ calendar: Calendar = .current) -> Day {
+        let moved = calendar.date(byAdding: .year, value: years, to: date(calendar, hour: 12))!
         return Day(epochMillis: Int(moved.timeIntervalSince1970 * 1000), calendar: calendar)
     }
 
@@ -252,6 +327,105 @@ extension Array where Element == SessionRecord {
             return BallsPoint(day: day, total: total)
         }
     }
+
+    func inRange(_ range: HistoryRange, today: Day, calendar: Calendar = .current) -> [SessionRecord] {
+        guard let start = range.startDay(today: today, calendar: calendar) else { return self }
+        return filter { $0.day(calendar) >= start }
+    }
+}
+
+enum HistoryRange: String, CaseIterable, Hashable, Sendable {
+    case week, month, threeMonths, sixMonths, year, twoYears, all
+
+    var label: String {
+        switch self {
+        case .week: "Last 7 days"
+        case .month: "Last 30 days"
+        case .threeMonths: "Last 3 months"
+        case .sixMonths: "Last 6 months"
+        case .year: "Last year"
+        case .twoYears: "Last 2 years"
+        case .all: "All time"
+        }
+    }
+
+    /// First calendar day included in this range, or nil for `.all`.
+    func startDay(today: Day, calendar: Calendar = .current) -> Day? {
+        switch self {
+        case .week: today.adding(days: -6, calendar)
+        case .month: today.adding(days: -29, calendar)
+        case .threeMonths: today.adding(months: -3, calendar)
+        case .sixMonths: today.adding(months: -6, calendar)
+        case .year: today.adding(years: -1, calendar)
+        case .twoYears: today.adding(years: -2, calendar)
+        case .all: nil
+        }
+    }
+}
+
+enum DateTickStyle: Hashable, Sendable {
+    case dayMonth, month, monthYear, year
+}
+
+struct ChartDateTick: Hashable, Sendable {
+    let day: Day
+    let style: DateTickStyle
+}
+
+/// Picks evenly spaced calendar ticks for the chart's X axis from `first` to `last`.
+func chartDateTicks(first: Day, last: Day, maxTicks: Int = 5) -> [ChartDateTick] {
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(identifier: "UTC")!
+    let span = last.epochDay - first.epochDay
+    let limit = max(maxTicks, 2)
+    if span <= 0 { return [ChartDateTick(day: first, style: .dayMonth)] }
+    let multiYear = first.year != last.year
+
+    func daySteps(_ step: Int) -> [ChartDateTick] {
+        var out: [ChartDateTick] = []
+        var d = first
+        while d <= last {
+            out.append(ChartDateTick(day: d, style: .dayMonth))
+            d = d.adding(days: step, utc)
+        }
+        return out
+    }
+
+    func monthSteps(_ step: Int) -> [ChartDateTick] {
+        let month = ((first.month - 1) / step) * step + 1
+        var d = Day(year: first.year, month: month, day: 1)
+        while d < first { d = d.adding(months: step, utc) }
+        var out: [ChartDateTick] = []
+        while d <= last {
+            let style: DateTickStyle = multiYear && (d.month == 1 || out.isEmpty) ? .monthYear : .month
+            out.append(ChartDateTick(day: d, style: style))
+            d = d.adding(months: step, utc)
+        }
+        return out
+    }
+
+    func yearSteps(_ step: Int) -> [ChartDateTick] {
+        var year = first.year
+        var d = Day(year: year, month: 1, day: 1)
+        while d < first { year += step; d = Day(year: year, month: 1, day: 1) }
+        var out: [ChartDateTick] = []
+        while d <= last {
+            out.append(ChartDateTick(day: d, style: .year))
+            year += step
+            d = Day(year: year, month: 1, day: 1)
+        }
+        return out
+    }
+
+    let candidates: [[ChartDateTick]]
+    if span <= 60 { candidates = [daySteps(1), daySteps(2), daySteps(7), daySteps(14)] }
+    else if span <= 210 { candidates = [daySteps(14), monthSteps(1), monthSteps(2)] }
+    else if span <= 540 { candidates = [monthSteps(1), monthSteps(2), monthSteps(3), monthSteps(6)] }
+    else { candidates = [monthSteps(3), monthSteps(6), yearSteps(1), yearSteps(2), yearSteps(5)] }
+
+    if let fit = candidates.first(where: { (2...limit).contains($0.count) }) { return fit }
+    if let fallback = candidates.last(where: { !$0.isEmpty }) { return fallback }
+    return [ChartDateTick(day: first, style: .dayMonth)]
 }
 
 extension Sequence {
@@ -283,9 +457,17 @@ func ballTicks(_ max: Int) -> [Int] {
     return Array(stride(from: 0, through: top, by: step))
 }
 
+func overviewDurationText(_ ms: Int, showHours: Bool = true) -> String {
+    let minutes = max(0, ms) / 60_000 + (ms % 60_000 >= 30_000 ? 1 : 0)
+    guard showHours, minutes >= 60 else { return "\(minutes) min" }
+    return String(format: "%ldh %02ldm", minutes / 60, minutes % 60)
+}
+
 func durationText(_ ms: Int) -> String {
-    let minutes = ms / 60_000
-    return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min" : "\(minutes) min"
+    let seconds = max(ms, 0) / 1000
+    if seconds >= 3600 { return String(format: "%ldh %02ldm %02lds", seconds / 3600, seconds / 60 % 60, seconds % 60) }
+    if seconds >= 60 { return String(format: "%ldm %02lds", seconds / 60, seconds % 60) }
+    return (1..<1000).contains(ms) ? "<1s" : "\(seconds)s"
 }
 
 private let dayFormat: DateFormatter = {

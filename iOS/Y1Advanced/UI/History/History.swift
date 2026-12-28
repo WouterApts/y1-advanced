@@ -79,23 +79,26 @@ struct HistoryScreen: View {
                         .frame(maxHeight: .infinity)
                 }
                 if selecting {
-                    HStack(spacing: 10) {
-                        Button(action: deleteSelected) {
-                            Icon(.trash).frame(width: 56, height: 56).contentShape(Circle())
+                    VStack(spacing: 0) {
+                        Divider().overlay(palette.outlineVariant)
+                        HStack(spacing: 10) {
+                            Button(action: deleteSelected) {
+                                Icon(.trash).frame(width: 56, height: 56).contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(chosenRecords.isEmpty ? palette.primary.opacity(0.38) : palette.primary)
+                            .disabled(chosenRecords.isEmpty)
+                            .accessibilityLabel("Delete selected")
+                            if !trainings.isEmpty {
+                                SecondaryButton(label: "Add to completed training", action: { addingSheet = true }, minHeight: 60,
+                                                edge: (1, palette.footButtonEdge), icon: .playlistAdd)
+                            } else {
+                                Spacer()
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(chosenRecords.isEmpty ? palette.onSurface.opacity(0.38) : palette.onSurfaceVariant)
-                        .disabled(chosenRecords.isEmpty)
-                        .accessibilityLabel("Delete selected")
-                        if !trainings.isEmpty {
-                            SecondaryButton(label: "Add to completed training", action: { addingSheet = true }, minHeight: 60,
-                                            edge: (1, palette.footButtonEdge), icon: .playlistAdd)
-                        } else {
-                            Spacer()
-                        }
+                        .padding(EdgeInsets(top: 12, leading: 10, bottom: 16, trailing: 18))
+                        .frame(minHeight: 60)
                     }
-                    .padding(EdgeInsets(top: 12, leading: 10, bottom: 16, trailing: 18))
-                    .frame(minHeight: 60)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -139,8 +142,8 @@ struct HistoryScreen: View {
                               previous: month > firstMonth ? { showMonth(month.adding(-1)) } : nil,
                               next: month < thisMonth ? { showMonth(month.adding(1)) } : nil)
                 StatsBand(stats: [(Text(totals.balls.formatted()), "Balls"),
-                                  (timeValue(totals.ms, NumberStyle.total), "Play time"),
-                                  (timeValue(totals.totalMs, NumberStyle.total), "Total time")])
+                                  (Text(overviewDurationText(totals.ms, showHours: chosen == nil)), "Play time"),
+                                  (Text(overviewDurationText(totals.totalMs, showHours: chosen == nil)), "Session time")])
                 if shown.isEmpty {
                     Text(records.isEmpty ? "No sessions yet" : "No sessions")
                         .textStyle(Typo.bodyLarge).foregroundStyle(palette.onSurfaceVariant)
@@ -388,7 +391,7 @@ private struct TotalStat: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            value.textStyle(NumberStyle.total).foregroundColor(palette.onSurface).lineLimit(1)
+            value.textStyle(NumberStyle.total).foregroundColor(palette.onSurface).lineLimit(1).minimumScaleFactor(0.55)
             Text(label).textStyle(Typo.labelMedium).foregroundStyle(palette.onSurfaceVariant).lineLimit(1)
         }
         .frame(maxWidth: .infinity)
@@ -454,26 +457,84 @@ private struct HistoryRow: View {
 private struct AllTime: View {
     let records: [SessionRecord]
     let today: Day
+    @State private var range: HistoryRange = .all
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let points = records.ballsOverTime()
-        let totals = records.totals()
+        let allPoints = records.ballsOverTime()
+        let filtered = records.inRange(range, today: today)
+        let points = filtered.ballsOverTime()
+        let totals = filtered.totals()
         ScrollView {
             VStack(spacing: 0) {
-                if points.isEmpty {
+                if allPoints.isEmpty {
                     Text("No sessions yet").textStyle(Typo.bodyLarge).foregroundStyle(palette.onSurfaceVariant)
                         .padding(.horizontal, 20).padding(.vertical, 24)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    BallsChart(points: points, today: today) {
-                        HStack(spacing: 8) {
-                            TotalStat(value: timeValue(totals.ms, NumberStyle.total), label: "Play time")
-                            TotalStat(value: timeValue(totals.totalMs, NumberStyle.total), label: "Total time")
-                            TotalStat(value: Text("\(points.count)"), label: "Days played")
+                    let startDay = range.startDay(today: today) ?? allPoints.first!.day
+                    let lastDay = max(today, points.last?.day ?? today)
+                    let startText = (startDay.year == today.year ? shortDay : shortDayYear)
+                        .string(from: startDay.date(.current, hour: 12))
+                    let endText = lastDay == today ? "Today" : (lastDay.year == today.year ? shortDay : shortDayYear)
+                        .string(from: lastDay.date(.current, hour: 12))
+                    VStack(spacing: 0) {
+                        HStack {
+                            Text("\(startText) – \(endText)").textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
+                            Spacer()
+                            Menu {
+                                ForEach(HistoryRange.allCases, id: \.self) { option in
+                                    Button {
+                                        range = option
+                                    } label: {
+                                        if option == range {
+                                            Label(option.label, systemImage: "checkmark")
+                                        } else {
+                                            Text(option.label)
+                                        }
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 2) {
+                                    Text(range.label).textStyle(Typo.labelLarge).foregroundStyle(palette.onSurface).lineLimit(1)
+                                    Icon(.dropDown, size: 18).foregroundStyle(palette.onSurfaceVariant)
+                                }
+                                .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6)
+                                .background(Capsule().fill(palette.surfaceContainerLow))
+                                .overlay(Capsule().strokeBorder(palette.outlineVariant, lineWidth: 1))
+                            }
+                            .accessibilityLabel("Time range: \(range.label)")
                         }
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, 16).padding(.top, 12)
+                        if points.isEmpty {
+                            VStack(spacing: 0) {
+                                Text("0").textStyle(NumberStyle.giant).foregroundStyle(palette.onSurface).lineLimit(1)
+                                Spacer().frame(height: 4)
+                                Text("Balls").textStyle(Typo.titleMedium).foregroundStyle(palette.onSurfaceVariant)
+                                Spacer().frame(height: 18)
+                                HStack(spacing: 8) {
+                                    TotalStat(value: Text(overviewDurationText(0)), label: "Play time")
+                                    TotalStat(value: Text(overviewDurationText(0)), label: "Session time")
+                                    TotalStat(value: Text("0"), label: "Days played")
+                                }
+                                .padding(.horizontal, 8)
+                                Spacer().frame(height: 24)
+                                Text("No sessions in this period").textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
+                            }
+                            .padding(.top, 12).padding(.bottom, 24)
+                            .frame(maxWidth: .infinity)
+                        } else {
+                            BallsChart(points: points, startDay: startDay, today: today, rangeKey: range) {
+                                HStack(spacing: 8) {
+                                    TotalStat(value: Text(overviewDurationText(totals.ms)), label: "Play time")
+                                    TotalStat(value: Text(overviewDurationText(totals.totalMs)), label: "Session time")
+                                    TotalStat(value: Text("\(points.count)"), label: "Days played")
+                                }
+                                .padding(.horizontal, 8)
+                            }
+                        }
                     }
+                    .background(palette.surface)
                     Divider().overlay(palette.outlineVariant)
                 }
             }
@@ -526,35 +587,45 @@ private let BallSize: CGFloat = 22
 /// The gap the chart leaves around the ball.
 private let BallRing: CGFloat = 2
 
+private let TickMarkHeight: CGFloat = 4
+private let MinDateTickStep: CGFloat = 56
+private let DateLabelGap: CGFloat = 10
+
 /// The chart's geometry for a width: axis texts, scale and the line from zero to today.
 private struct ChartFrame {
     let width: CGFloat
     let left: CGFloat
+    let plotRight: CGFloat
     let plotTop: CGFloat
     let bottom: CGFloat
     let first: Day
+    let last: Day
     let days: Int
     let top: Int
     private(set) var line = BallsLine([])
 
-    init(points: [BallsPoint], today: Day, width: CGFloat, axisWidth: CGFloat, axisHeight: CGFloat) {
+    init(points: [BallsPoint], startDay: Day, today: Day, width: CGFloat, axisWidth: CGFloat, axisHeight: CGFloat) {
         let total = points.last!.total
-        let last = max(today, points.last!.day)
-        first = points.first!.day
+        last = max(today, points.last!.day)
+        first = min(startDay, points.first!.day)
         days = last.epochDay - first.epochDay + 1
         top = max(ballTicks(total).last!, 1)
         self.width = width
         left = axisWidth + 8
+        plotRight = max(left, width - BallSize / 2 - BallRing)
         plotTop = BallSize / 2 + BallRing
-        bottom = ChartHeight - axisHeight - 6
-        line = BallsLine([LinePoint(x: left, y: bottom, balls: 0)]
+        bottom = ChartHeight - axisHeight - TickMarkHeight - 4
+        let lead: [LinePoint] = points.first!.day > first
+            ? [LinePoint(x: left, y: bottom, balls: 0),
+               LinePoint(x: x(points.first!.day.adding(days: -1)), y: bottom, balls: 0)]
+            : [LinePoint(x: left, y: bottom, balls: 0)]
+        line = BallsLine(lead
                          + points.map { LinePoint(x: x($0.day), y: y($0.total), balls: CGFloat($0.total)) }
                          + [LinePoint(x: x(last), y: y(total), balls: CGFloat(total))])
     }
 
     func x(_ day: Day) -> CGFloat {
-        let right = width - BallSize / 2 - BallRing
-        return left + (right - left) * CGFloat(day.epochDay - first.epochDay + 1) / CGFloat(days)
+        left + (plotRight - left) * CGFloat(day.epochDay - first.epochDay + 1) / CGFloat(days)
     }
 
     func y(_ balls: Int) -> CGFloat { bottom - (bottom - plotTop) * CGFloat(balls) / CGFloat(top) }
@@ -562,7 +633,9 @@ private struct ChartFrame {
 
 private struct BallsChart<Details: View>: View {
     let points: [BallsPoint]
+    let startDay: Day
     let today: Day
+    let rangeKey: HistoryRange
     @ViewBuilder let details: () -> Details
     @Environment(\.palette) private var palette
     @State private var width: CGFloat = 0
@@ -577,12 +650,20 @@ private struct BallsChart<Details: View>: View {
         let compact = max(ticks.last!, 1) >= 10_000
         let tickTexts = ticks.map { tickText($0, compact: compact) }
         let axisWidth = tickTexts.map { textWidth($0, Typo.labelSmall) }.max() ?? 0
-        let startText = (points.first!.day.year == today.year ? shortDay : shortDayYear)
-            .string(from: points.first!.day.date(.current, hour: 12))
-        let frame = width > 0 ? ChartFrame(points: points, today: today, width: width, axisWidth: axisWidth,
+        let first = min(startDay, points.first!.day)
+        let last = max(today, points.last!.day)
+        let endLabel = last == today ? "Today" : (last.year == today.year ? shortDay : shortDayYear)
+            .string(from: last.date(.current, hour: 12))
+        let frame = width > 0 ? ChartFrame(points: points, startDay: startDay, today: today, width: width, axisWidth: axisWidth,
                                            axisHeight: Typo.labelSmall.lineHeight) : nil
+        let maxDateTicks = frame.map { f in
+            f.plotRight > f.left ? min(6, max(3, Int((f.plotRight - f.left) / MinDateTickStep))) : 5
+        } ?? 5
+        let dateTicks = chartDateTicks(first: first, last: last, maxTicks: maxDateTicks).map {
+            (tick: $0, label: formatDateTick($0))
+        }
         let scrubbed = frame.flatMap { frame in scrub.map { x in points.min { abs(frame.x($0.day) - x) < abs(frame.x($1.day) - x) }! } }
-        let description = "\(total.formatted()) balls since \(dayFormat.string(from: points.first!.day.date(.current, hour: 12)))"
+        let description = "\(total.formatted()) balls since \(dayFormat.string(from: first.date(.current, hour: 12)))"
         VStack(spacing: 0) {
             ChartNumber(reveal: reveal, counted: counted, heat: heat, line: frame?.line)
                 .accessibilityLabel(description)
@@ -593,8 +674,8 @@ private struct BallsChart<Details: View>: View {
             Spacer().frame(height: 18)
             details()
             Spacer().frame(height: 20)
-            ChartPlot(reveal: reveal, frame: frame, ticks: ticks, tickTexts: tickTexts, startText: startText,
-                      scrubbed: scrubbed)
+            ChartPlot(reveal: reveal, frame: frame, ticks: ticks, tickTexts: tickTexts, dateTicks: dateTicks,
+                      endLabel: endLabel, scrubbed: scrubbed)
                 .frame(height: ChartHeight)
                 .frame(maxWidth: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -608,9 +689,8 @@ private struct BallsChart<Details: View>: View {
                 }
                 .padding(.horizontal, 16)
         }
-        .padding(.top, 22).padding(.bottom, 12)
+        .padding(.top, 12).padding(.bottom, 12)
         .frame(maxWidth: .infinity)
-        .background(palette.surface)
         .onChange(of: width > 0, initial: true) { _, ready in
             guard ready, reveal == 0 else { return }
             counted = CGFloat(total)
@@ -619,6 +699,12 @@ private struct BallsChart<Details: View>: View {
                 reveal = 1
             } completion: {
                 if scrub == nil { heatUp(false) }
+            }
+        }
+        .onChange(of: rangeKey) { _, _ in
+            guard reveal >= 1 else { return }
+            withAnimation(.fastOutSlowIn(duration: ScrubCountSeconds)) {
+                counted = CGFloat(total)
             }
         }
         .onChange(of: scrubbed) { _, point in
@@ -640,6 +726,16 @@ private struct BallsChart<Details: View>: View {
 
     private func heatUp(_ on: Bool) {
         withAnimation(.spring(response: 0.39, dampingFraction: 0.38)) { heat = on ? 1 : 0 }
+    }
+}
+
+private func formatDateTick(_ tick: ChartDateTick) -> String {
+    let date = tick.day.date(.current, hour: 12)
+    switch tick.style {
+    case .dayMonth: return shortDay.string(from: date)
+    case .month: return shortMonth.string(from: date)
+    case .monthYear: return shortMonthYear.string(from: date)
+    case .year: return "\(tick.day.year)"
     }
 }
 
@@ -674,7 +770,8 @@ private struct ChartPlot: View, Animatable {
     let frame: ChartFrame?
     let ticks: [Int]
     let tickTexts: [String]
-    let startText: String
+    let dateTicks: [(tick: ChartDateTick, label: String)]
+    let endLabel: String
     let scrubbed: BallsPoint?
     @Environment(\.activeSport) private var sport
     @Environment(\.palette) private var palette
@@ -701,8 +798,30 @@ private struct ChartPlot: View, Animatable {
                 context.stroke(rule, with: .color(palette.outlineVariant), lineWidth: 1)
                 context.draw(axis(tickTexts[i]), at: CGPoint(x: frame.left - 8, y: y), anchor: .trailing)
             }
-            context.draw(axis(startText), at: CGPoint(x: frame.left, y: size.height), anchor: .bottomLeading)
-            context.draw(axis("Today"), at: CGPoint(x: size.width, y: size.height), anchor: .bottomTrailing)
+            let resolvedEnd = axis(endLabel)
+            let endWidth = resolvedEnd.measure(in: size).width
+            let endLeft = size.width - endWidth
+            context.draw(resolvedEnd, at: CGPoint(x: size.width, y: size.height), anchor: .bottomTrailing)
+            var lastRight: CGFloat = -.infinity
+            for (i, entry) in dateTicks.enumerated() {
+                if entry.tick.day == frame.last { continue }
+                let resolved = axis(entry.label)
+                let labelWidth = resolved.measure(in: size).width
+                let tickX = frame.left + (frame.plotRight - frame.left) * CGFloat(entry.tick.day.epochDay - frame.first.epochDay) / CGFloat(frame.days)
+                let labelLeft = (i == 0 && entry.tick.day == frame.first)
+                    ? frame.left : max(frame.left, tickX - labelWidth / 2)
+                let labelRight = labelLeft + labelWidth
+                if labelLeft < lastRight + DateLabelGap { continue }
+                if labelRight + DateLabelGap > endLeft { continue }
+                if tickX > frame.left + 1 {
+                    var notch = Path()
+                    notch.move(to: CGPoint(x: tickX, y: frame.bottom))
+                    notch.addLine(to: CGPoint(x: tickX, y: frame.bottom + TickMarkHeight))
+                    context.stroke(notch, with: .color(palette.outlineVariant), lineWidth: 1)
+                }
+                context.draw(resolved, at: CGPoint(x: labelLeft, y: size.height), anchor: .bottomLeading)
+                lastRight = labelRight
+            }
             let head = frame.line.at(reveal)
             var path = Path()
             frame.line.trace(&path)
@@ -807,27 +926,23 @@ struct PlayTime: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let minutes = minutesOf(ms)
+        let duration = durationText(ms)
         HStack(spacing: 5) {
-            Text("\(minutes) min").textStyle(Typo.bodySmall).lineLimit(1)
+            Text(duration).textStyle(Typo.bodySmall).lineLimit(1)
             Icon(.timerOutlined, size: 16)
         }
         .foregroundStyle(palette.onSurfaceVariant)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(minutes) min play time")
+        .accessibilityLabel("\(duration) play time")
     }
 }
 
-func minutesOf(_ ms: Int) -> Int { (1..<60_000).contains(ms) ? 1 : Int((Double(ms) / 60_000).rounded()) }
-
-/// A time as "1 h 5 min" with the units set smaller, in `style`.
 func timeValue(_ ms: Int, _ style: TextStyle) -> Text {
-    let minutes = minutesOf(ms)
     let suffix = Font.system(size: style.size * NumberStyle.suffixScale, weight: NumberStyle.suffixWeight)
-    let unit = { (text: String) in Text(text).font(suffix) }
-    let number = { (value: Int) in Text("\(value)").font(style.font) }
-    let value = minutes >= 60 ? number(minutes / 60) + unit(" h ") + number(minutes % 60) : number(minutes)
-    return (value + unit(" min")).tracking(style.tracking)
+    let value = durationText(ms).reduce(Text("")) { result, character in
+        result + Text(String(character)).font(character.isLetter ? suffix : style.font)
+    }
+    return value.tracking(style.tracking)
 }
 
 func dayHeading(_ day: Day, today: Day, withMonth: Bool) -> String {
@@ -850,6 +965,8 @@ private let monthFormat = formatter("MMMM yyyy")
 private let dayFormat = formatter("d MMMM")
 private let shortDay = formatter("d MMM")
 private let shortDayYear = formatter("d MMM yyyy")
+private let shortMonth = formatter("MMM")
+private let shortMonthYear = formatter("MMM ''yy")
 private let dayHeadingFormat = formatter("EEEE d")
 private let dayMonthHeading = formatter("EEEE d MMMM")
 private let timeFormat = formatter("HH:mm")

@@ -32,6 +32,7 @@ struct LinkState: Hashable, Sendable, Copyable {
     var nearby: [NearbyY1] = []
     var pending: String? = nil
     var connected: String? = nil
+    var connectedId: String? = nil
     var batteryPercent: Int? = nil
     /// The Y1 offers no battery reading on this connection.
     var batteryMissing = false
@@ -106,10 +107,11 @@ final class Y1Connection: Y1TransportEvents {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var polling = false
     @ObservationIgnored private var askedAgain = false
-    @ObservationIgnored private var ownedAlert = false
+    @ObservationIgnored private var staleAlert = false
     @ObservationIgnored private var receivedStatus = false
     @ObservationIgnored private var receivedAlert = false
     @ObservationIgnored private var device: NearbyY1? = nil
+    @ObservationIgnored private var silentConnect = false
     @ObservationIgnored private var session = 0
     @ObservationIgnored private var scanTimer: Task<Void, Never>? = nil
     @ObservationIgnored private var connectTimer: Task<Void, Never>? = nil
@@ -117,7 +119,7 @@ final class Y1Connection: Y1TransportEvents {
     @ObservationIgnored private var pollTimer: Task<Void, Never>? = nil
     @ObservationIgnored private var playTapTimer: Task<Void, Never>? = nil
     @ObservationIgnored private var delayStartedAt: Int?
-    @ObservationIgnored private var retriedLeave = false
+    @ObservationIgnored private var leavePauses = 0
     @ObservationIgnored private var writeDelay: Task<Void, Never>? = nil
 
     /// The time two taps count as one: Android's default double-tap timeout.
@@ -142,6 +144,7 @@ final class Y1Connection: Y1TransportEvents {
 
     func search() {
         refresh()
+        if silentConnect { disconnect() }
         if state.radio != .On || device != nil { return }
         stopSearch()
         // Neo may already hold the link, and a connected Y1 can stop advertising.
@@ -184,11 +187,21 @@ final class Y1Connection: Y1TransportEvents {
         state.scanning = false
     }
 
-    func connect(_ machine: NearbyY1) {
+    func connect(_ machine: NearbyY1) { connect(machine, silent: false) }
+
+    /// Quietly reconnects on launch without disabling Connect or showing errors if the Y1 is off.
+    func connectSilently(_ machine: NearbyY1) {
+        refresh()
+        if state.radio != .On || device != nil { return }
+        connect(machine, silent: true)
+    }
+
+    private func connect(_ machine: NearbyY1, silent: Bool) {
         disconnect()
         refresh()
         if state.radio != .On { return }
-        state.pending = machine.name
+        silentConnect = silent
+        state.pending = silent ? nil : machine.name
         state.message = nil
         device = machine
         receivedStatus = false
@@ -199,8 +212,8 @@ final class Y1Connection: Y1TransportEvents {
             fail("Could not open the Bluetooth connection.")
             return
         }
-        connectTimer = after(15_000) { [weak self] in
-            guard let self, self.session == attempt, self.state.pending != nil else { return }
+        connectTimer = after(silent ? 5_000 : 15_000) { [weak self] in
+            guard let self, self.session == attempt, self.state.connected == nil else { return }
             self.fail("Connection timed out.")
         }
     }
@@ -249,7 +262,15 @@ final class Y1Connection: Y1TransportEvents {
                 // The answer to askForStatus. A command that was already sent keeps its own deadline.
                 if !control.sent { clearReadTimeout() }
                 polling = false
-                if ok { report(value) } else { unreadable("read failed") }
+                if receivedStatus && !control.statusUnclear {
+                    // A notification overtook the read. Do not replace it with an older snapshot.
+                    advanceControl()
+                } else {
+                    if ok { report(value) } else { unreadable("read failed") }
+                    if control.idleCheckAt != nil && control.statusUnclear && control.leaving && control.pending == nil {
+                        control = control.stopUnconfirmed()
+                    }
+                }
                 askedAgain = control.statusUnclear
                 schedulePoll()
                 return
@@ -267,8 +288,10 @@ final class Y1Connection: Y1TransportEvents {
             }
             if !receivedAlert { alert(value) }
             connectTimer?.cancel()
+            silentConnect = false
             state.pending = nil
             state.connected = device.name
+            state.connectedId = device.id
             control = ControlState(available: ["fff1", "fff5", "fff3"].allSatisfy { transport.canWrite(Y1Uuid.control, $0) },
                                    lastBallAt: state.feedReport.state == .Active ? monotonicMillis() : nil,
                                    unreadable: control.unreadable)
@@ -323,12 +346,20 @@ final class Y1Connection: Y1TransportEvents {
         events?(.written(at: at, channel: id, ok: ok))
         guard let command = control.pending, control.sent, !control.acknowledged, id == command.channel else { return }
         if !ok {
-            fail(Self.failure(command), "\(command.name) write rejected")
+            if command == .Acknowledge && !state.noBall {
+                staleAlert = false
+                control.pending = nil
+                control.sent = false
+                clearReadTimeout()
+                advanceControl()
+            } else {
+                fail(Self.failure(command), "\(command.name) write rejected")
+            }
             return
         }
         if command == .Acknowledge {
             state.noBall = false
-            ownedAlert = false
+            staleAlert = false
         }
         control = control.onWriteResponse(monotonicMillis())
         if !control.sent { clearReadTimeout() }
@@ -366,9 +397,17 @@ final class Y1Connection: Y1TransportEvents {
 
     private func alert(_ value: [UInt8]) {
         guard let raised = noBallAlert(value) else { return }
-        if !raised { ownedAlert = false } else if control.configured { ownedAlert = true }
-        state.noBall = raised
-        if raised && control.pending == .TestPlay && !control.sent { advanceControl() }
+        if !raised {
+            staleAlert = false
+            state.noBall = false
+        } else if state.connected == nil && state.feedReport.state == .Active {
+            // A real empty-hopper alert stops the machine to Idle. An Active machine's latched 18 01 is stale.
+            staleAlert = true
+        } else {
+            staleAlert = false
+            state.noBall = true
+            if control.pending == .TestPlay && !control.sent { advanceControl() }
+        }
     }
 
     // MARK: Commands
@@ -456,7 +495,8 @@ final class Y1Connection: Y1TransportEvents {
     }
 
     func leaveSession() {
-        retriedLeave = false
+        // A paused machine needs at most one recovery Pause if it starts feeding during Exit.
+        leavePauses = state.feedReport.state == .Paused || (control.pending == .Pause && control.sent) ? 1 : 0
         control.leaving = true
         advanceControl()
     }
@@ -477,7 +517,14 @@ final class Y1Connection: Y1TransportEvents {
     }
 
     func dismissNoBall() {
-        if ownedAlert && control.available { request(.Acknowledge) } else { state.noBall = false }
+        if !state.noBall { return }
+        if !control.available { state.noBall = false; return }
+        if control.permits(.Acknowledge, state.feedReport.state, state.noBall) {
+            request(.Acknowledge)
+        } else {
+            staleAlert = true
+            state.noBall = false
+        }
     }
 
     private func advanceControl() {
@@ -489,24 +536,38 @@ final class Y1Connection: Y1TransportEvents {
             let leaving = control.leaving
             control = control.stopUnconfirmed()
             control.lastBallAt = monotonicMillis()
-            if !leaving || retriedLeave { return }
-            retriedLeave = true
+            if !leaving { return }
             control.leaving = true
         }
+        if control.canRetryPause { control = control.retryPauseIfNeeded(feed) }
         if control.pending == nil {
             clearReadTimeout()
             clearWriteDelay()
-            if !control.leaving || (feed == .Idle && !control.configured) { return }
-            guard let next = control.stopCommand(feed), control.available else {
-                control = control.stopUnconfirmed()
+            if control.idleCheckAt != nil {
+                schedulePoll()
                 return
             }
-            control = control.begin(next, feed, state.noBall)
+            if !control.leaving {
+                if staleAlert && control.available { control.pending = .Acknowledge }
+                else { return }
+            } else {
+                if feed == .Idle && !control.configured { return }
+                guard let next = control.stopCommand(feed), control.available else {
+                    control = control.stopUnconfirmed()
+                    return
+                }
+                control = control.begin(next, feed, state.noBall)
+            }
         }
         guard let command = control.pending, !control.sent else { return }
+        if command == .Pause && control.leaving && leavePauses >= 2 {
+            control = control.stopUnconfirmed()
+            return
+        }
         // Check a tap that waited behind a battery read against the latest notification.
         let beforeCommand = control.beforeWrite()
-        if !beforeCommand.permits(command, state.feedReport.state, state.noBall) {
+        let alert = command == .Acknowledge ? (state.noBall || staleAlert) : state.noBall
+        if !beforeCommand.permits(command, state.feedReport.state, alert) {
             clearWriteDelay()
             if command.isTest { testShotError = "Test shot cancelled. Check the Y1 and try again." }
             control = beforeCommand
@@ -535,6 +596,7 @@ final class Y1Connection: Y1TransportEvents {
             return
         }
         control.sent = true
+        if command == .Pause && control.leaving { leavePauses += 1 }
         events?(.wrote(at: at, command: command, value: payload))
         armTimeout(Self.failure(command), "\(command.name) not confirmed")
     }
@@ -542,7 +604,7 @@ final class Y1Connection: Y1TransportEvents {
     private func schedulePoll() {
         let current = session
         pollTimer?.cancel()
-        pollTimer = after(5000) { [weak self] in
+        pollTimer = after(control.pollDelayMs(monotonicMillis())) { [weak self] in
             guard let self, self.session == current, self.device != nil else { return }
             self.poll()
         }
@@ -557,7 +619,11 @@ final class Y1Connection: Y1TransportEvents {
 
     // The Y1 only reports changes, so a paused or idle one would not repeat a status that could not be read.
     private func askForStatus() {
+        receivedStatus = false
         if !transport.read(Y1Uuid.control, "fff2") {
+            if control.idleCheckAt != nil {
+                control = control.onUnreadable().stopUnconfirmed()
+            }
             schedulePoll()
             return
         }
@@ -566,11 +632,9 @@ final class Y1Connection: Y1TransportEvents {
     }
 
     private func poll() {
-        // Take turns with the battery, in case the status stays unreadable. A command that the Y1 has acknowledged
-        // still waits for its status, so ask then too.
-        let ask = control.statusUnclear && (control.acknowledged || (control.pending == nil && !askedAgain))
-        if ask && !polling { askForStatus(); return }
-        if control.pending != nil || polling { schedulePoll(); return }
+        if polling { return }
+        if control.needsStatusRead(askedAgain: askedAgain) { askForStatus(); return }
+        if control.pending != nil { schedulePoll(); return }
         askedAgain = false
         if !transport.hasCharacteristic(Y1Uuid.battery, Y1Uuid.batteryLevel) {
             if !state.batteryMissing {
@@ -632,8 +696,9 @@ final class Y1Connection: Y1TransportEvents {
     private func fail(_ message: String, _ detail: String? = nil) {
         if let detail { log(detail) }
         let stopping = control.leaving || control.pending == .Pause || control.pending == .Exit
+        let silent = silentConnect
         disconnect()
-        state.message = stopping ? StopWarning : message
+        if !silent { state.message = stopping ? StopWarning : message }
     }
 
     func disconnect() {
@@ -642,9 +707,10 @@ final class Y1Connection: Y1TransportEvents {
         clearWriteDelay()
         connectTimer?.cancel()
         pollTimer?.cancel()
+        silentConnect = false
         polling = false
         askedAgain = false
-        ownedAlert = false
+        staleAlert = false
         if control.pending?.isTest == true { testShotError = "Test shot unconfirmed. Check the Y1 before trying again." }
         control = ControlState()
         let wasConnected = device != nil
@@ -652,6 +718,7 @@ final class Y1Connection: Y1TransportEvents {
         session += 1
         if wasConnected { transport.disconnect() }
         state.connected = nil
+        state.connectedId = nil
         state.pending = nil
         state.nearby = []
         state.message = nil

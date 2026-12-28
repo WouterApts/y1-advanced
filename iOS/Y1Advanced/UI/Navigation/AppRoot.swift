@@ -5,10 +5,16 @@ import UIKit
 struct AppRoot: View {
     @Bindable var app: AppNavigation
     @Environment(\.palette) private var palette
+    @State private var autoReconnectTried = false
+    @State private var recoveredFor: String?
 
     private var store: AdvancedStore { app.store }
 
     var body: some View {
+        let link = app.connection.state
+        let feedState = link.feedReport.state
+        let idleConfirmed = feedState == .Idle && app.connection.control.idleCheckAt == nil
+        let inSession = app.inSession
         NavigationStack(path: $app.path) {
             HomeDestination(app: app)
                 .screen(wash: false)
@@ -22,6 +28,36 @@ struct AppRoot: View {
         }
         .environment(\.backHandlers, app.backHandlers)
         .appDialogs(app)
+        .onChange(of: AutoReconnectKey(radio: link.radio, welcome: store.welcome), initial: true) { _, _ in
+            guard !autoReconnectTried, store.welcome == .Done else { return }
+            if app.inSession { autoReconnectTried = true; return }
+            store.expireActiveSession(epochMillis())
+            guard let saved = store.activeSession else { autoReconnectTried = true; return }
+            guard link.radio == .On else { return }
+            autoReconnectTried = true
+            if link.connected == nil && link.pending == nil {
+                app.connection.connectSilently(NearbyY1(id: saved.machineAddress, name: saved.machineName))
+            }
+        }
+        .onChange(of: RecoveryKey(connected: link.connected, connectedId: link.connectedId, feedState: feedState,
+                                  idleConfirmed: idleConfirmed, inSession: inSession), initial: true) { _, key in
+            guard let connected = key.connected else {
+                recoveredFor = nil
+                return
+            }
+            store.expireActiveSession(epochMillis())
+            guard let saved = store.activeSession else { return }
+            if key.idleConfirmed {
+                if saved.matches(id: key.connectedId, name: connected) { store.clearActiveSession() }
+                return
+            }
+            guard !key.inSession, recoveredFor != connected else { return }
+            if (key.feedState == .Active || key.feedState == .Paused) &&
+                saved.matches(id: key.connectedId, name: connected) && store.welcome == .Done {
+                recoveredFor = connected
+                app.recoverActiveSession(saved)
+            }
+        }
     }
 
     @ViewBuilder private func destination(_ route: Route) -> some View {
@@ -223,7 +259,7 @@ private struct SessionDestination: View {
             model: model, drill: plan.drill, preset: session.preset, machine: live ? app.connection : nil,
             back: {
                 guard onTop() else { return }
-                if route.trainingId == nil, let record = session.soloRecord(now: epochMillis()) {
+                if route.trainingId == nil, let record = session.soloRecord() {
                     store.addRecord(record)
                     store.queueSupportPrompt()
                 }
@@ -246,17 +282,44 @@ private struct SessionDestination: View {
             next: training != nil && following != nil ? { if onTop() { app.turnDrill(route, live: live, by: 1) } } : nil,
             previous: training != nil && previous != nil ? { if onTop() { app.turnDrill(route, live: live, by: -1) } } : nil,
             finish: training != nil && index == items.count - 1 ? { if onTop() { app.finishOuting() } } : nil,
-            progress: !active || !live ? nil
-                : training != nil && item != nil ? { count, ms in
-                    store.addOutingProgress(training!.id, entryId: item!.entry.id, balls: count, ms: ms, now: epochMillis())
+            progress: !active || !live ? nil : { count, ms, at, program in
+                guard let snapshot = session.snapshot(program) else { return }
+                if let training, let item {
+                    store.addOutingProgress(training.id, entryId: item.entry.id, balls: count, ms: ms, now: at, snapshot: snapshot)
+                } else {
+                    session.addSoloProgress(count, ms, at, snapshot)
                 }
-                : session.addSoloProgress)
+            })
             // Next and Previous slide the new drill in from their side.
             .id(route.key + (live ? "machine" : "preview"))
             .transition(route.turn == 0 ? .identity : .asymmetric(
                 insertion: .move(edge: route.turn > 0 ? .trailing : .leading),
                 removal: .move(edge: route.turn > 0 ? .leading : .trailing)))
             .onChange(of: valid) { _, ok in if !ok && app.isTop(me) { app.back() } }
+            .onChange(of: ActiveSessionKey(
+                active: active, live: live, connected: app.connection.state.connected,
+                connectedId: app.connection.state.connectedId, feedState: app.connection.state.feedReport.state,
+                idleConfirmed: app.connection.state.feedReport.state == .Idle && app.connection.control.idleCheckAt == nil,
+                edited: session.edited, y1Count: app.connection.control.y1Count
+            ), initial: true) { _, key in
+                guard key.active, key.live, let name = key.connected, let address = key.connectedId else { return }
+                if key.feedState == .Active || key.feedState == .Paused {
+                    store.rememberActiveSession(ActiveSession(
+                        sport: store.sport,
+                        machineAddress: address,
+                        machineName: name,
+                        drillId: route.drillId,
+                        presetId: route.presetId,
+                        seed: route.seed,
+                        inlineDrill: key.edited ?? session.workingCopy,
+                        trainingId: route.trainingId,
+                        entryId: route.entryId,
+                        updatedAt: epochMillis()
+                    ))
+                } else if key.idleConfirmed {
+                    store.clearActiveSession()
+                }
+            }
     }
 }
 
@@ -285,15 +348,13 @@ private struct SummaryDestination: View {
     let app: AppNavigation
     let recordId: String
     let fresh: Bool
+    @State private var saving: Drill?
 
     var body: some View {
         let store = app.store
         // Sessions played while the sample history shows still go to the real history.
         let record = store.shownHistory.first { $0.id == recordId } ?? store.history.first { $0.id == recordId }
         if let record {
-            let source = record.training ? nil : record.sourceId
-            let drill = app.drill(source)
-            let preset = drill == nil ? source.flatMap(store.preset) : nil
             TrainingSummaryScreen(record: record, sport: store.sport, fresh: fresh, done: app.back,
                                   delete: { store.removeRecord(record.id); app.back() },
                                   trainings: fresh ? [] : store.shownHistory.trainingsFor(record),
@@ -303,9 +364,21 @@ private struct SummaryDestination: View {
                                       app.historyNotice = HistoryNotice(message: "\(record.name) added to \(training.name)", before: before)
                                       app.back()
                                   },
-                                  drill: drill ?? preset?.cardDrill(), preset: preset, inlinePreview: store.inlineDrillPreview,
+                                  inlinePreview: store.inlineDrillPreview,
+                                  replay: { snapshot in
+                                      let copy = snapshot.drill.duplicate(snapshot.drill.name)
+                                      app.start(app.request(copy, seed: snapshot.seed))
+                                  }, save: { saving = $0 },
                                   // History replaces the summary, so Back from History goes Home, as Done does.
                                   history: { app.navigateFromHome(.history) })
+                .materialDialog(item: $saving) { drill in
+                    SaveDrillDialog(drill: drill, suggested: uniqueName(drill.name, store.drills.map(\.name)),
+                                    taken: { store.nameTaken($0, exceptId: "") }, tagLibrary: store.tagLibrary,
+                                    title: "Save as new drill", close: { saving = nil }, save: { saved in
+                                        store.save(saved.duplicate(saved.name))
+                                        saving = nil
+                                    })
+                }
         } else {
             Color.clear.onAppear { if case .summary(recordId, _) = app.path.last { app.back() } }
         }
@@ -331,4 +404,28 @@ private struct DrillsDestination: View {
                      })
             .id(visit?.id)
     }
+}
+
+private struct AutoReconnectKey: Equatable {
+    let radio: Radio
+    let welcome: Welcome
+}
+
+private struct RecoveryKey: Equatable {
+    let connected: String?
+    let connectedId: String?
+    let feedState: FeedState
+    let idleConfirmed: Bool
+    let inSession: Bool
+}
+
+private struct ActiveSessionKey: Equatable {
+    let active: Bool
+    let live: Bool
+    let connected: String?
+    let connectedId: String?
+    let feedState: FeedState
+    let idleConfirmed: Bool
+    let edited: Drill?
+    let y1Count: Int?
 }

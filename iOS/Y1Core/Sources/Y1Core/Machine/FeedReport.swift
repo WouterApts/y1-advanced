@@ -10,11 +10,15 @@ struct FeedReport: Hashable, Sendable, Copyable {
     var visitCount: Int? = nil
     var programCount: Int? = nil
     var countAtVisit: Int? = nil
+    var stoppedAt: Int? = nil
+
+    func activeEnd(_ now: Int) -> Int { state == .Active ? now : (stoppedAt ?? now) }
 
     func elapsedAt(_ now: Int) -> Int { accumulatedMs + (state == .Active ? (now - changedAt).atLeast(0) : 0) }
 
     func update(_ next: FeedState, _ now: Int) -> FeedReport {
-        next == state ? self : FeedReport(state: next, accumulatedMs: elapsedAt(now), changedAt: now)
+        next == state ? self : FeedReport(state: next, accumulatedMs: elapsedAt(now), changedAt: now,
+                                           stoppedAt: state == .Active ? now : stoppedAt)
     }
 
     func update(_ value: [UInt8], _ now: Int) -> FeedReport {
