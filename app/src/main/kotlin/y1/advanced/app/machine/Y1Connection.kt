@@ -65,13 +65,16 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
         private set
     internal var control by mutableStateOf(ControlState())
         private set
-    private var batteryReading = false
+    private var polling = false
+    private var askedAgain = false
     private var ownedAlert = false
     private val handler = Handler(Looper.getMainLooper())
     private var scanCallback: ScanCallback? = null
     private var gatt: BluetoothGatt? = null
     private var readTimeout: Runnable? = null
     private var writeDelay: Runnable? = null
+    private var delayStartedAt: Long? = null
+    private var retriedLeave = false
     /** Called after the app has handled each event. */
     internal var events: ((Y1Event) -> Unit)? = null
     private val trafficDir = File(app.filesDir, "y1-traffic")
@@ -161,17 +164,24 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
                 val now = SystemClock.elapsedRealtime()
                 val report = previous.update(value, now)
                 val feed = report.state
-                state = state.copy(feedReport = report)
-                if (feed == FeedState.Unknown && (control.configured || control.pending != null)) {
-                    fail("Lost track of the Y1. Check it before reconnecting.", "unrecognized status ${value.joinToString(" ") { "%02x".format(it) }}")
+                if (feed == FeedState.Unknown) {
+                    unreadable("report ${value.hex()}")
                     return
                 }
+                askedAgain = false
+                state = state.copy(feedReport = report)
                 if (control.pending == Y1Command.Apply && feed != FeedState.Idle) {
                     fail(Y1Command.Apply.failure, "left idle while applying: $feed")
                     return
                 }
                 val before = control
                 control = control.onReport(report, previous, now)
+                // The command's deadline must not cut off a status read that is still under way.
+                if (before.sent && !control.sent) {
+                    val g = gatt
+                    if (polling && g != null) armTimeout(g, LostTrack, "status read timed out") else clearReadTimeout()
+                }
+                if (previous.state != feed && (feed == FeedState.Paused || feed == FeedState.Idle)) deferNextPlayTap()
                 if (!before.retryingPause && control.retryingPause) {
                     deferNextPlayTap()
                     trace("retry Pause after unexpected Active")
@@ -241,6 +251,7 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
                     ownedAlert = false
                 }
                 control = control.onWriteResponse(SystemClock.elapsedRealtime())
+                if (!control.sent) clearReadTimeout()
                 advanceControl()
             }
 
@@ -249,7 +260,7 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
                 if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
                     if (!g.discoverServices()) fail(SetupFailed, "could not discover services")
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
-                    fail(if (control.configured || control.pending != null) "Lost ${device.name}. Check the machine."
+                    fail(if (control.mustStop(state.feedReport.state)) "Lost ${device.name}. Check the machine."
                         else "Disconnected from ${device.name}.")
                 }
             }
@@ -280,8 +291,19 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
                         } else armTimeout(g, SetupFailed, "MTU negotiation timed out")
                     }
                     btUuid("fff2") -> {
+                        if (state.connected != null) {
+                            // The answer to askForStatus. A command that was already sent keeps its own deadline.
+                            if (!control.sent) clearReadTimeout()
+                            polling = false
+                            if (status == BluetoothGatt.GATT_SUCCESS) report(value) else unreadable("read failed ($status)")
+                            askedAgain = control.statusUnclear
+                            schedulePoll(g)
+                            return@onGatt
+                        }
                         clearReadTimeout()
-                        if (status == BluetoothGatt.GATT_SUCCESS && !receivedStatus) report(value)
+                        if (!receivedStatus || control.statusUnclear) {
+                            if (status == BluetoothGatt.GATT_SUCCESS) report(value) else unreadable("read failed ($status)")
+                        }
                         read(g, "fff0", "fff3")
                     }
                     btUuid("fff3") -> {
@@ -293,15 +315,18 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
                         if (!receivedAlert) alert(value)
                         state = state.copy(pending = null, connected = device.name)
                         val service = g.getService(btUuid("fff0"))
-                        control = ControlState(available = listOf("fff1", "fff5", "fff3").all { id ->
-                            val properties = service?.getCharacteristic(btUuid(id))?.properties ?: 0
-                            properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0
-                        })
+                        val active = state.feedReport.state == FeedState.Active
+                        control = ControlState(lastBallAt = if (active) SystemClock.elapsedRealtime() else null,
+                            unreadable = control.unreadable,
+                            available = listOf("fff1", "fff5", "fff3").all { id ->
+                                val properties = service?.getCharacteristic(btUuid(id))?.properties ?: 0
+                                properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0
+                            })
                         poll(g)
                     }
                     btUuid("2a19") -> {
                         clearReadTimeout()
-                        batteryReading = false
+                        polling = false
                         val raw = value.firstOrNull()?.toInt()?.and(255)
                         val valid = status == BluetoothGatt.GATT_SUCCESS && raw != null && raw in 0..100 &&
                             (value.size == 1 || value.size == 4 && value.drop(1).all { it.toInt() == 0 })
@@ -390,10 +415,12 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
         advanceControl()
     }
 
-    internal fun playback(command: Y1Command, program: Y1Program) {
-        if (command == Y1Command.Play && (!playTapReady || control.program != program)) return
-        if (command == Y1Command.Exit && control.program != program) return
-        if (command == Y1Command.Play || command == Y1Command.Pause || command == Y1Command.Exit) request(command)
+    internal fun playback(command: Y1Command, program: Y1Program? = null) {
+        when (command) {
+            Y1Command.Pause -> request(command)
+            Y1Command.Play, Y1Command.Exit -> if (playTapReady && control.program == program) request(command)
+            else -> return
+        }
     }
 
     internal var playTapReady by mutableStateOf(true)
@@ -408,6 +435,7 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
     }
 
     internal fun leaveSession() {
+        retriedLeave = false
         control = control.copy(leaving = true)
         advanceControl()
     }
@@ -430,17 +458,29 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
 
     private fun advanceControl() {
         val g = gatt ?: return
-        if (batteryReading || state.connected == null) return
+        if (polling || state.connected == null) return
+        val feed = state.feedReport.state
+        // A false Paused can be followed by Active while Exit is in flight. Both writes use FFF1,
+        // so we must receive the Exit write response before attempting another Pause.
+        if (control.pending == Y1Command.Exit && control.acknowledged && feed == FeedState.Active) {
+            clearReadTimeout()
+            val leaving = control.leaving
+            control = control.stopUnconfirmed().copy(lastBallAt = SystemClock.elapsedRealtime())
+            if (!leaving || retriedLeave) return
+            retriedLeave = true
+            control = control.copy(leaving = true)
+        }
         if (control.pending == null) {
             clearReadTimeout()
             clearWriteDelay()
-            if (!control.leaving || !control.configured) return
-            val next = when (state.feedReport.state) {
-                FeedState.Active -> Y1Command.Pause
-                FeedState.Idle, FeedState.Paused -> Y1Command.Exit
-                FeedState.Unknown -> { fail("Lost track of the Y1. Check it before reconnecting.", "state unknown while leaving"); return }
+            if (!control.leaving) return
+            if (feed == FeedState.Idle && !control.configured) return
+            val next = control.stopCommand(feed)
+            if (next == null || !control.available) {
+                control = control.stopUnconfirmed()
+                return
             }
-            control = control.begin(next, state.feedReport.state, state.noBall)
+            control = control.begin(next, feed, state.noBall)
         }
         val command = control.pending ?: return
         if (control.sent) return
@@ -452,8 +492,10 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
             advanceControl()
             return
         }
-        val delay = control.writeDelayMs(SystemClock.elapsedRealtime())
+        val now = SystemClock.elapsedRealtime()
+        val delay = control.writeDelayMs(now, delayStartedAt ?: now)
         if (delay > 0L) {
+            if (delayStartedAt == null) delayStartedAt = now
             scheduleWriteDelay(g, delay)
             return
         }
@@ -483,11 +525,36 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
         handler.postDelayed({ if (gatt === g) poll(g) }, 5000)
     }
 
+    // The last state that could be read still stands, so a feeding machine keeps its Pause button.
+    private fun unreadable(what: String) {
+        trace("unreadable status, $what, keeping ${state.feedReport.state}")
+        control = control.onUnreadable()
+        advanceControl()
+    }
+
+    // The Y1 only reports changes, so a paused or idle one would not repeat a status that could not be read.
+    private fun askForStatus(g: BluetoothGatt) {
+        val status = g.getService(btUuid("fff0"))?.getCharacteristic(btUuid("fff2"))
+        if (status == null || !runCatching { g.readCharacteristic(status) }.getOrDefault(false)) {
+            schedulePoll(g)
+            return
+        }
+        polling = true
+        if (!control.sent) armTimeout(g, LostTrack, "status read timed out")
+    }
+
     private fun poll(g: BluetoothGatt) {
-        if (control.pending != null || batteryReading) { schedulePoll(g); return }
+        // Take turns with the battery, in case the status stays unreadable. A command that the Y1 has acknowledged
+        // still waits for its status, so ask then too.
+        val ask = control.statusUnclear && (control.acknowledged || control.pending == null && !askedAgain)
+        if (ask && !polling) { askForStatus(g); return }
+        if (control.pending != null || polling) { schedulePoll(g); return }
+        askedAgain = false
         val battery = g.getService(btUuid("180f"))?.getCharacteristic(btUuid("2a19"))
         if (battery == null) {
-            state = state.copy(batteryPercent = null, batteryMissing = true, message = "Battery reading unavailable.")
+            if (!state.batteryMissing)
+                state = state.copy(batteryPercent = null, batteryMissing = true, message = "Battery reading unavailable.")
+            schedulePoll(g)
             return
         }
         if (!runCatching { g.readCharacteristic(battery) }.getOrDefault(false)) {
@@ -495,12 +562,21 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
             schedulePoll(g)
             return
         }
-        batteryReading = true
+        polling = true
         armTimeout(g, "Battery read timed out. Reconnect to refresh.")
     }
     private fun armTimeout(g: BluetoothGatt, message: String, detail: String? = null) {
         clearReadTimeout()
-        val deadline = Runnable { if (gatt === g) fail(message, detail) }
+        val deadline = Runnable {
+            if (gatt !== g) return@Runnable
+            if (control.acknowledged && (control.pending == Y1Command.Pause || control.pending == Y1Command.Exit)) {
+                trace("stop status timed out after write response")
+                control = control.stopUnconfirmed()
+                // Commands wait for a status read, so it needs its own deadline once the command's is gone.
+                if (polling) armTimeout(g, LostTrack, "status read timed out")
+                advanceControl()
+            } else fail(if (control.pending != null && control.statusUnclear) LostTrack else message, detail)
+        }
         readTimeout = deadline
         handler.postDelayed(deadline, 12000)
     }
@@ -509,7 +585,7 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
         readTimeout = null
     }
     private fun scheduleWriteDelay(g: BluetoothGatt, delayMs: Long) {
-        clearWriteDelay()
+        writeDelay?.let(handler::removeCallbacks)
         val task = Runnable {
             writeDelay = null
             if (gatt === g) advanceControl()
@@ -518,20 +594,23 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
         handler.postDelayed(task, delayMs)
     }
     private fun clearWriteDelay() {
+        delayStartedAt = null
         writeDelay?.let(handler::removeCallbacks)
         writeDelay = null
     }
     private fun fail(message: String, detail: String? = null) {
         detail?.let { Log.w(LogTag, it) }
         trace("fail \"$message\"${detail?.let { " ($it)" }.orEmpty()}")
+        val stopping = control.leaving || control.pending == Y1Command.Pause || control.pending == Y1Command.Exit
         disconnect()
-        state = state.copy(message = message)
+        state = state.copy(message = if (stopping) StopWarning else message)
     }
     fun disconnect() {
         stopSearch()
         clearReadTimeout()
         clearWriteDelay()
-        batteryReading = false
+        polling = false
+        askedAgain = false
         ownedAlert = false
         if (control.pending?.isTest == true) testShotError = "Test shot unconfirmed. Check the Y1 before trying again."
         control = ControlState()
@@ -550,9 +629,13 @@ class Y1Connection(private val app: Application) : AndroidViewModel(app) {
     }
 }
 
+internal const val StopWarning = "Stop unconfirmed. The machine may still be feeding."
+
 private const val LogTag = "Y1Connection"
 
 private const val SetupFailed = "Couldn't connect to the Y1. Try again."
+
+private const val LostTrack = "Lost track of the Y1. Check it before reconnecting."
 
 private val Y1Command.failure get() = when (this) {
     Y1Command.Apply -> "Couldn't load the drill. Check the Y1 before reconnecting."

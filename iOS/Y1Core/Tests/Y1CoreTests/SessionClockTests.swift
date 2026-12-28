@@ -50,7 +50,7 @@ final class SessionClockTests: XCTestCase {
     func testMachineClockAccumulatesOnlyConfirmedActiveTimeAcrossReports() {
         let active = FeedReport.decode([0x18, 0x01, 0x28, 0x02])
         let idle = FeedReport.decode([0x18, 0x03])
-        let unknown = FeedReport.decode([0x18, 0x01])
+        let unknown = FeedReport.decode([0x18, 0x01, 0x28])
         XCTAssertEqual(.Unknown, unknown)
         let playing = FeedReport().update(active, 2000).update(active, 2500)
         let stopped = playing.update(idle, 6000)
@@ -67,6 +67,35 @@ final class SessionClockTests: XCTestCase {
         XCTAssertEqual(.Paused, FeedReport.decode([0x18, 2, 0x28, 3, 0x30, 4]))
         XCTAssertEqual(.Unknown, FeedReport.decode([0x18, 1, 0x28, 3, 0x30, 2, 0x38]))
         XCTAssertEqual(.Unknown, FeedReport.decode([0x18, 1, 0x28, 0x80]))
+    }
+
+    func testReportsFollowProtobufRulesInsteadOfOneRecordedLayout() {
+        func parse(_ hex: String) -> FeedReport { FeedReport().update(bytes(hex), 0) }
+        let third = FeedReport(state: .Active, visitIndex: 1, visitCount: 3, programCount: 2, countAtVisit: 1)
+        XCTAssertEqual(third, parse("18012001280330023801"))
+        for same in [
+            "38013002280320011801", // Another order.
+            "180120012803300238014005", // Then field 8, a number.
+            "0a03616263" + "18012001280330023801", // Field 1, text, first.
+            "18012001" + "4901020304050607080d01020304" + "280330023801", // Fixed 64 and 32 bit fields between them.
+            "18012001280330023801" + "f8ffffff0f" + "ffffffffffffffffff01", // The highest field number and value.
+        ] { XCTAssertEqual(third, parse(same), same) }
+        // Zeros are left out, so a state can come alone, and Idle can still carry the last progress.
+        XCTAssertEqual(FeedReport(state: .Active, visitIndex: 0), parse("1801"))
+        XCTAssertEqual(FeedReport(state: .Paused, visitIndex: 0), parse("1802"))
+        XCTAssertEqual(FeedReport(state: .Paused, visitIndex: 0, visitCount: 3, countAtVisit: 1), parse("180228033801"))
+        XCTAssertEqual(FeedReport(state: .Idle), parse("18032001280330023801"))
+        XCTAssertNil(parse("1801").visitFor(3))
+        for bad in [
+            "", "28033002", // No state.
+            "1800", "1804", "188102", // A state we do not know.
+            "18", "180120", "18012803300238", // Cut off.
+            "1801280330024a05ff", "180128034901", // Cut off inside an unknown field.
+            "18012a0101", "1d01000000", // A known field of another type.
+            "18012880808080" + "10", // More than 32 bits.
+            "18818080808080808080" + "02", "1801408080808080808080" + "8002", // More than 64 bits.
+            "18010001", "18014b4c", "1801" + String(repeating: "ff", count: 11), // Field 0, a group, an endless number.
+        ] { XCTAssertEqual(FeedReport(), parse(bad), bad) }
     }
 
     func testElapsedTimeCountsOnlyWhilePlaying() {
@@ -255,15 +284,37 @@ final class TrainingSessionModelTests: XCTestCase {
         let (plan, _, loaded, _) = setup()
         MainActor.assumeIsolated {
             let model = plan.sessionModel(nil, machineTime: { 0 })
-            XCTAssertTrue(model.requestLeave(.Next, control: loaded, connected: true))
-            XCTAssertNil(model.leaveAfterReport(active: true, control: loaded.with { $0.leaving = true }, connected: true))
-            XCTAssertEqual(.Next, model.leaveAfterReport(active: true, control: ControlState(leaving: true), connected: true))
+            XCTAssertTrue(model.requestLeave(.Next, control: loaded, connected: true, feed: .Idle))
+            XCTAssertNil(model.leaveAfterReport(active: true, control: loaded.with { $0.leaving = true }, connected: true, feed: .Idle))
+            XCTAssertEqual(.Next, model.leaveAfterReport(active: true, control: ControlState(leaving: true), connected: true, feed: .Idle))
             XCTAssertNil(model.pendingLeave)
 
-            XCTAssertTrue(model.requestLeave(.Finish, control: loaded, connected: true))
-            XCTAssertNil(model.leaveAfterReport(active: true, control: ControlState(), connected: false))
+            XCTAssertTrue(model.requestLeave(.Finish, control: loaded, connected: true, feed: .Idle))
+            XCTAssertNil(model.leaveAfterReport(active: true, control: ControlState(), connected: false, feed: .Unknown))
             XCTAssertNil(model.pendingLeave)
-            XCTAssertFalse(model.requestLeave(.Back, control: loaded, connected: false))
+            XCTAssertFalse(model.requestLeave(.Back, control: loaded, connected: false, feed: .Unknown))
+        }
+    }
+
+    func testAllLeaveActionsWaitForIdleEvenAfterLosingTheDrill() {
+        let (plan, _, _, _) = setup()
+        MainActor.assumeIsolated {
+            for action in [PendingLeave.Back, .Previous, .Next, .Finish] {
+                for feed in [FeedState.Active, .Paused] {
+                    let model = plan.sessionModel(nil, machineTime: { 0 })
+                    let lost = ControlState(available: true)
+                    let leaving = lost.with { $0.leaving = true }
+                    XCTAssertTrue(model.requestLeave(action, control: lost, connected: true, feed: feed))
+                    XCTAssertNil(model.leaveAfterReport(active: true, control: leaving, connected: true, feed: feed))
+                    XCTAssertNil(model.leaveAfterReport(active: true, control: leaving, connected: true, feed: .Unknown))
+                    XCTAssertNil(model.leaveAfterReport(active: true, control: leaving.with { $0.pending = .Exit },
+                                                        connected: true, feed: .Idle))
+                    XCTAssertEqual(action, model.leaveAfterReport(active: true, control: leaving, connected: true, feed: .Idle))
+                    XCTAssertTrue(model.requestLeave(action, control: lost, connected: true, feed: feed))
+                    XCTAssertNil(model.leaveAfterReport(active: true, control: leaving.stopUnconfirmed(), connected: true, feed: feed))
+                    XCTAssertNil(model.pendingLeave)
+                }
+            }
         }
     }
 

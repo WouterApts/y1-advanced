@@ -24,7 +24,7 @@ from bumble.device import Device, DeviceConfiguration
 from bumble.gatt import Characteristic, CharacteristicValue, Service
 from bumble.hci import Address
 from bumble.transport import open_transport
-from replay import MODES, RECORDED_PLAY, replies_for
+from replay import FEED_MODES, MODES, RECORDED_PLAY, replies_for
 from y1_protocol import (
     ADVERTISED_SERVICE, ALERT, BATTERY_SERVICE, COMMAND, DEVICE_INFORMATION, DRILL, GENERIC_ATTRIBUTE, IDLE,
     NO_ALERT, STATUS, TRAINING_SERVICE, UNKNOWN_WRITE, advertising_data,
@@ -103,7 +103,8 @@ def configure_device(device, fixture, replay_mode=None, autoplay=None, battery=N
             Service(
                 TRAINING_SERVICE,
                 [
-                    training(STATUS, P.READ | P.NOTIFY, IDLE),
+                    training(STATUS, P.READ | P.NOTIFY,
+                             replies.read_status if replay_mode in FEED_MODES else IDLE),
                     training(ALERT, P.READ | P.WRITE | P.NOTIFY, NO_ALERT),
                     training(COMMAND, P.WRITE),
                     training(DRILL, P.WRITE),

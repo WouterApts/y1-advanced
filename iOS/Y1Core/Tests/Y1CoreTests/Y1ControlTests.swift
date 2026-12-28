@@ -321,6 +321,128 @@ final class Y1ControlTests: XCTestCase {
         XCTAssertFalse(ended.permits(.Apply, .Idle, true))
     }
 
+    func testUntrackedMachineCanStopButCannotStartOrCreditBalls() {
+        let eighth = FeedReport(state: .Active, visitIndex: 0, visitCount: 3, programCount: 8)
+        let idle = eighth.update(.Idle, 100)
+        let ninth = eighth.with { $0.programCount = 9 }
+        let lost = ready.with { $0.y1Count = 8 }.onReport(idle, eighth, 100).onReport(ninth, idle, 500)
+        XCTAssertEqual(lost.y1Count, 8)
+        XCTAssertFalse(lost.configured)
+        for c in [lost, capable.onReport(ninth, FeedReport(), 500)] {
+            for feed in [FeedState.Active, .Paused] {
+                XCTAssertTrue(c.mustStop(feed))
+                for command in [Y1Command.Pause, .Play, .Exit, .Apply, .TestShot, .TestPlay, .Acknowledge] {
+                    XCTAssertEqual(command == c.stopCommand(feed), c.permits(command, feed, false))
+                }
+            }
+            let pause = c.begin(.Pause, .Active, true)
+            XCTAssertEqual(pause.pending, .Pause)
+            XCTAssertEqual(pause.onReport(ninth, ninth, 1000).writeDelayMs(1000), 500)
+            let later = pause.onReport(ninth.with { $0.programCount = 10 }, ninth, 2450)
+            XCTAssertEqual(later.writeDelayMs(2500, waitingSince: 500), 0)
+            let paused = pause.with { $0.sent = true }.onWriteResponse().onReport(.Paused, .Active)
+            let exit = paused.begin(.Exit, .Paused, false).with { $0.sent = true }
+            XCTAssertTrue(exit.onReport(.Idle, .Paused).mustStop(.Idle))
+            let ended = exit.onReport(.Idle, .Paused).onWriteResponse()
+            XCTAssertFalse(ended.mustStop(.Idle))
+            XCTAssertFalse(ended.permits(.Play, .Idle, false))
+            XCTAssertTrue(ended.permits(.Apply, .Idle, false))
+            XCTAssertTrue(ended.permits(.TestShot, .Idle, false))
+        }
+        XCTAssertFalse(ControlState().permits(.Pause, .Active, false))
+        XCTAssertEqual(Y1Command.Pause.payload(nil), [0x18, 3])
+        XCTAssertEqual(Y1Command.Exit.payload(nil), [0x18, 2])
+    }
+
+    func testUnreadableStatusBlocksStartsButNeverStops() {
+        let commands: [Y1Command] = [.Apply, .TestShot, .TestPlay, .Play, .Pause, .Exit, .Acknowledge]
+        let starts = commands.prefix(4)
+        for known in [capable, ready] {
+            let unclear = known.onUnreadable()
+            for feed in [FeedState.Unknown, .Idle, .Active, .Paused] {
+                for command in commands {
+                    XCTAssertEqual(!starts.contains(command) && known.permits(command, feed, false),
+                                   unclear.permits(command, feed, false), "\(command) while \(feed)")
+                }
+            }
+            XCTAssertFalse(unclear.statusLost)
+            XCTAssertTrue(unclear.onUnreadable().statusLost)
+        }
+        // A start that was still queued does not go out, and a stop does.
+        let play = ready.begin(.Play, .Paused, false).onUnreadable()
+        XCTAssertFalse(play.beforeWrite().permits(.Play, .Paused, false))
+        let pause = ready.begin(.Pause, .Active, false).onUnreadable()
+        XCTAssertTrue(pause.beforeWrite().permits(.Pause, .Active, false))
+    }
+
+    func testNextReadableStatusCarriesOnWithTheSameDrillAndCount() {
+        let first = FeedReport(state: .Active, visitIndex: 0, visitCount: 3, programCount: 1, countAtVisit: 1)
+        let third = first.with { $0.visitIndex = 2; $0.programCount = 3 }
+        let playing = ready.with { $0.y1Count = 1; $0.lastBallAt = 100 }
+        let unclear = playing.onUnreadable().onUnreadable()
+        XCTAssertEqual(playing.program, unclear.program)
+        XCTAssertEqual(1, unclear.y1Count)
+        XCTAssertEqual(playing.onReport(third, first, 900), unclear.onReport(third, first, 900))
+        // A command that was sent keeps waiting for its own answer.
+        let sent = ready.begin(.Play, .Idle, false).with { $0.sent = true }.onWriteResponse()
+        XCTAssertEqual(.Play, sent.onUnreadable().pending)
+        XCTAssertEqual(ready, sent.onUnreadable().onReport(first, FeedReport(state: .Idle)))
+    }
+
+    func testDroppedPauseWithoutProgramRetriesOnceAndIdleCancelsRetry() {
+        let active = FeedReport(state: .Active, programCount: 9)
+        let paused = active.with { $0.state = .Paused }
+        let stopped = capable.begin(.Pause, .Active, false).with { $0.sent = true }
+            .onReport(paused, active).onWriteResponse()
+        let retry = stopped.onReport(active, paused, 2000)
+        XCTAssertTrue(retry.retryingPause)
+        XCTAssertEqual(retry.writeDelayMs(2000), PauseGuardMs)
+        let repeated = retry.with { $0.sent = true }.onWriteResponse().onReport(paused, active).onReport(active, paused)
+        XCTAssertNil(repeated.pending)
+        XCTAssertTrue(repeated.permits(.Pause, .Active, false))
+        let ended = stopped.onReport(.Idle, .Paused)
+        XCTAssertFalse(ended.canRetryPause)
+        XCTAssertNil(ended.onReport(.Active, .Idle).pending)
+    }
+
+    func testFalsePausedBeforeWriteResponseWaitsThenRetriesOnlyOnce() {
+        func dropped(_ state: ControlState) -> ControlState {
+            state.with { $0.sent = true }.onReport(.Paused, .Active).onReport(.Active, .Paused)
+        }
+        let waiting = dropped(capable.begin(.Pause, .Active, false))
+        XCTAssertTrue(waiting.sent)
+        let retry = waiting.onWriteResponse()
+        XCTAssertTrue(retry.retryingPause)
+        XCTAssertFalse(retry.sent)
+        let failed = dropped(retry).onWriteResponse()
+        XCTAssertTrue(failed.stopFailed)
+        XCTAssertTrue(failed.permits(.Pause, .Active, false))
+    }
+
+    func testFirstBallBeforeTheDroppedPauseIsAcknowledgedStillHoldsTheRetry() {
+        let stale = FeedReport(state: .Active, visitIndex: 0, visitCount: 3)
+        let paused = stale.with { $0.state = .Paused }
+        let ball = stale.with { $0.programCount = 1; $0.countAtVisit = 1 }
+        let retry = ready.begin(.Pause, .Active, false).with { $0.sent = true }
+            .onReport(paused, stale, 900).onReport(ball, paused, 1000).onWriteResponse(1010)
+        XCTAssertTrue(retry.retryingPause)
+        XCTAssertEqual(1, retry.y1Count)
+        XCTAssertEqual(990, retry.writeDelayMs(1010))
+    }
+
+    func testIdleAlsoConfirmsPauseAndStopTimeoutAllowsRetry() {
+        let sent = ready.begin(.Pause, .Active, false).with { $0.sent = true; $0.leaving = true }
+        let idle = sent.onReport(.Idle, .Active)
+        XCTAssertEqual(idle.pending, .Pause)
+        XCTAssertEqual(idle.onWriteResponse(), capable.with { $0.leaving = true })
+        XCTAssertEqual(idle.onWriteResponse(), sent.onWriteResponse().onReport(.Idle, .Active))
+        let failed = sent.onWriteResponse().stopUnconfirmed()
+        XCTAssertTrue(failed.stopFailed)
+        XCTAssertFalse(failed.leaving)
+        XCTAssertTrue(failed.permits(.Pause, .Active, false))
+        XCTAssertFalse(failed.begin(.Pause, .Active, false).stopFailed)
+    }
+
     func testActiveExitRequiresPauseAndIdleConfirmation() {
         let leaving = ready.with { $0.leaving = true }
         XCTAssertFalse(leaving.permits(.Exit, .Active, false))

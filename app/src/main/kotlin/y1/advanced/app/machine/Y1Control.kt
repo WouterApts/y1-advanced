@@ -22,31 +22,51 @@ internal data class ControlState(
     val sent: Boolean = false,
     val testPlayAt: Long = 0L,
     val acknowledged: Boolean = false,
-    val observed: Boolean = false,
+    val observed: FeedState? = null,
     val leaving: Boolean = false,
     val y1Count: Long? = null,
     val lastBallAt: Long? = null,
     val canRetryPause: Boolean = false,
     val retryingPause: Boolean = false,
+    val stopFailed: Boolean = false,
+    val unreadable: Int = 0,
 ) {
     val configured get() = program != null && pending != Y1Command.Apply && pending?.isTest != true
 
+    // The last status could not be read. The state before it still decides how to stop, but nothing may start on it.
+    val statusUnclear get() = unreadable > 0
+
+    // Two in a row. The connection asks again after the first one, so this is more than a passing glitch.
+    val statusLost get() = unreadable > 1
+
     fun testingShot(feed: FeedState) = pending?.isTest == true || (!configured && feed == FeedState.Active)
 
-    fun writeDelayMs(now: Long): Long {
+    // A reconnect or unsolicited Idle can lose the program while the wheels keep running.
+    fun stopCommand(feed: FeedState) = when (feed) {
+        FeedState.Active -> Y1Command.Pause
+        FeedState.Paused -> Y1Command.Exit
+        FeedState.Idle -> Y1Command.Exit.takeIf { configured }
+        FeedState.Unknown -> null
+    }
+
+    fun mustStop(feed: FeedState) = configured || pending != null || stopCommand(feed) != null
+
+    fun writeDelayMs(now: Long, waitingSince: Long = now): Long {
         if (pending == Y1Command.TestPlay && !sent) return (testPlayAt - now).coerceAtLeast(0L)
         if (pending != Y1Command.Pause || sent) return 0L
         val last = lastBallAt ?: return 0L
-        return (PauseGuardMs - (now - last).coerceAtLeast(0L)).coerceAtLeast(0L)
+        // Even a stream of changing reports must not defer an unsent Pause indefinitely.
+        return (minOf(last + PauseGuardMs, waitingSince + 2 * PauseGuardMs) - now).coerceIn(0L, PauseGuardMs)
     }
 
     fun permits(command: Y1Command, feed: FeedState, alert: Boolean): Boolean {
         if (!available || pending != null) return false
         return when (command) {
-            Y1Command.Apply, Y1Command.TestShot, Y1Command.TestPlay -> !leaving && !configured && !alert && feed == FeedState.Idle
-            Y1Command.Play -> !leaving && configured && !alert && feed in listOf(FeedState.Idle, FeedState.Paused)
-            Y1Command.Pause -> configured && feed == FeedState.Active
-            Y1Command.Exit -> configured && feed in listOf(FeedState.Idle, FeedState.Paused)
+            Y1Command.Apply, Y1Command.TestShot, Y1Command.TestPlay ->
+                !leaving && !statusUnclear && !configured && !alert && feed == FeedState.Idle
+            Y1Command.Play ->
+                !leaving && !statusUnclear && configured && !alert && feed in listOf(FeedState.Idle, FeedState.Paused)
+            Y1Command.Pause, Y1Command.Exit -> stopCommand(feed) == command
             Y1Command.Acknowledge -> alert
         }
     }
@@ -54,6 +74,7 @@ internal data class ControlState(
     fun begin(command: Y1Command, feed: FeedState, alert: Boolean) =
         if (permits(command, feed, alert)) copy(
             pending = command,
+            stopFailed = false,
             canRetryPause = false,
             retryingPause = false,
             lastBallAt = if (command == Y1Command.Apply || command == Y1Command.TestShot) null else lastBallAt,
@@ -61,6 +82,11 @@ internal data class ControlState(
 
     // A queued upload carries the new program. It was not loaded before this command.
     fun beforeWrite() = copy(pending = null, retryingPause = false, program = program.takeIf { configured })
+
+    // A write response without the expected status leaves the transport usable for another stop.
+    fun stopUnconfirmed() = copy(pending = null, sent = false, acknowledged = false, observed = null,
+        leaving = false, retryingPause = false, canRetryPause = false, stopFailed = true,
+        program = program.takeUnless { pending == Y1Command.Exit })
 
     fun onWriteResponse(now: Long = 0L): ControlState {
         if (!sent) return this
@@ -70,12 +96,21 @@ internal data class ControlState(
         return copy(acknowledged = true).settle()
     }
 
+    fun onUnreadable() = copy(unreadable = unreadable + 1)
+
     fun onReport(report: FeedReport, previous: FeedReport, now: Long = 0L): ControlState {
+        if (statusUnclear) return copy(unreadable = 0).onReport(report, previous, now)
         val next = onReport(report.state, previous.state)
+        // Time the guard without crediting balls from an unknown drill. Ignore duplicate reports.
+        if (next.program == null && report.state == FeedState.Active &&
+            (previous.state != FeedState.Active || report.programCount != previous.programCount))
+            return next.copy(lastBallAt = now)
         val count = report.programCount ?: return next
         val visits = program?.entries ?: return next
         if (!configured || report.visitFor(visits.size) == null) return next
-        val ballAfterDroppedPause = y1Count == null && next.retryingPause &&
+        // The write response can still be on its way. Then the retry has not started yet.
+        val dropped = next.retryingPause || next.pending == Y1Command.Pause && next.observed == FeedState.Active
+        val ballAfterDroppedPause = y1Count == null && dropped &&
             previous.state == FeedState.Paused && report.state == FeedState.Active &&
             count != previous.programCount && (report.countAtVisit ?: 0L) > 0L
         // The first report after Play can still carry the previous program's counter.
@@ -92,29 +127,38 @@ internal data class ControlState(
 
     fun onReport(feed: FeedState, previous: FeedState): ControlState {
         if (sent && pending?.expected != null) {
-            return copy(observed = pending.expected == feed).settle()
+            // Paused and the next Active can both arrive before the write response.
+            if (pending == Y1Command.Pause && feed == FeedState.Active && observed != null)
+                return copy(observed = FeedState.Active).settle()
+            val idleStop = feed == FeedState.Idle && (pending == Y1Command.Pause || pending == Y1Command.Exit)
+            return copy(observed = feed.takeIf { pending.expected == feed || idleStop },
+                program = program.takeUnless { idleStop }).settle()
         }
         // An idle that the app did not ask for ends the run, as in the empty-hopper sequence.
-        if (feed == FeedState.Idle && previous != feed && configured)
-            return copy(program = null, lastBallAt = null, canRetryPause = false, retryingPause = false)
+        if (feed == FeedState.Idle && previous != feed && (configured || program == null))
+            return copy(program = null, stopFailed = false, lastBallAt = null, canRetryPause = false, retryingPause = false)
         // Firmware 1.2.11 can acknowledge Pause and keep feeding; retry Pause once if Active returns unasked.
-        if (feed == FeedState.Active && previous == FeedState.Paused && pending == null && configured && canRetryPause && !leaving)
+        if (feed == FeedState.Active && previous == FeedState.Paused && pending == null && canRetryPause && !leaving)
             return copy(pending = Y1Command.Pause, canRetryPause = false, retryingPause = true)
         return this
     }
 
     private fun settle(): ControlState {
         val command = pending ?: return this
-        if (!acknowledged || command.expected != null && !observed) return this
-        val clearProgram = command == Y1Command.Exit || command == Y1Command.TestPlay
+        if (!acknowledged || command.expected != null && observed == null) return this
+        if (command == Y1Command.Pause && observed == FeedState.Active) {
+            if (retryingPause) return stopUnconfirmed()
+            return copy(sent = false, acknowledged = false, observed = null, retryingPause = true)
+        }
+        val clearProgram = observed == FeedState.Idle || command == Y1Command.TestPlay
         return copy(
             program = program.takeUnless { clearProgram },
             pending = null,
             sent = false,
             testPlayAt = 0L,
             acknowledged = false,
-            observed = false,
-            canRetryPause = command == Y1Command.Pause && !retryingPause && !leaving,
+            observed = null,
+            canRetryPause = observed == FeedState.Paused && !retryingPause && !leaving,
             retryingPause = false,
             lastBallAt = if (clearProgram) null else lastBallAt,
         )

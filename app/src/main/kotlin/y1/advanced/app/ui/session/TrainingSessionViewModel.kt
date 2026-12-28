@@ -6,6 +6,7 @@ import y1.advanced.app.data.Preset
 import y1.advanced.app.data.SessionVisit
 import y1.advanced.app.data.Step
 import y1.advanced.app.machine.ControlState
+import y1.advanced.app.machine.FeedState
 import y1.advanced.app.machine.LinkState
 import y1.advanced.app.machine.ProgramLevels
 import y1.advanced.app.machine.Y1Program
@@ -64,20 +65,20 @@ internal class TrainingSessionViewModel(
     private val waitingToPlay = MutableStateFlow(false)
     val playWhenLoaded = waitingToPlay.asStateFlow()
 
-    fun requestLeave(action: PendingLeave, control: ControlState, connected: Boolean): Boolean {
+    fun requestLeave(action: PendingLeave, control: ControlState, connected: Boolean, feed: FeedState): Boolean {
         waitingToPlay.value = false
-        val waitForIdle = connected && (control.configured || control.pending != null || control.leaving)
+        val waitForIdle = connected && (control.mustStop(feed) || control.leaving)
         handle["leave"] = action.takeIf { waitForIdle }
         return waitForIdle
     }
 
-    fun leaveAfterReport(active: Boolean, control: ControlState, connected: Boolean): PendingLeave? {
+    fun leaveAfterReport(active: Boolean, control: ControlState, connected: Boolean, feed: FeedState): PendingLeave? {
         val action = pendingLeave.value
         if (!active || !connected || !control.leaving) {
             if (action != null) handle["leave"] = null
             return null
         }
-        if (control.configured || control.pending != null) return null
+        if (feed != FeedState.Idle || control.mustStop(feed)) return null
         handle["leave"] = null
         return action ?: PendingLeave.Back
     }

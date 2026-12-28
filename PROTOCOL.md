@@ -141,7 +141,15 @@ A second ball at the same visit comes about 0.5 s sooner.
 
 The app sends one write at a time and waits for the write response, and for Play, Pause and Exit also for the status report that confirms the new state. A test shot is a drill packet with `18 00` at its start and one shot. On 16 December 2026, two Neo Test taps on the virtual Y1 each wrote FFF5 followed by FFF1 `18 01` (519 and 521 ms later). Advanced waits 500 ms after the upload response and checks that the machine is still idle before sending Play once.
 
-On firmware 1.2.11, a Pause sent within about 0.3 s after a ball report is lost: the machine acknowledges the write and sends a Paused report repeating that ball's fields, then keeps feeding and reports Active again at the next ball. Pauses sent 1.4 s or more after a ball hold. Advanced holds a Pause until at least 1 s after the latest ball report (field 6 advancing), and if Active returns after a confirmed Pause without the app having sent Play, it sends Pause once more automatically.
+On firmware 1.2.11, a Pause sent within about 0.3 s after a ball report is lost: the machine acknowledges the write and sends a Paused report repeating that ball's fields, then keeps feeding and reports Active again at the next ball. Pauses sent 1.4 s or more after a ball hold. Advanced normally holds Pause until 1 s after the latest ball report (field 6 advancing). Repeated reports can delay the write by at most 2 s once Bluetooth is free. If Active returns after a confirmed Pause without the app having sent Play, it sends Pause once more automatically.
+
+### Stopping after a reconnect or a lost drill
+
+A connected Y1 or Y1PB reporting Active accepts a Pause request in Advanced even when the app has lost the loaded drill. The app starts the same 1 s hold when connecting to an active machine. It stops crediting balls and suspends the automatic ball limit while the drill is unknown. From Paused, **End drill** sends Exit and waits for Idle. A separate Play tap is required to load and start the selected drill. Leaving a session while feeding uses Pause followed by Exit, and waits for Idle and the write response before navigating. Idle during Pause also counts as stopped. If the machine reports Active after it acknowledged Exit, the app offers Pause again at once.
+
+If a stop write was acknowledged but its status never arrived, the app warns after 12 s and keeps the link available for a retry. If the write response itself is missing, the app disconnects to avoid confusing a late response with a later command.
+
+On 28 December 2026, Neo 2.3.2 on the emulator sent Pause after a synthetic Idle followed by Active on a virtual Y1PB. Back during feeding sent Exit directly. We have no physical Y1PB capture of this sequence. The simulator scenarios are described in [the simulator guide](y1-simulator/README.md).
 
 ## Status reports (FFF2)
 
@@ -163,6 +171,10 @@ While feeding or paused, more fields follow:
 | `38` | 7 | Balls fed at the current visit |
 
 For example, `18 01 20 01 28 03 30 02 38 01` reads: feeding, visit 1 of 3, 2 balls fed, 1 at this visit.
+
+The Y1 and Y1PB firmware images that Neo 2.3.2 ships define this message the same way: five unsigned numbers, fields 3 to 7. They encode it with nanopb, which leaves out a field that is zero. So a report can be as short as `18 01`, although we only recorded longer ones. The app reads any valid Protocol Buffers message: the fields can come in any order, and it skips fields it does not know. We have no recording of a physical Y1PB.
+
+If a report is damaged, or its state is not 1, 2 or 3, the app stays connected and keeps the last state it could read. Pause and Exit still work from that state, but Play, uploads and test shots wait until a report can be read again. The app reads FFF2 again within about five seconds, because the machine only reports changes. If a command is still waiting for its status after 12 s, the usual timeout applies.
 
 The machine sends nothing before a ball, so a report always describes the ball just fed. The app works out the next ball from it (`Y1Program.nextBall`). The first report after Play can still carry the counters from where the previous run stopped, so the app ignores the counters until they change.
 

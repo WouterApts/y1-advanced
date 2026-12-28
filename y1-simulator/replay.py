@@ -33,6 +33,7 @@ def status_reports(*items: tuple[float, str]) -> list[Reply]:
 
 
 # Each mode, and the notifications it sends.
+FEED_MODES = ("feed-timing", "idle-active", "odd-status", "reconnect-active", "reconnect-paused")
 MODES = {
     "full": {STATUS, ALERT},
     "fff2-only": {STATUS},
@@ -40,7 +41,7 @@ MODES = {
     "acks-only": set(),
     "empty-hopper": {STATUS, ALERT},
     "two-target-loop": {STATUS, ALERT},
-    "feed-timing": {STATUS, ALERT},
+    **{mode: {STATUS, ALERT} for mode in FEED_MODES},
 }
 
 # Notifications after Neo's Play in the physical capture: feeding, no ball, idle.
@@ -189,6 +190,24 @@ def effective_count(count: int) -> int:
     return count - 1 if count >= 2 else 1
 
 
+def odd_status(report: bytes, ball: int) -> bytes:
+    """The report as no Y1 was recorded sending it. Reading FFF2 still gives the plain one."""
+    state, progress = report[:2], report[2:]
+    if state == PAUSED:
+        return state[:1]  # Cut off
+    if state == IDLE:
+        return state + b"\x28\x01"  # With progress left over
+    if ball == 0:
+        return state  # Without any progress
+    return (
+        report,
+        progress + state,  # In another order
+        report + bytes.fromhex("40 07 4a 02 6f 6b"),  # With a number and a text in unknown fields
+        b"",
+        b"",
+    )[ball % 5]
+
+
 class FeedTimingMachine:
     """One connection's machine in feed-timing mode.
 
@@ -248,11 +267,35 @@ class FeedTimingMachine:
 class FeedTimingReplies(Replies):
     """Accepts any drill and reports one ball at a time."""
 
-    def __init__(self, device, clock=time.monotonic):
-        super().__init__(device, "feed-timing")
+    def __init__(self, device, clock=time.monotonic, mode="feed-timing"):
+        super().__init__(device, mode)
         self.machines = WeakKeyDictionary()
         self.clock = clock
         self._side_tasks: set[asyncio.Task] = set()
+
+    def read_status(self, connection):
+        """The current status. Each simulated reconnect starts eight balls into an unknown drill."""
+        if connection not in self.machines:
+            if not self.mode.startswith("reconnect"):
+                return IDLE
+            machine = self.machines[connection] = FeedTimingMachine()
+            machine.load([(6, 4)])
+            for _ in range(8):
+                machine.feed_ball()
+            if self.mode == "reconnect-active":
+                machine.feeding = True
+                self.run(connection, self.feed(connection, machine))
+        machine = self.machines[connection]
+        if not machine.visits:
+            return IDLE
+        return machine.report(FEEDING if machine.feeding else PAUSED)
+
+    async def notify(self, connection, channel: UUID, data: bytes):
+        if self.mode == "odd-status" and channel == STATUS:
+            machine = self.machines.get(connection)
+            data = odd_status(data, machine.total if machine else 0)
+            log.info("Odd status %s", data.hex(" ") or "(empty)")
+        await super().notify(connection, channel, data)
 
     def send_one(self, connection, channel: UUID, data: bytes):
         """Send one notification without cancelling the running feed loop."""
@@ -331,6 +374,10 @@ class FeedTimingReplies(Replies):
             await self.notify(connection, STATUS, machine.first_report())
             while True:
                 await asyncio.sleep(machine.time_to_next_ball())
+                if self.mode == "idle-active" and machine.total == 8:
+                    log.info("Synthetic Idle before ball 9")
+                    await self.notify(connection, STATUS, IDLE)
+                    await asyncio.sleep(0.4)
                 report = machine.feed_ball()
                 machine.last_ball_at = self.clock()
                 await self.notify(connection, STATUS, report)
@@ -340,4 +387,4 @@ class FeedTimingReplies(Replies):
 
 
 def replies_for(device, mode: str) -> Replies:
-    return FeedTimingReplies(device) if mode == "feed-timing" else RecordedReplies(device, mode)
+    return FeedTimingReplies(device, mode=mode) if mode in FEED_MODES else RecordedReplies(device, mode)

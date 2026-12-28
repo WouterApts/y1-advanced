@@ -16,6 +16,7 @@ import y1.advanced.app.data.selectionOf
 import y1.advanced.app.machine.ControlState
 import y1.advanced.app.machine.FeedState
 import y1.advanced.app.machine.NextBall
+import y1.advanced.app.machine.StopWarning
 import y1.advanced.app.machine.Y1Command
 import y1.advanced.app.machine.Y1Connection
 import y1.advanced.app.machine.Y1Program
@@ -117,7 +118,10 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
     val direct = connection != null && program != null
     val controlLimit = if (direct) connection.controlLimit(program) else null
     val control = connection?.control ?: ControlState()
-    val ownsSession = control.configured || control.pending != null || control.leaving
+    val feedState = report?.state ?: FeedState.Unknown
+    val ownsSession = control.mustStop(feedState) || control.leaving
+    val untracked = machine?.connected != null && !control.configured &&
+        (feedState == FeedState.Active || feedState == FeedState.Paused)
     fun tellProgress() {
         val tell = progress ?: return
         model.reportProgress(if (direct) control.y1Count else null, sessionNow(), tell)
@@ -140,7 +144,7 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
     }
     fun stopped(action: PendingLeave) {
         model.countReported(control.y1Count)
-        if (direct) connection.finishLeaving()
+        connection?.finishLeaving()
         tellProgress()
         if (saveChanges == null) navigate(action) else {
             if (machine == null) model.pauseClock(sessionNow())
@@ -149,7 +153,7 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
     }
     fun leaveThen(action: PendingLeave) {
         if (!active || confirmLeave != null || pendingLeave != null) return
-        if (model.requestLeave(action, control, direct && machine?.connected != null)) {
+        if (model.requestLeave(action, control, machine?.connected != null, feedState)) {
             connection?.leaveSession()
         } else stopped(action)
     }
@@ -158,11 +162,14 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
     val goPrevious = previous?.let { { leaveThen(PendingLeave.Previous) } }
     val goFinish = finish?.let { { leaveThen(PendingLeave.Finish) } }
     BackHandler(enabled = active) { leave() }
-    LaunchedEffect(active, control.leaving, control.configured, control.pending, machine?.connected, pendingLeave) {
-        model.leaveAfterReport(active, control, machine?.connected != null)?.let(::stopped)
+    LaunchedEffect(active, control.leaving, control.configured, control.pending, machine?.connected, pendingLeave, feedState) {
+        model.leaveAfterReport(active, control, machine?.connected != null, feedState)?.let(::stopped)
     }
     val clock = session.clock
     val running = if (report == null) clock.sinceMs != null else report.state == FeedState.Active
+    // Feeding, but the reports do not say which ball, so the ball limit cannot stop the machine.
+    val uncounted = running && machine?.connected != null &&
+        (untracked || control.statusLost || report?.visitCount == null)
     LaunchedEffect(active, clock, visits, report) {
         if (active) model.advanceClock(running, ::sessionNow)
     }
@@ -212,13 +219,14 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
                 reloadToPlay = false
             } else if (control.pending == null) {
                 reloadToPlay = false
-                if (!control.configured && report?.state == FeedState.Idle) loadAndPlay()
+                // An unconfirmed stop needs a new tap.
+                if (!control.configured && !control.stopFailed && report?.state == FeedState.Idle) loadAndPlay()
             }
         } else if (playWhenLoaded && model.playAfterReport(active, program, machine, control, connection.playTapReady)) {
             connection.playback(Y1Command.Play, program)
         }
     }
-    val limitReached = ballLimit != null && launched != null && launched >= ballLimit
+    val limitReached = !untracked && ballLimit != null && launched != null && launched >= ballLimit
     LaunchedEffect(launched) { if (active) tellProgress() }
     var limitPanel by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(active, limitReached, running) {
@@ -259,9 +267,9 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
     var inspectDrill by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     var pauseForEdit by remember { mutableStateOf<Int?>(null) }
-    val canChange = !running && !playWhenLoaded && !reloadToPlay && !switching
+    val canChange = !running && !untracked && !playWhenLoaded && !reloadToPlay && !switching
     val openShot: (Int) -> Unit = open@{ index ->
-        if (!active || playWhenLoaded || reloadToPlay || control.pending != null || control.leaving || switching ||
+        if (!active || untracked || playWhenLoaded || reloadToPlay || control.pending != null || control.leaving || switching ||
             machine?.noBall == true) return@open
         if (running && direct && machine != null) {
             if (control.permits(Y1Command.Pause, machine.feedReport.state, machine.noBall)) {
@@ -303,21 +311,34 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
                         progress = trail,
                         onEditTarget = if (sequence != null) openShot else null)
                 }
-                val link = machine?.takeIf { direct }
+                val link = machine?.takeIf { direct || untracked }
                 val machineName = link?.connected
                 if (machine == null) {
                     OfflineLine(Modifier.padding(start = 4.dp, top = 12.dp))
                 } else if (link != null && machineName != null) {
                     val sport = selection?.let { it.customBag?.sport ?: it.placement.sport } ?: Sport.Tennis
                     MachineLine(machineName, link.batteryPercent, !link.batteryMissing, sport, Modifier.padding(start = 4.dp, top = 12.dp))
+                    if (untracked || uncounted) {
+                        Row(Modifier.padding(start = 4.dp, top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Rounded.Warning, null, Modifier.size(18.dp), tint = Color(0xFFD58A00))
+                            Text(if (running) "Machine is feeding. Ball count and automatic ball limit are unavailable."
+                                else "Machine paused. End this drill before starting a new one.",
+                                color = colors.onSurface, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                 }
                 Spacer(Modifier.weight(1f).heightIn(min = 16.dp))
                 val setLimit = changeBallLimit?.let { change ->
                     { limit: Int? -> if (active && canChange) { model.rearmLimit(); change(limit) } }
                 }
-                val countText = if (direct) launched?.toString() ?: if (ballLimit != null) "0" else "—" else "${clock.total}"
+                val countText = when {
+                    untracked -> "—"
+                    direct -> launched?.toString() ?: if (ballLimit != null) "0" else "—"
+                    else -> "${clock.total}"
+                }
                 SessionStats(clock.elapsedAt(now), countText,
-                    if (direct) "Y1 count" else "Balls launched", ballLimit, limitReached, launched?.toInt() ?: 0,
+                    if (direct) "Y1 count" else "Balls launched", ballLimit.takeUnless { untracked }, limitReached, launched?.toInt() ?: 0,
                     canChange = canChange, changeLimit = setLimit)
                 Spacer(Modifier.weight(1f).heightIn(min = 16.dp))
                 val hasTrail = selection?.targets?.isNotEmpty() == true || selection?.randomized == true
@@ -343,6 +364,7 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
             else -> PausedStatus
         }
         machine.connected == null -> machine.message ?: "Disconnected · Check the Y1"
+        control.stopFailed -> StopWarning
         controlLimit != null -> controlLimit
         control.pending != null -> when (control.pending) {
             Y1Command.Apply -> "Loading drill…"
@@ -353,6 +375,8 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
             Y1Command.Acknowledge -> "Acknowledging alert…"
         }
         machine.noBall -> "Y1 reports no ball detected"
+        !running && control.statusLost -> "Can't read the Y1's status. Check the machine."
+        !running && control.statusUnclear -> "Checking the Y1's status…"
         program == null -> compiled.exceptionOrNull()?.message ?: "Check the shot settings."
         direct && report?.state == FeedState.Idle -> ReadyStatus
         running -> PlayingStatus
@@ -391,29 +415,42 @@ internal fun TrainingSession(model: TrainingSessionViewModel, drill: Drill?, pre
                         status = status, label = "Reconnect", tint = colors.bluetooth to colors.onBluetooth,
                         enabled = active && !switching, ready = !switching, onClick = { if (active) reconnect() })
                     Text(status, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                } else if (machine.connected != null && (running || untracked)) {
+                    // Stopping needs only the live status. Ending an unknown drill never queues Play.
+                    val command = if (running) Y1Command.Pause else Y1Command.Exit
+                    val ready = !control.leaving && !switching && (running || connection.playTapReady) &&
+                        control.permits(command, feedState, machine.noBall)
+                    SessionAction(
+                        icon = if (running) Icons.Rounded.Pause else Icons.Rounded.Close,
+                        description = if (running) "Pause Y1" else "End drill",
+                        running = running, diameter = diameter, status = status,
+                        label = if (running) null else "End drill",
+                        tint = if (running) null else AdvancedRed to Color.White,
+                        enabled = active && ready, ready = ready
+                    ) {
+                        if (active) connection.playback(command)
+                    }
+                    Text(notice, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 } else if (direct) {
-                    val action = if (running) Y1Command.Pause else Y1Command.Play
                     // The Y1 drops the drill when it goes idle by itself, for example after Out of balls.
                     // A changed sequence or feed needs a fresh load on the next explicit Play.
                     val needsReload = control.configured && control.program != program
                     val command = when {
-                        action == Y1Command.Pause -> Y1Command.Pause
                         needsReload -> Y1Command.Exit
                         !control.configured -> Y1Command.Apply
                         else -> Y1Command.Play
                     }
                     val actionLabel = when {
-                        action == Y1Command.Pause -> "Pause Y1"
-                        report?.state == FeedState.Paused || launched != null -> "Resume Y1"
+                        control.configured && (feedState == FeedState.Paused || launched != null) -> "Resume Y1"
                         else -> "Play Y1"
                     }
-                    val ready = !playWhenLoaded && !reloadToPlay && (command != Y1Command.Apply || controlLimit == null) &&
-                        !control.leaving && !switching &&
-                        (command != Y1Command.Play || connection.playTapReady && control.program == program) &&
+                    val ready = !playWhenLoaded && !reloadToPlay && connection.playTapReady && controlLimit == null &&
+                        !control.leaving && !switching && !control.statusUnclear &&
+                        (command != Y1Command.Play || control.program == program) &&
                         control.permits(command, machine.feedReport.state, machine.noBall)
                     SessionAction(
-                        icon = if (action == Y1Command.Pause) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        description = actionLabel, running = running, diameter = diameter, status = status,
+                        icon = Icons.Rounded.PlayArrow,
+                        description = actionLabel, running = false, diameter = diameter, status = status,
                         enabled = active && ready, ready = ready
                     ) {
                         if (!active) return@SessionAction

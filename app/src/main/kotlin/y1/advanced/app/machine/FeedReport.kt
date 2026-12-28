@@ -21,39 +21,54 @@ data class FeedReport(val state: FeedState = FeedState.Unknown, val accumulatedM
     fun visitFor(size: Int) = visitIndex?.takeIf { visitCount == size && it in 0 until size }
 
     companion object {
-        private val idle = byteArrayOf(0x18, 0x03)
-
         fun decode(value: ByteArray) = parse(value).state
 
+        // A report is a protobuf message, and the Y1 and Y1PB firmware define the same five fields for it. Protobuf
+        // allows any field order, leaves zeros out, and lets later firmware add fields, so accept all of that. Unknown
+        // means that the bytes are damaged or name no state we know.
         private fun parse(value: ByteArray): FeedReport {
-            if (value.contentEquals(idle)) return FeedReport(FeedState.Idle)
-            if (value.size < 4 || value[0].toInt() != 0x18) return FeedReport()
-            val state = when (value[1].toInt()) {
-                1 -> FeedState.Active
-                2 -> FeedState.Paused
-                else -> return FeedReport()
-            }
-            var pos = 2
-            fun field(tag: Int): Long? {
-                if (pos >= value.size || value[pos++].toInt() != tag) return null
+            var pos = 0
+            fun varint(): Long? {
                 var result = 0L
-                for (shift in 0..28 step 7) {
+                for (shift in 0..63 step 7) {
                     if (pos >= value.size) return null
                     val n = value[pos++].toInt() and 255
-                    if (shift == 28 && n > 15) return null
+                    if (shift == 63 && n > 1) return null
                     result = result or ((n and 127).toLong() shl shift)
                     if (n < 128) return result
                 }
                 return null
             }
+            fun uint32() = varint()?.takeIf { it in 0L..0xffffffffL }
+            val fields = arrayOfNulls<Long>(8)
+            while (pos < value.size) {
+                val tag = uint32() ?: return FeedReport()
+                val number = (tag shr 3).toInt()
+                val type = (tag and 7).toInt()
+                if (number in 3..7) {
+                    if (type != 0) return FeedReport()
+                    fields[number] = uint32() ?: return FeedReport()
+                    continue
+                }
+                val skip = when (type) {
+                    0 -> if (varint() == null) return FeedReport() else 0L
+                    1 -> 8L
+                    2 -> uint32() ?: return FeedReport()
+                    5 -> 4L
+                    else -> return FeedReport()
+                }
+                if (number == 0 || skip > value.size - pos) return FeedReport()
+                pos += skip.toInt()
+            }
+            val state = when (fields[3]) {
+                1L -> FeedState.Active
+                2L -> FeedState.Paused
+                3L -> return FeedReport(FeedState.Idle)
+                else -> return FeedReport()
+            }
             // Field 4 is left out on the first visit, also when a program loops.
-            val index = if (value[pos].toInt() == 0x20) field(0x20) ?: return FeedReport() else 0L
-            val count = field(0x28) ?: return FeedReport()
-            val programCount = if (pos < value.size) field(0x30) ?: return FeedReport() else null
-            val countAtVisit = if (pos < value.size) field(0x38) ?: return FeedReport() else null
-            if (pos != value.size) return FeedReport()
-            return FeedReport(state, visitIndex = index.toInt(), visitCount = count.toInt(),
-                programCount = programCount, countAtVisit = countAtVisit)
+            return FeedReport(state, visitIndex = (fields[4] ?: 0L).toInt(), visitCount = fields[5]?.toInt(),
+                programCount = fields[6], countAtVisit = fields[7])
         }
     }
 }

@@ -337,6 +337,121 @@ class Y1ControlTest {
         assertFalse(ended.permits(Y1Command.Apply, FeedState.Idle, true))
     }
 
+    @Test fun untrackedMachineCanStopButCannotStartOrCreditBalls() {
+        val eighth = FeedReport(FeedState.Active, programCount = 8, visitCount = 3, visitIndex = 0)
+        val idle = eighth.update(FeedState.Idle, 100)
+        val ninth = eighth.copy(programCount = 9)
+        val lost = ready.copy(y1Count = 8).onReport(idle, eighth, 100).onReport(ninth, idle, 500)
+        assertEquals(8L, lost.y1Count)
+        assertFalse(lost.configured)
+        for (c in listOf(lost, capable.onReport(ninth, FeedReport(), 500))) {
+            for (feed in listOf(FeedState.Active, FeedState.Paused)) {
+                assertTrue(c.mustStop(feed))
+                for (command in Y1Command.entries)
+                    assertEquals(command == c.stopCommand(feed), c.permits(command, feed, false))
+            }
+            val pause = c.begin(Y1Command.Pause, FeedState.Active, true)
+            assertEquals(Y1Command.Pause, pause.pending)
+            assertEquals(500L, pause.onReport(ninth, ninth, 1000).writeDelayMs(1000))
+            assertEquals(0L, pause.onReport(ninth.copy(programCount = 10), ninth, 2450).writeDelayMs(2500, 500))
+            val paused = pause.copy(sent = true).onWriteResponse().onReport(FeedState.Paused, FeedState.Active)
+            val exit = paused.begin(Y1Command.Exit, FeedState.Paused, false).copy(sent = true)
+            assertTrue(exit.onReport(FeedState.Idle, FeedState.Paused).mustStop(FeedState.Idle))
+            val ended = exit.onReport(FeedState.Idle, FeedState.Paused).onWriteResponse()
+            assertFalse(ended.mustStop(FeedState.Idle))
+            assertFalse(ended.permits(Y1Command.Play, FeedState.Idle, false))
+            assertTrue(ended.permits(Y1Command.Apply, FeedState.Idle, false))
+            assertTrue(ended.permits(Y1Command.TestShot, FeedState.Idle, false))
+        }
+        assertFalse(ControlState().permits(Y1Command.Pause, FeedState.Active, false))
+        assertArrayEquals(byteArrayOf(0x18, 3), Y1Command.Pause.payload(null))
+        assertArrayEquals(byteArrayOf(0x18, 2), Y1Command.Exit.payload(null))
+    }
+
+    @Test fun unreadableStatusBlocksStartsButNeverStops() {
+        val starts = listOf(Y1Command.Apply, Y1Command.TestShot, Y1Command.TestPlay, Y1Command.Play)
+        for (known in listOf(capable, ready)) {
+            val unclear = known.onUnreadable()
+            for (feed in FeedState.entries) for (command in Y1Command.entries) assertEquals("$command while $feed",
+                command !in starts && known.permits(command, feed, false), unclear.permits(command, feed, false))
+            assertFalse(unclear.statusLost)
+            assertTrue(unclear.onUnreadable().statusLost)
+        }
+        // A start that was still queued does not go out, and a stop does.
+        val play = ready.begin(Y1Command.Play, FeedState.Paused, false).onUnreadable()
+        assertFalse(play.beforeWrite().permits(Y1Command.Play, FeedState.Paused, false))
+        val pause = ready.begin(Y1Command.Pause, FeedState.Active, false).onUnreadable()
+        assertTrue(pause.beforeWrite().permits(Y1Command.Pause, FeedState.Active, false))
+    }
+
+    @Test fun nextReadableStatusCarriesOnWithTheSameDrillAndCount() {
+        val first = FeedReport(FeedState.Active, visitIndex = 0, visitCount = 3, programCount = 1, countAtVisit = 1)
+        val third = first.copy(visitIndex = 2, programCount = 3)
+        val playing = ready.copy(y1Count = 1, lastBallAt = 100)
+        val unclear = playing.onUnreadable().onUnreadable()
+        assertEquals(playing.program, unclear.program)
+        assertEquals(1L, unclear.y1Count)
+        assertEquals(playing.onReport(third, first, 900), unclear.onReport(third, first, 900))
+        // A command that was sent keeps waiting for its own answer.
+        val sent = ready.begin(Y1Command.Play, FeedState.Idle, false).copy(sent = true).onWriteResponse()
+        assertEquals(Y1Command.Play, sent.onUnreadable().pending)
+        assertEquals(ready, sent.onUnreadable().onReport(first, FeedReport(FeedState.Idle)))
+    }
+
+    @Test fun droppedPauseWithoutProgramRetriesOnceAndIdleCancelsRetry() {
+        val active = FeedReport(FeedState.Active, programCount = 9)
+        val paused = active.copy(state = FeedState.Paused)
+        val stopped = capable.begin(Y1Command.Pause, FeedState.Active, false).copy(sent = true)
+            .onReport(paused, active).onWriteResponse()
+        val retry = stopped.onReport(active, paused, 2000)
+        assertTrue(retry.retryingPause)
+        assertEquals(PauseGuardMs, retry.writeDelayMs(2000))
+        val repeated = retry.copy(sent = true).onWriteResponse().onReport(paused, active).onReport(active, paused)
+        assertNull(repeated.pending)
+        assertTrue(repeated.permits(Y1Command.Pause, FeedState.Active, false))
+        val ended = stopped.onReport(FeedState.Idle, FeedState.Paused)
+        assertFalse(ended.canRetryPause)
+        assertNull(ended.onReport(FeedState.Active, FeedState.Idle).pending)
+    }
+
+    @Test fun falsePausedBeforeWriteResponseWaitsThenRetriesOnlyOnce() {
+        fun dropped(state: ControlState) = state.copy(sent = true)
+            .onReport(FeedState.Paused, FeedState.Active)
+            .onReport(FeedState.Active, FeedState.Paused)
+        val waiting = dropped(capable.begin(Y1Command.Pause, FeedState.Active, false))
+        assertTrue(waiting.sent)
+        val retry = waiting.onWriteResponse()
+        assertTrue(retry.retryingPause)
+        assertFalse(retry.sent)
+        val failed = dropped(retry).onWriteResponse()
+        assertTrue(failed.stopFailed)
+        assertTrue(failed.permits(Y1Command.Pause, FeedState.Active, false))
+    }
+
+    @Test fun firstBallBeforeTheDroppedPauseIsAcknowledgedStillHoldsTheRetry() {
+        val stale = FeedReport(FeedState.Active, visitIndex = 0, visitCount = 3)
+        val paused = stale.copy(state = FeedState.Paused)
+        val ball = stale.copy(programCount = 1, countAtVisit = 1)
+        val retry = ready.begin(Y1Command.Pause, FeedState.Active, false).copy(sent = true)
+            .onReport(paused, stale, 900).onReport(ball, paused, 1000).onWriteResponse(1010)
+        assertTrue(retry.retryingPause)
+        assertEquals(1L, retry.y1Count)
+        assertEquals(990L, retry.writeDelayMs(1010))
+    }
+
+    @Test fun idleAlsoConfirmsPauseAndStopTimeoutAllowsRetry() {
+        val sent = ready.begin(Y1Command.Pause, FeedState.Active, false).copy(sent = true, leaving = true)
+        val idle = sent.onReport(FeedState.Idle, FeedState.Active)
+        assertEquals(Y1Command.Pause, idle.pending)
+        assertEquals(capable.copy(leaving = true), idle.onWriteResponse())
+        assertEquals(idle.onWriteResponse(), sent.onWriteResponse().onReport(FeedState.Idle, FeedState.Active))
+        val failed = sent.onWriteResponse().stopUnconfirmed()
+        assertTrue(failed.stopFailed)
+        assertFalse(failed.leaving)
+        assertTrue(failed.permits(Y1Command.Pause, FeedState.Active, false))
+        assertFalse(failed.begin(Y1Command.Pause, FeedState.Active, false).stopFailed)
+    }
+
     @Test fun activeExitRequiresPauseAndIdleConfirmation() {
         val leaving = ready.copy(leaving = true)
         assertFalse(leaving.permits(Y1Command.Exit, FeedState.Active, false))

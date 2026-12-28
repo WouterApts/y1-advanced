@@ -65,7 +65,15 @@ struct TrainingSessionScreen: View {
     private var control: ControlState { machine?.control ?? ControlState() }
     private var session: SessionState { model.state }
     private var visits: [SessionVisit] { model.visits(session) }
+    private var feedState: FeedState { report?.state ?? .Unknown }
+    private var untracked: Bool {
+        link?.connected != nil && !control.configured && (feedState == .Active || feedState == .Paused)
+    }
     private var running: Bool { report.map { $0.state == .Active } ?? (session.clock.sinceMs != nil) }
+    /// Feeding, but the reports do not say which ball, so the ball limit cannot stop the machine.
+    private var uncounted: Bool {
+        running && link?.connected != nil && (untracked || control.statusLost || report?.visitCount == nil)
+    }
 
     private func sessionNow() -> Int {
         let at = monotonicMillis()
@@ -80,7 +88,7 @@ struct TrainingSessionScreen: View {
     /// The move to another drill, or to the summary, that is waiting for the Y1 or sliding away.
     private var turning: PendingLeave? { model.pendingLeave.flatMap { $0 != .Back ? $0 : nil } ?? (active ? nil : departed) }
     private var switching: Bool { turning != nil }
-    private var canChange: Bool { !running && !model.playWhenLoaded && !reloadToPlay && !switching }
+    private var canChange: Bool { !running && !untracked && !model.playWhenLoaded && !reloadToPlay && !switching }
 
     private func navigate(_ action: PendingLeave) {
         if action != .Back { departed = action }
@@ -94,7 +102,7 @@ struct TrainingSessionScreen: View {
 
     private func stopped(_ action: PendingLeave) {
         model.countReported(control.y1Count)
-        if direct { machine?.finishLeaving() }
+        machine?.finishLeaving()
         tellProgress()
         if saveChanges == nil {
             navigate(action)
@@ -106,7 +114,7 @@ struct TrainingSessionScreen: View {
 
     private func leaveThen(_ action: PendingLeave) {
         guard active, confirmLeave == nil, model.pendingLeave == nil else { return }
-        if model.requestLeave(action, control: control, connected: direct && link?.connected != nil) {
+        if model.requestLeave(action, control: control, connected: link?.connected != nil, feed: feedState) {
             machine?.leaveSession()
         } else {
             stopped(action)
@@ -115,6 +123,7 @@ struct TrainingSessionScreen: View {
 
     /// Opens Quick Edit on shot `index`. A playing Y1 pauses first, and the editor opens once it reports Paused.
     private func openShot(_ index: Int) {
+        guard !untracked else { return }
         if !active || model.playWhenLoaded || reloadToPlay || control.pending != nil || control.leaving || switching ||
             link?.noBall == true { return }
         if running && direct, let link, let machine, let program {
@@ -131,7 +140,7 @@ struct TrainingSessionScreen: View {
     var body: some View {
         let dynamicNodes = model.nodes
         let controlLimit = direct ? machine?.controlLimit(program!) : nil
-        let ownsSession = control.configured || control.pending != nil || control.leaving
+        let ownsSession = control.mustStop(feedState) || control.leaving
         let clock = session.clock
         // Until the Y1 reports a ball of this load, its first report still shows where the previous run stopped.
         let started = report?.state == .Active || report?.state == .Paused
@@ -143,7 +152,7 @@ struct TrainingSessionScreen: View {
             dynamicNodes != nil ? (model.visitNodes.indices.contains(visit) ? model.visitNodes[visit] : nil) : visit
         }
         let launched = direct ? session.machineCount(control.y1Count) : clock.total
-        let limitReached = ballLimit.map { limit in launched.map { $0 >= limit } ?? false } ?? false
+        let limitReached = !untracked && (ballLimit.map { limit in launched.map { $0 >= limit } ?? false } ?? false)
         let multi = (drill?.shot == nil && drill != nil) || visits.count > 1
         let selection = sessionSelection()
         let trail = nextBall.map { next in trailProgress(next, selection: selection, stepOf: stepOf) }
@@ -190,8 +199,8 @@ struct TrainingSessionScreen: View {
         }
         // Leaving waits for the Y1 to go idle; this runs the leave once it has.
         .onChange(of: LeaveKey(active: active, leaving: control.leaving, configured: control.configured, pending: control.pending,
-                               connected: link?.connected, pendingLeave: model.pendingLeave), initial: true) { _, _ in
-            if let action = model.leaveAfterReport(active: active, control: control, connected: link?.connected != nil) {
+                               connected: link?.connected, pendingLeave: model.pendingLeave, feed: feedState), initial: true) { _, _ in
+            if let action = model.leaveAfterReport(active: active, control: control, connected: link?.connected != nil, feed: feedState) {
                 stopped(action)
             }
         }
@@ -220,7 +229,8 @@ struct TrainingSessionScreen: View {
                     reloadToPlay = false
                 } else if control.pending == nil {
                     reloadToPlay = false
-                    if !control.configured && report?.state == .Idle { loadAndPlay() }
+                    // An unconfirmed stop needs a new tap.
+                    if !control.configured && !control.stopFailed && report?.state == .Idle { loadAndPlay() }
                 }
             } else if model.playWhenLoaded,
                       model.playAfterReport(active: active, program: program, link: link, control: control,
@@ -326,6 +336,7 @@ struct TrainingSessionScreen: View {
             return running ? PlayingStatus : session.clock.runMs == 0 ? ReadyStatus : PausedStatus
         }
         if link.connected == nil { return link.message ?? "Disconnected · Check the Y1" }
+        if control.stopFailed { return StopWarning }
         if let controlLimit { return controlLimit }
         if let pending = control.pending {
             switch pending {
@@ -338,6 +349,8 @@ struct TrainingSessionScreen: View {
             }
         }
         if link.noBall { return "Y1 reports no ball detected" }
+        if !running && control.statusLost { return "Can't read the Y1's status. Check the machine." }
+        if !running && control.statusUnclear { return "Checking the Y1's status…" }
         if program == nil {
             if case let .failure(error) = compiled { return error.localizedDescription }
             return "Check the shot settings."
@@ -374,7 +387,7 @@ struct TrainingSessionScreen: View {
         let hasTrail = selection?.targets.isEmpty == false || selection?.randomized == true
         let showSteps = !visits.isEmpty && multi && !hasTrail
         let showFeed = sequence == nil && !dynamic && !visits.isEmpty
-        let countText = direct ? launched.map(String.init) ?? (ballLimit != nil ? "0" : "—") : "\(clock.total)"
+        let countText = untracked ? "—" : direct ? launched.map(String.init) ?? (ballLimit != nil ? "0" : "—") : "\(clock.total)"
         return GeometryReader { geo in
             ScrollView {
                 VStack(spacing: 0) {
@@ -386,15 +399,26 @@ struct TrainingSessionScreen: View {
                         OfflineLine()
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.leading, 4).padding(.top, 12)
-                    } else if direct, let link, let name = link.connected {
+                    } else if direct || untracked, let link, let name = link.connected {
                         let sport = selection?.sport ?? .Tennis
                         MachineLine(name: name, percent: link.batteryPercent, batteryReadable: !link.batteryMissing, sport: sport)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.leading, 4).padding(.top, 12)
+                        if untracked || uncounted {
+                            HStack(alignment: .top, spacing: 6) {
+                                Icon(.warning, size: 18).foregroundStyle(Color(argb: 0xFFD58A00))
+                                Text(running ? "Machine is feeding. Ball count and automatic ball limit are unavailable."
+                                     : "Machine paused. End this drill before starting a new one.")
+                                    .textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurface)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, 4).padding(.top, 6)
+                        }
                     }
                     Spacer(minLength: 16)
                     SessionStats(elapsedMs: clock.elapsedAt(now), count: countText,
-                                 countLabel: direct ? "Y1 count" : "Balls launched", limit: ballLimit, done: limitReached,
+                                 countLabel: direct ? "Y1 count" : "Balls launched", limit: untracked ? nil : ballLimit, done: limitReached,
                                  floor: launched ?? 0, canChange: canChange, changeLimit: setLimit)
                     Spacer(minLength: 16)
                     if showSteps || showFeed {
@@ -436,18 +460,28 @@ struct TrainingSessionScreen: View {
                               label: "Reconnect", tint: (palette.bluetooth, palette.onBluetooth),
                               enabled: active && !switching, ready: !switching) { if active { reconnect() } }
                 Text(status).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
+            } else if let machine, let link, link.connected != nil, running || untracked {
+                // Ending an unknown drill never queues Play.
+                let command: Y1Command = running ? .Pause : .Exit
+                let ready = !control.leaving && !switching && (running || machine.playTapReady) &&
+                    control.permits(command, feedState, link.noBall)
+                SessionAction(icon: running ? .pause : .close, description: running ? "Pause Y1" : "End drill",
+                              running: running, diameter: diameter, status: status, label: running ? nil : "End drill",
+                              tint: running ? nil : (AdvancedRed, Color.white), enabled: active && ready, ready: ready) {
+                    if active { machine.playback(command) }
+                }
+                Text(notice).textStyle(Typo.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
             } else if direct, let machine, let program, let link {
-                let action: Y1Command = running ? .Pause : .Play
                 // The Y1 drops the drill when it goes idle by itself, for example after Out of balls.
                 // A changed sequence or feed needs a fresh load on the next explicit Play.
                 let needsReload = control.configured && control.program != program
-                let command: Y1Command = action == .Pause ? .Pause : needsReload ? .Exit : !control.configured ? .Apply : .Play
-                let label = action == .Pause ? "Pause Y1" : report?.state == .Paused || launched != nil ? "Resume Y1" : "Play Y1"
-                let ready = !model.playWhenLoaded && !reloadToPlay && (command != .Apply || controlLimit == nil) &&
-                    !control.leaving && !switching &&
-                    (command != .Play || (machine.playTapReady && control.program == program)) &&
+                let command: Y1Command = needsReload ? .Exit : !control.configured ? .Apply : .Play
+                let label = control.configured && (feedState == .Paused || launched != nil) ? "Resume Y1" : "Play Y1"
+                let ready = !model.playWhenLoaded && !reloadToPlay && machine.playTapReady && controlLimit == nil &&
+                    !control.leaving && !switching && !control.statusUnclear &&
+                    (command != .Play || control.program == program) &&
                     control.permits(command, link.feedReport.state, link.noBall)
-                SessionAction(icon: action == .Pause ? .pause : .play, description: label, running: running, diameter: diameter,
+                SessionAction(icon: .play, description: label, running: false, diameter: diameter,
                               status: status, enabled: active && ready, ready: ready) {
                     guard active else { return }
                     switch command {
@@ -502,6 +536,7 @@ private struct LeaveKey: Equatable {
     let pending: Y1Command?
     let connected: String?
     let pendingLeave: PendingLeave?
+    let feed: FeedState
 }
 
 private struct ClockKey: Equatable {

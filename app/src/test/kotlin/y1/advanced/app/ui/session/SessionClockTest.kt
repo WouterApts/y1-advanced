@@ -51,7 +51,7 @@ class SessionClockTest {
     @Test fun machineClockAccumulatesOnlyConfirmedActiveTimeAcrossReports() {
         val active = FeedReport.decode(byteArrayOf(0x18, 0x01, 0x28, 0x02))
         val idle = FeedReport.decode(byteArrayOf(0x18, 0x03))
-        val unknown = FeedReport.decode(byteArrayOf(0x18, 0x01))
+        val unknown = FeedReport.decode(byteArrayOf(0x18, 0x01, 0x28))
         assertEquals(FeedState.Unknown, unknown)
         val playing = FeedReport().update(active, 2000).update(active, 2500)
         val stopped = playing.update(idle, 6000)
@@ -69,6 +69,35 @@ class SessionClockTest {
         assertEquals(FeedState.Paused, report(0x18,2,0x28,3,0x30,4))
         assertEquals(FeedState.Unknown, report(0x18,1,0x28,3,0x30,2,0x38))
         assertEquals(FeedState.Unknown, report(0x18,1,0x28,0x80))
+    }
+
+    @Test fun reportsFollowProtobufRulesInsteadOfOneRecordedLayout() {
+        fun parse(hex: String) = FeedReport().update(hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), 0)
+        val third = FeedReport(FeedState.Active, visitIndex = 1, visitCount = 3, programCount = 2, countAtVisit = 1)
+        assertEquals(third, parse("18012001280330023801"))
+        for (same in listOf(
+            "38013002280320011801", // Another order.
+            "180120012803300238014005", // Then field 8, a number.
+            "0a03616263" + "18012001280330023801", // Field 1, text, first.
+            "18012001" + "4901020304050607080d01020304" + "280330023801", // Fixed 64 and 32 bit fields between them.
+            "18012001280330023801" + "f8ffffff0f" + "ffffffffffffffffff01", // The highest field number and value.
+        )) assertEquals(same, third, parse(same))
+        // Zeros are left out, so a state can come alone, and Idle can still carry the last progress.
+        assertEquals(FeedReport(FeedState.Active, visitIndex = 0), parse("1801"))
+        assertEquals(FeedReport(FeedState.Paused, visitIndex = 0), parse("1802"))
+        assertEquals(FeedReport(FeedState.Paused, visitIndex = 0, visitCount = 3, countAtVisit = 1), parse("180228033801"))
+        assertEquals(FeedReport(FeedState.Idle), parse("18032001280330023801"))
+        assertNull(parse("1801").visitFor(3))
+        for (bad in listOf(
+            "", "28033002", // No state.
+            "1800", "1804", "188102", // A state we do not know.
+            "18", "180120", "18012803300238", // Cut off.
+            "1801280330024a05ff", "180128034901", // Cut off inside an unknown field.
+            "18012a0101", "1d01000000", // A known field of another type.
+            "18012880808080" + "10", // More than 32 bits.
+            "18818080808080808080" + "02", "1801408080808080808080" + "8002", // More than 64 bits.
+            "18010001", "18014b4c", "1801" + "ff".repeat(11), // Field 0, a group, an endless number.
+        )) assertEquals(bad, FeedReport(), parse(bad))
     }
 
     @Test fun elapsedTimeCountsOnlyWhilePlaying() {

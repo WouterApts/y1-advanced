@@ -60,20 +60,20 @@ final class TrainingSessionModel {
         prepareSessionStateForSave(state, original, now ?? machineTime?() ?? monotonicMillis())
     }
 
-    func requestLeave(_ action: PendingLeave, control: ControlState, connected: Bool) -> Bool {
+    func requestLeave(_ action: PendingLeave, control: ControlState, connected: Bool, feed: FeedState) -> Bool {
         playWhenLoaded = false
-        let waitForIdle = connected && (control.configured || control.pending != nil || control.leaving)
+        let waitForIdle = connected && (control.mustStop(feed) || control.leaving)
         pendingLeave = waitForIdle ? action : nil
         return waitForIdle
     }
 
-    func leaveAfterReport(active: Bool, control: ControlState, connected: Bool) -> PendingLeave? {
+    func leaveAfterReport(active: Bool, control: ControlState, connected: Bool, feed: FeedState) -> PendingLeave? {
         let action = pendingLeave
         if !active || !connected || !control.leaving {
             if action != nil { pendingLeave = nil }
             return nil
         }
-        if control.configured || control.pending != nil { return nil }
+        if feed != .Idle || control.mustStop(feed) { return nil }
         pendingLeave = nil
         return action ?? .Back
     }

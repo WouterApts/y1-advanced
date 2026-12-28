@@ -3,6 +3,7 @@ package y1.advanced.app.ui.session
 import y1.advanced.app.data.Drill
 import y1.advanced.app.data.Step
 import y1.advanced.app.machine.ControlState
+import y1.advanced.app.machine.FeedState
 import y1.advanced.app.machine.LinkState
 import y1.advanced.app.machine.Y1Command
 import androidx.lifecycle.SavedStateHandle
@@ -35,15 +36,31 @@ class TrainingSessionViewModelTest {
 
     @Test fun nextWaitsForIdleAndLinkLossCancelsIt() {
         val model = plan.sessionModel(SavedStateHandle(), null) { 0L }
-        assertTrue(model.requestLeave(PendingLeave.Next, loaded, true))
-        assertNull(model.leaveAfterReport(true, loaded.copy(leaving = true), true))
-        assertEquals(PendingLeave.Next, model.leaveAfterReport(true, ControlState(leaving = true), true))
+        assertTrue(model.requestLeave(PendingLeave.Next, loaded, true, FeedState.Idle))
+        assertNull(model.leaveAfterReport(true, loaded.copy(leaving = true), true, FeedState.Idle))
+        assertEquals(PendingLeave.Next, model.leaveAfterReport(true, ControlState(leaving = true), true, FeedState.Idle))
         assertNull(model.pendingLeave.value)
 
-        assertTrue(model.requestLeave(PendingLeave.Finish, loaded, true))
-        assertNull(model.leaveAfterReport(true, ControlState(), false))
+        assertTrue(model.requestLeave(PendingLeave.Finish, loaded, true, FeedState.Idle))
+        assertNull(model.leaveAfterReport(true, ControlState(), false, FeedState.Unknown))
         assertNull(model.pendingLeave.value)
-        assertFalse(model.requestLeave(PendingLeave.Back, loaded, false))
+        assertFalse(model.requestLeave(PendingLeave.Back, loaded, false, FeedState.Unknown))
+    }
+
+    @Test fun allLeaveActionsWaitForIdleEvenAfterLosingTheDrill() {
+        for (action in PendingLeave.entries) for (feed in listOf(FeedState.Active, FeedState.Paused)) {
+            val model = plan.sessionModel(SavedStateHandle(), null) { 0L }
+            val lost = ControlState(available = true)
+            assertTrue(model.requestLeave(action, lost, true, feed))
+            val leaving = lost.copy(leaving = true)
+            assertNull(model.leaveAfterReport(true, leaving, true, feed))
+            assertNull(model.leaveAfterReport(true, leaving, true, FeedState.Unknown))
+            assertNull(model.leaveAfterReport(true, leaving.copy(pending = Y1Command.Exit), true, FeedState.Idle))
+            assertEquals(action, model.leaveAfterReport(true, leaving, true, FeedState.Idle))
+            assertTrue(model.requestLeave(action, lost, true, feed))
+            assertNull(model.leaveAfterReport(true, leaving.stopUnconfirmed(), true, feed))
+            assertNull(model.pendingLeave.value)
+        }
     }
 
     @Test fun aReloadPlaysOnlyOnceAndNeverAfterALinkDrop() {

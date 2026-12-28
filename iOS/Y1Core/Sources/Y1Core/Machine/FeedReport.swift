@@ -34,54 +34,59 @@ struct FeedReport: Hashable, Sendable, Copyable {
 
     static func decode(_ value: [UInt8]) -> FeedState { parse(value).state }
 
+    // A report is a protobuf message, and the Y1 and Y1PB firmware define the same five fields for it. Protobuf allows
+    // any field order, leaves zeros out, and lets later firmware add fields, so accept all of that. Unknown means that
+    // the bytes are damaged or name no state we know.
     private static func parse(_ value: [UInt8]) -> FeedReport {
-        if value == [0x18, 0x03] { return FeedReport(state: .Idle) }
-        if value.count < 4 || value[0] != 0x18 { return FeedReport() }
-        let state: FeedState
-        switch value[1] {
-        case 1: state = .Active
-        case 2: state = .Paused
-        default: return FeedReport()
-        }
-        var pos = 2
-        func field(_ tag: UInt8) -> Int? {
-            guard pos < value.count else { return nil }
-            let read = value[pos]
-            pos += 1
-            if read != tag { return nil }
-            var result = 0
-            for shift in stride(from: 0, through: 28, by: 7) {
+        var pos = 0
+        func varint() -> UInt64? {
+            var result: UInt64 = 0
+            for shift in stride(from: 0, through: 63, by: 7) {
                 if pos >= value.count { return nil }
-                let n = Int(value[pos])
+                let n = UInt64(value[pos])
                 pos += 1
-                if shift == 28 && n > 15 { return nil }
-                result |= (n & 127) << shift
+                if shift == 63 && n > 1 { return nil }
+                result |= (n & 127) << UInt64(shift)
                 if n < 128 { return result }
             }
             return nil
         }
+        func uint32() -> Int? { varint().flatMap { $0 <= 0xffff_ffff ? Int($0) : nil } }
+        var fields = [Int?](repeating: nil, count: 8)
+        while pos < value.count {
+            guard let tag = uint32() else { return FeedReport() }
+            let number = tag >> 3
+            let type = tag & 7
+            if (3...7).contains(number) {
+                guard type == 0, let read = uint32() else { return FeedReport() }
+                fields[number] = read
+                continue
+            }
+            let skip: Int
+            switch type {
+            case 0:
+                if varint() == nil { return FeedReport() }
+                skip = 0
+            case 1: skip = 8
+            case 2:
+                guard let length = uint32() else { return FeedReport() }
+                skip = length
+            case 5: skip = 4
+            default: return FeedReport()
+            }
+            if number == 0 || skip > value.count - pos { return FeedReport() }
+            pos += skip
+        }
+        let state: FeedState
+        switch fields[3] {
+        case 1: state = .Active
+        case 2: state = .Paused
+        case 3: return FeedReport(state: .Idle)
+        default: return FeedReport()
+        }
         // Field 4 is left out on the first visit, also when a program loops.
-        let index: Int
-        if value[pos] == 0x20 {
-            guard let read = field(0x20) else { return FeedReport() }
-            index = read
-        } else {
-            index = 0
-        }
-        guard let count = field(0x28) else { return FeedReport() }
-        var programCount: Int? = nil
-        if pos < value.count {
-            guard let read = field(0x30) else { return FeedReport() }
-            programCount = read
-        }
-        var countAtVisit: Int? = nil
-        if pos < value.count {
-            guard let read = field(0x38) else { return FeedReport() }
-            countAtVisit = read
-        }
-        if pos != value.count { return FeedReport() }
-        return FeedReport(state: state, visitIndex: index, visitCount: count, programCount: programCount,
-                          countAtVisit: countAtVisit)
+        return FeedReport(state: state, visitIndex: fields[4] ?? 0, visitCount: fields[5], programCount: fields[6],
+                          countAtVisit: fields[7])
     }
 }
 

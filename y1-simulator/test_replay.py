@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock
 
 from bumble import att
-from replay import FeedTimingMachine, FeedTimingReplies
+from replay import FeedTimingMachine, FeedTimingReplies, odd_status, replies_for
 from y1_protocol import (
     COMMAND, DRILL, DRILL_START, EXIT, FEEDING, IDLE, PAUSE, PAUSED, PLAY, STATUS, TEST_SHOT_START, TWO_TARGET_PROGRAM,
     encode_varint,
@@ -56,6 +56,62 @@ class TestShotReplies(unittest.TestCase):
 
 
 class FirmwareQuirkReplies(unittest.IsolatedAsyncioTestCase):
+    async def test_reconnect_can_pause_and_exit_without_an_upload(self):
+        for mode, state in [("reconnect-active", FEEDING), ("reconnect-paused", PAUSED)]:
+            device = Mock()
+            device.notify_subscriber = AsyncMock()
+            replies = replies_for(device, mode)
+            replies.characteristics[STATUS] = Mock()
+            connection = Mock()
+            self.assertEqual(replies.read_status(connection), state + bytes.fromhex("280130083803"))
+            await asyncio.sleep(0)
+            if state == FEEDING:
+                replies.write(COMMAND, connection, PAUSE)
+                await asyncio.sleep(0)
+            self.assertTrue(replies.read_status(connection).startswith(PAUSED))
+            replies.write(COMMAND, connection, EXIT)
+            await asyncio.sleep(0)
+            self.assertEqual(replies.read_status(connection), IDLE)
+
+    async def test_idle_active_keeps_feeding_after_eight_balls(self):
+        replies = replies_for(Mock(), "idle-active")
+        machine = FeedTimingMachine()
+        machine.load([(6, 4)])
+        received = []
+
+        async def record(_, channel, value):
+            self.assertEqual(channel, STATUS)
+            received.append(value)
+            if machine.total == 9:
+                raise asyncio.CancelledError
+
+        replies.notify = record
+        with unittest.mock.patch("replay.asyncio.sleep", new=AsyncMock()):
+            with self.assertRaises(asyncio.CancelledError):
+                await replies.feed(Mock(), machine)
+        self.assertEqual(received[-3:], [FEEDING + bytes.fromhex("280130083803"), IDLE,
+                                         FEEDING + bytes.fromhex("280130093804")])
+
+    async def test_odd_status_changes_notifications_but_not_reads(self):
+        device = Mock()
+        device.notify_subscriber = AsyncMock()
+        replies = replies_for(device, "odd-status")
+        replies.characteristics[STATUS] = Mock()
+        connection = Mock()
+        self.assertEqual(replies.read_status(connection), IDLE)
+        replies.write(DRILL, connection, make_drill(6))
+        machine = replies.machines[connection]
+        plain = [machine.feed_ball() for _ in range(5)]
+        for ball, report in enumerate(plain, 1):
+            machine.total = ball
+            await replies.notify(connection, STATUS, report)
+        sent = [call.args[2] for call in device.notify_subscriber.call_args_list]
+        self.assertEqual(sent, [plain[0][2:] + FEEDING, plain[1] + bytes.fromhex("40074a026f6b"), b"", b"", plain[4]])
+        self.assertEqual(replies.read_status(connection), PAUSED + plain[4][2:])
+        self.assertEqual(odd_status(FEEDING + b"\x28\x01", 0), FEEDING)
+        self.assertEqual(odd_status(PAUSED + b"\x28\x01", 3), b"\x18")
+        self.assertEqual(odd_status(IDLE, 3), IDLE + b"\x28\x01")
+
     def test_visit_count_two_or_more_feeds_one_fewer_ball(self):
         raw = FeedTimingMachine()
         raw.load([(2, 3), (1, 3), (2, 3), (3, 5)])
