@@ -12,7 +12,7 @@ android {
         applicationId = "y1.advanced.app"
         minSdk = 33
         targetSdk = 36
-        versionCode = 9
+        versionCode = 10
         versionName = "1.2.1"
     }
     // The release key's details live in ~/.gradle/gradle.properties, never in the repo.

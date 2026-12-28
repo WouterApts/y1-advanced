@@ -1,0 +1,5 @@
+• New 1° mode for angle and 0.5° mode for aim: tap the selected number on a slider for finer control. Tap it again to go back.
+• Unsaved changes to a drill are kept when the app reconnects to a running machine
+• The test shot button waits until the machine is ready for the next shot
+• Correct times for a training you started before updating the app
+• The app reconnects by itself to a machine that is still running for up to 30 minutes
