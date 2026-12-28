@@ -6,7 +6,7 @@ Android and iOS app for the Nisplay Y1 and Y1 Pickleball ball machines.
 
 Build drills as a sequence of targets, or as dynamic patterns where chance picks the next shot. See every shot's flight on a 3D court and run whole trainings from your phone. Works for tennis, padel and pickleball.
 
-<a href="https://play.google.com/store/apps/details?id=y1.advanced.app"><img src="docs/images/android.svg" width="20" height="20" align="center" alt=""></a> [Get it on Google Play (Android)](https://play.google.com/store/apps/details?id=y1.advanced.app)
+<a href="https://play.google.com/store/apps/details?id=y1.advanced.app"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/android-dark.svg"><img src="docs/images/android.svg" width="20" height="20" align="center" alt=""></picture></a> [Get it on Google Play (Android)](https://play.google.com/store/apps/details?id=y1.advanced.app)
 
 <a href="docs/install-iphone.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/apple-dark.svg"><img src="docs/images/apple.svg" width="20" height="20" align="center" alt=""></picture></a> [Get it on AltStore Classic (iOS)](docs/install-iphone.md)
 
