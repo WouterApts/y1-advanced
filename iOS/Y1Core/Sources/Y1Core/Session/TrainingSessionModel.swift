@@ -5,7 +5,7 @@ enum PendingLeave: String, Codable, Sendable { case Back, Next, Previous, Finish
 
 extension TrainingPlan {
     @MainActor
-    func sessionModel(_ preset: Preset?, machineTime: (() -> Int)?) -> TrainingSessionModel {
+    func sessionModel(_ preset: Preset?, machineTime: (() -> Int)?, recovered: SessionProgress? = nil) -> TrainingSessionModel {
         let original: [SessionVisit]
         if let drill, let shot = drill.shot {
             original = [SessionVisit(shot.feed.clamped(to: ProgramLevels.feed))]
@@ -23,7 +23,7 @@ extension TrainingPlan {
         let first = dynamicNodes.map { ($0.firstIndex { $0.id == startId } ?? -1).atLeast(0) } ?? 0
         return TrainingSessionModel(fingerprint: sessionFingerprint(drill, preset, original, dynamicNodes, visitNodes),
                                     original: original, nodes: dynamicNodes, initialSelected: first, visitNodes: visitNodes,
-                                    machineTime: machineTime)
+                                    machineTime: machineTime, recovered: recovered)
     }
 }
 
@@ -44,7 +44,7 @@ final class TrainingSessionModel {
     @ObservationIgnored private var cachedVisits: [SessionVisit]
 
     init(fingerprint: String, original: [SessionVisit], nodes: [SessionNode]?, initialSelected: Int, visitNodes: [Int],
-         machineTime: (() -> Int)?, restoring saved: SessionState? = nil) {
+         machineTime: (() -> Int)?, restoring saved: SessionState? = nil, recovered: SessionProgress? = nil) {
         self.original = original
         self.nodes = nodes
         self.visitNodes = visitNodes
@@ -53,6 +53,15 @@ final class TrainingSessionModel {
         let baseline = machineTime?()
         state = saved.map { restoreSessionState($0, fingerprint, original, nodes, initialSelected, baseline) }
             ?? defaultSessionState(fingerprint, original, nodes, initialSelected, baseline)
+        // A replacement upload starts its own counter. Carry the credited balls without reporting them twice.
+        if saved == nil, machineTime != nil, let recovered {
+            state.carried = recovered.balls
+            state.toldBalls = recovered.balls
+            state.toldMs = recovered.ms
+            state.clock.runMs = recovered.ms
+            state.pausedAtLimit = recovered.pausedAtLimit
+            state.played = recovered.balls > 0
+        }
     }
 
     /// The state to keep if the app is closed mid-session, with the clock settled and paused.

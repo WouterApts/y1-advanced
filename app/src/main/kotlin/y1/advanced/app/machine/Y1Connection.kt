@@ -58,6 +58,8 @@ data class LinkState(
 /** Finds a Y1, connects to it and talks to it over Bluetooth Low Energy. */
 @SuppressLint("MissingPermission")
 class Y1Connection(private val app: Application) : AndroidViewModel(app) {
+    // Survives activity recreation, but a new process has to establish a fresh Bluetooth link.
+    internal val instanceId = UUID.randomUUID().toString()
     private val manager = app.getSystemService(BluetoothManager::class.java)
     private val adapter = manager?.adapter
     private val prefs = app.getSharedPreferences("last_y1", Context.MODE_PRIVATE)

@@ -97,6 +97,17 @@ data class Outing(
     }
 }
 
+/** Only progress already credited to history. Bluetooth state and pending commands never survive a relaunch. */
+@Serializable
+data class SessionProgress(
+    val ballLimit: Int?,
+    val balls: Long,
+    val ms: Long,
+    val pausedAtLimit: Boolean,
+    val solo: Outing?,
+    val edited: Drill?,
+)
+
 /** The live session that was running on a Y1, kept so reopening after closing the app can jump straight back. */
 @Serializable
 data class ActiveSession(
@@ -110,11 +121,12 @@ data class ActiveSession(
     val trainingId: String? = null,
     val entryId: String? = null,
     val updatedAt: Long,
+    val progress: SessionProgress? = null,
 ) {
     fun expired(now: Long) = now - updatedAt > Window
 
     fun matches(address: String?, name: String?) =
-        address != null && address == machineAddress || name != null && name == machineName
+        if (address != null) address == machineAddress else name != null && name == machineName
 
     companion object {
         /** How long after the last report the app still reconnects by itself. */

@@ -357,6 +357,7 @@ final class StopRecoveryTests: XCTestCase {
         XCTAssertTrue(saved.matches(id: "sim", name: nil))
         XCTAssertTrue(saved.matches(id: nil, name: "NESP-5102"))
         XCTAssertFalse(saved.matches(id: "other", name: "NESP-9999"))
+        XCTAssertFalse(saved.matches(id: "other", name: saved.machineName))
         XCTAssertFalse(saved.expired(10_000 + 29 * 60_000))
         XCTAssertTrue(saved.expired(10_000 + 31 * 60_000))
         XCTAssertFalse(saved.expired(10_000 + ActiveSession.Window))
@@ -367,6 +368,67 @@ final class StopRecoveryTests: XCTestCase {
         store.expireActiveSession(10_000 + ActiveSession.Window + 1)
         XCTAssertNil(store.activeSession)
         XCTAssertNil(AdvancedStore(prefs: backing).activeSession)
+    }
+
+    @MainActor func testReopenedSessionKeepsProgressAndQuickEditWithoutStarting() async throws {
+        let drill = Drill("Drop", steps: [Step(13, count: 5)], bagPosition: .PICKLEBALL_BASELINE)
+        let first = SessionDetails(drill: drill, preset: nil, seed: 1, balls: nil, live: true)
+        first.ballLimit = 5
+        first.editStep(0, drill.steps[0].with { $0.count = 6 })
+        let program = try first.currentPlan.program.get()
+        let packed = try XCTUnwrap(first.snapshot(program))
+        let playing = first.plan.sessionModel(nil, machineTime: { 0 })
+        playing.reportProgress(2, now: 3000) { first.addSoloProgress($0, $1, 5000, packed) }
+        let prefs = MemoryStore()
+        AdvancedStore(prefs: prefs).rememberActiveSession(ActiveSession(
+            sport: .Pickleball, machineAddress: "sim", machineName: "NESP-5102", drillId: drill.id,
+            seed: 1, inlineDrill: drill, updatedAt: 5000, progress: first.progress(playing.state)))
+        let saved = try XCTUnwrap(AdvancedStore(prefs: prefs).activeSession)
+        let radio = StopTransport()
+        let link = radio.attach(.Y1PB, status: "1802280130023802")
+        defer { link.disconnect() }
+        let reopened = SessionDetails(drill: saved.inlineDrill, preset: nil, seed: saved.seed, balls: nil,
+                                      live: true, recovered: saved.progress)
+        let model = reopened.model(live: true, connection: link)
+        XCTAssertEqual(reopened.ballLimit, 5)
+        XCTAssertEqual(reopened.edited?.steps.first?.count, 6)
+        XCTAssertEqual(try reopened.currentPlan.program.get(), program)
+        XCTAssertFalse(model.playWhenLoaded)
+        XCTAssertTrue(radio.writes.isEmpty)
+        XCTAssertNil(reopened.model(live: false, connection: link).state.machineCount(nil))
+        XCTAssertEqual(model.state.machineCount(nil), 2)
+        XCTAssertEqual(model.state.clock.elapsedAt(0), 3000)
+        model.reportProgress(nil, now: 0) { _, _ in XCTFail("Already counted") }
+        model.reloaded(0)
+        XCTAssertEqual(model.state.machineCount(3), reopened.ballLimit)
+        for _ in 0..<2 {
+            model.reportProgress(5, now: 8000) { reopened.addSoloProgress($0, $1, 15000, packed) }
+        }
+        let record = try XCTUnwrap(reopened.soloRecord())
+        XCTAssertEqual(record.balls, 7)
+        XCTAssertEqual(record.ms, 11000)
+        XCTAssertEqual(record.versions.map(\.balls), [7])
+        reopened.editStep(0, drill.steps[0])
+        XCTAssertNil(reopened.edited)
+    }
+
+    @MainActor func testReopenedTrainingKeepsAnExplicitUnlimitedLimit() async throws {
+        let drill = Drill("Test", steps: [Step(8)])
+        let first = SessionDetails(drill: drill, preset: nil, seed: 1, balls: 15, live: true)
+        XCTAssertEqual(first.ballLimit, 15)
+        first.ballLimit = nil
+        let playing = first.plan.sessionModel(nil, machineTime: { 0 })
+        playing.reportProgress(3, now: 2000) { _, _ in }
+        let progress = first.progress(playing.state)
+        let reopened = SessionDetails(drill: drill, preset: nil, seed: 1, balls: 15, live: true, recovered: progress)
+        XCTAssertNil(reopened.ballLimit)
+        let model = reopened.plan.sessionModel(nil, machineTime: { 500 }, recovered: progress)
+        model.reportProgress(1, now: 1500) { balls, ms in
+            XCTAssertEqual(balls, 1)
+            XCTAssertEqual(ms, 1000)
+        }
+        XCTAssertEqual(model.state.toldBalls, 4)
+        XCTAssertNil(reopened.soloRecord())
     }
 
     @MainActor func testUntrackedAndStaleNoBallAlertsAreAcknowledgedOnTheMachine() {

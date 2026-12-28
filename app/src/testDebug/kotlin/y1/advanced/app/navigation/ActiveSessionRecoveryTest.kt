@@ -7,7 +7,11 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
@@ -129,14 +133,17 @@ class ActiveSessionRecoveryTest {
 
     @After fun tearDown() { connection.disconnect() }
 
-    private fun mountApp() {
-        rule.setContent {
-            AdvancedTheme("Light", store.sport) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    AdvancedApp(rule.activity, store, connection) {}
+    private fun mountApp(restore: StateRestorationTester? = null) {
+        val content: @Composable () -> Unit = {
+            key(boot.intValue) {
+                AdvancedTheme("Light", store.sport) {
+                    Surface(color = MaterialTheme.colorScheme.background) {
+                        AdvancedApp(rule.activity, store, connection) {}
+                    }
                 }
             }
         }
+        if (restore == null) rule.setContent(content) else restore.setContent(content)
     }
 
     private fun savedSession(sport: Sport = Sport.Pickleball, updatedAt: Long = System.currentTimeMillis()) =
@@ -319,5 +326,172 @@ class ActiveSessionRecoveryTest {
         settle()
         goBack()
         rule.onNodeWithText("Start drill").assertIsDisplayed()
+    }
+
+    private fun feedStatus(hex: String) {
+        val g = latestGatt()
+        val r = shadowOf(g) as RecoveryGatt
+        val status = g.getService(uuid("fff0")).getCharacteristic(uuid("fff2"))
+        r.gattCallback.onCharacteristicChanged(g, status, bytes(hex))
+        looper.idle()
+        rule.waitForIdle()
+    }
+
+    private fun readIdle() {
+        looper.idleFor(1100, TimeUnit.MILLISECONDS)
+        val g = latestGatt()
+        val r = shadowOf(g) as RecoveryGatt
+        val c = r.reads.removeFirst()
+        assertEquals(uuid("fff2"), c.uuid)
+        r.gattCallback.onCharacteristicRead(g, c, bytes("1803"), BluetoothGatt.GATT_SUCCESS)
+        looper.idle()
+        rule.waitForIdle()
+    }
+
+    private val boot = mutableIntStateOf(0)
+
+    private fun startLiveDrill() {
+        mountApp()
+        rule.waitForIdle()
+        connection.connect(device)
+        completeHandshake("Y1PB", "1803")
+        rule.waitForIdle()
+        rule.onNodeWithText("Start drill").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Continue").performClick()
+        rule.waitForIdle()
+        looper.idleFor(400, TimeUnit.MILLISECONDS)
+    }
+
+    private fun reopenWithMachinePaused() {
+        rule.runOnIdle {
+            connection.disconnect()
+            connection = Y1Connection(app).apply { events = { if (it is Y1Event.Wrote) commands.add(it.command) } }
+            store = AdvancedStore(app)
+            boot.intValue++
+        }
+        rule.waitForIdle()
+        completeHandshake("Y1PB", "1802280130023802")
+        looper.idleFor(400, TimeUnit.MILLISECONDS)
+        rule.waitForIdle()
+    }
+
+    private fun replayAfterReopening(withLimit: Boolean) {
+        startLiveDrill()
+        if (withLimit) rule.onNodeWithContentDescription("Increase ball limit").performClick()
+        rule.onNodeWithContentDescription("Play Y1").performClick()
+        rule.waitForIdle()
+        feedStatus("18012801")
+        feedStatus("1801280130013801")
+        feedStatus("1801280130023802")
+        rule.onNodeWithContentDescription("Y1 count 2,", substring = true).assertExists()
+        val before = commands.toList()
+        reopenWithMachinePaused()
+        assertEquals(before, commands)
+        rule.onNodeWithContentDescription("Play Y1").assertIsEnabled().performClick()
+        rule.waitForIdle()
+        feedStatus("1803")
+        readIdle()
+        looper.idleFor(400, TimeUnit.MILLISECONDS)
+        rule.waitForIdle()
+        assertEquals(Y1Command.Play, commands.last())
+        feedStatus("18012801")
+        feedStatus("1801280130013801")
+    }
+
+    @Test fun reopenedLimitPausesAfterOnlyTheRemainingBalls() {
+        replayAfterReopening(withLimit = true)
+        rule.onNodeWithContentDescription("Y1 count 3, ball limit 5").assertExists()
+        feedStatus("1801280130023802")
+        assertEquals(Y1Command.Play, commands.last())
+        feedStatus("1801280130033803")
+        looper.idleFor(1100, TimeUnit.MILLISECONDS)
+        rule.waitForIdle()
+        assertEquals(Y1Command.Pause, commands.last())
+    }
+
+    @Test fun reopenedSoloCreditsEachBallOnce() {
+        replayAfterReopening(withLimit = false)
+        for (i in 2..5) feedStatus("18012801300${i}380${i}")
+        looper.idleFor(1100, TimeUnit.MILLISECONDS)
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Pause Y1").performClick()
+        looper.idleFor(1100, TimeUnit.MILLISECONDS)
+        feedStatus("1802280130053805")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.waitForIdle()
+        assertEquals(Y1Command.Exit, commands.last())
+        feedStatus("1803")
+        readIdle()
+        assertEquals(7, store.history.single().balls)
+    }
+
+    @Test fun reopenedQuickEditStillOffersSaveOnExit() {
+        startLiveDrill()
+        rule.onNodeWithContentDescription("Target 13, 5 balls").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Increase Count").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Done").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Target 13, 6 balls").assertExists()
+        rule.onNodeWithContentDescription("Play Y1").performClick()
+        rule.waitForIdle()
+        feedStatus("1803")
+        looper.idleFor(400, TimeUnit.MILLISECONDS)
+        rule.waitForIdle()
+        assertEquals(Y1Command.Play, commands.last())
+        feedStatus("18012801")
+        feedStatus("1801280130013801")
+        feedStatus("1801280130023802")
+        assertEquals(6, store.activeSession!!.progress!!.edited!!.steps.single().count)
+        reopenWithMachinePaused()
+        rule.onNodeWithContentDescription("Target 13, 6 balls").assertExists()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.waitForIdle()
+        assertEquals(Y1Command.Exit, commands.last())
+        feedStatus("1803")
+        readIdle()
+        rule.onNodeWithText("Save changes?").assertExists()
+        assertEquals(5, store.drills.single().steps.single().count)
+        rule.onNodeWithText("Overwrite drill").performClick()
+        rule.waitForIdle()
+        assertEquals(6, store.drills.single().steps.single().count)
+        assertEquals(2, store.history.single().balls)
+    }
+
+    @Test fun oldLiveRouteStaysOnHomeUntilTheNewLinkIsConfirmed() {
+        store.rememberActiveSession(savedSession())
+        val restore = StateRestorationTester(rule)
+        mountApp(restore)
+        rule.waitForIdle()
+        completeHandshake("Y1PB", "1801280130023802")
+        rule.onNodeWithContentDescription("Pause Y1").assertIsEnabled()
+        restore.emulateSavedInstanceStateRestore()
+        rule.onNodeWithContentDescription("Pause Y1").assertIsEnabled()
+        val previous = connection
+        connection = Y1Connection(app)
+        store = AdvancedStore(app)
+        restore.emulateSavedInstanceStateRestore()
+        previous.disconnect()
+        rule.waitForIdle()
+        rule.onNodeWithText("Start drill").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Reconnect").assertDoesNotExist()
+        looper.idleFor(5100, TimeUnit.MILLISECONDS)
+        rule.onNodeWithText("Start drill").assertIsDisplayed()
+        assertNotNull(store.activeSession)
+        assertEquals(2, shadowOf(adapter.getRemoteDevice(device.address)).bluetoothGatts.size)
+    }
+
+    @Test fun aDifferentMachineWithTheSameNameDoesNotOpenTheSavedSession() {
+        store.rememberActiveSession(savedSession().copy(machineAddress = "00:00:00:00:01:02"))
+        mountApp()
+        rule.waitForIdle()
+        looper.idleFor(5100, TimeUnit.MILLISECONDS)
+        connection.connect(device)
+        completeHandshake("Y1PB", "1802280130043804")
+        rule.waitForIdle()
+        rule.onNodeWithText("Start drill").assertIsDisplayed()
+        assertEquals("00:00:00:00:01:02", store.activeSession?.machineAddress)
     }
 }

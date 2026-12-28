@@ -2,6 +2,8 @@ package y1.advanced.app.ui.session
 
 import y1.advanced.app.data.Drill
 import y1.advanced.app.data.Step
+import y1.advanced.app.data.SessionProgress
+import y1.advanced.app.navigation.SessionDetails
 import y1.advanced.app.machine.ControlState
 import y1.advanced.app.machine.FeedState
 import y1.advanced.app.machine.LinkState
@@ -87,5 +89,24 @@ class TrainingSessionViewModelTest {
         model.reportProgress(2, 2100L, report)
         model.reportProgress(2, 2100L, report)
         assertEquals(listOf(3 to 1000L, 2 to 1000L), reported)
+    }
+
+    @Test fun recoveredTrainingCreditsOnlyNewProgressAndKeepsExplicitUnlimited() {
+        val progress = SessionProgress(null, 3, 2000, false, null, null)
+        val details = SessionDetails(SavedStateHandle(), plan.drill, null, 42, null, 15, progress)
+        assertNull(details.ballLimit.value)
+        val model = plan.sessionModel(SavedStateHandle(), null, progress) { 500L }
+        assertFalse(model.playWhenLoaded.value)
+        assertEquals(3L, model.state.value.machineCount(null))
+        assertEquals(2000L, model.state.value.clock.elapsedAt(500L))
+        val reported = mutableListOf<Pair<Int, Long>>()
+        val report: (Int, Long) -> Unit = { balls, ms -> reported.add(balls to ms) }
+        model.reportProgress(null, 500L, report)
+        model.reloaded(0)
+        model.reportProgress(1, 1500L, report)
+        model.reportProgress(1, 1500L, report)
+        assertEquals(listOf(1 to 1000L), reported)
+        assertEquals(4L, model.state.value.machineCount(1))
+        assertNull(plan.sessionModel(SavedStateHandle(), null, progress).state.value.machineCount(null))
     }
 }

@@ -116,6 +116,16 @@ struct Outing: Codable, Hashable, Sendable, Copyable {
     }
 }
 
+/// Only progress already credited to history. Bluetooth state and pending commands never survive a relaunch.
+struct SessionProgress: Codable, Hashable, Sendable {
+    let ballLimit: Int?
+    let balls: Int
+    let ms: Int
+    let pausedAtLimit: Bool
+    let solo: Outing?
+    let edited: Drill?
+}
+
 /// The live session that was running on a Y1, kept so reopening after closing the app can jump straight back.
 struct ActiveSession: Codable, Hashable, Sendable, Copyable {
     var sport: Sport
@@ -128,6 +138,7 @@ struct ActiveSession: Codable, Hashable, Sendable, Copyable {
     var trainingId: String? = nil
     var entryId: String? = nil
     var updatedAt: Int
+    var progress: SessionProgress? = nil
 
     /// How long after the last report the app still reconnects by itself.
     static let Window = 30 * 60 * 1000
@@ -135,7 +146,8 @@ struct ActiveSession: Codable, Hashable, Sendable, Copyable {
     func expired(_ now: Int) -> Bool { now - updatedAt > Self.Window }
 
     func matches(id: String?, name: String?) -> Bool {
-        (id != nil && id == machineAddress) || (name != nil && name == machineName)
+        if let id { return id == machineAddress }
+        return name != nil && name == machineName
     }
 }
 

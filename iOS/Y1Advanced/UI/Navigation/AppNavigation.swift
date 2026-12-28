@@ -1,89 +1,16 @@
 import SwiftUI
 
-/// One open session screen: the drill it plays, its plan, and the clocks of its Preview and Y1 modes.
-/// Android keeps this in a ViewModel scoped to the back stack entry; here `AppNavigation` keeps one per session route
-/// and drops it when the route leaves the path.
-@MainActor
-@Observable
-final class SessionDetails {
-    let drill: Drill?
-    let preset: Preset?
-    let plan: TrainingPlan
-    let seed: Int
-    let workingCopy: Drill?
-    /// The sequence as Quick Edit changed it, and its plan. Nil while the drill is as it was.
-    private(set) var edited: Drill?
-    private(set) var editedPlan: TrainingPlan?
-    var ballLimit: Int?
-    var live: Bool
-    @ObservationIgnored private var models: [Bool: TrainingSessionModel] = [:]
-    @ObservationIgnored private var solo: Outing?
-    @ObservationIgnored private var cachedSnapshot: (program: Y1Program, data: Data)?
-
-    init(drill: Drill?, preset: Preset?, seed: Int, workingCopy: Drill? = nil, balls: Int?, live: Bool) {
-        self.drill = drill
-        self.preset = preset
-        plan = prepareTraining(drill, preset, seed: seed)
-        self.seed = seed
-        self.workingCopy = workingCopy
-        ballLimit = balls
-        self.live = live
-    }
-
-    /// The plan the screen plays: the edited sequence once Quick Edit changed it.
-    var currentPlan: TrainingPlan { editedPlan ?? plan }
-
-    func editStep(_ index: Int, _ step: Step) {
-        guard let source = drill else { return }
-        let current = edited ?? source
-        guard source.graph == nil, source.shot == nil, current.steps.indices.contains(index),
-              current.steps[index].id == step.id else { return }
-        // Returning to the original flight also restores an implicit aim and the original target.
-        let initial = source.steps[index]
-        let replacement = step.speed == initial.speed && step.heading == initial.heading && step.angle == initial.angle &&
-            step.spin == initial.spin ? initial.with { $0.count = step.count; $0.feed = step.feed } : step
-        var steps = current.steps
-        steps[index] = replacement
-        edited = steps == source.steps ? nil : source.with { $0.steps = steps }
-        cachedSnapshot = nil
-        editedPlan = edited.map { prepareTraining($0, preset, seed: seed) }
-    }
-
-    /// Preview and Y1 mode each keep their own clock and screen state.
-    func model(live: Bool, connection: Y1Connection) -> TrainingSessionModel {
-        if let made = models[live] { return made }
-        let machineTime: (() -> Int)? = live ? { [weak connection] in
-            connection?.state.feedReport.elapsedAt(monotonicMillis()) ?? 0
-        } : nil
-        let made = plan.sessionModel(preset, machineTime: machineTime)
-        models[live] = made
-        return made
-    }
-
-    func snapshot(_ program: Y1Program) -> Data? {
-        if let cachedSnapshot, cachedSnapshot.program == program { return cachedSnapshot.data }
-        guard let data = DrillSnapshot.played(edited ?? drill, preset, program: program, seed: seed)?.pack() else { return nil }
-        cachedSnapshot = (program, data)
-        return data
-    }
-
-    func addSoloProgress(_ count: Int, _ ms: Int, _ at: Int, _ snapshot: Data) {
-        solo = (solo ?? Outing(trainingId: "", startedAt: at)).add("", balls: count, ms: ms, now: at, snapshot: snapshot)
-    }
-
-    func soloRecord() -> SessionRecord? { solo?.soloRecord() }
-}
-
 struct EditorSnapshot: Codable, Equatable {
     let original: Drill
     let working: Drill
 }
 
-/// Live sessions require a fresh connection and a safety confirmation after relaunch.
+/// Live sessions open only after reconnecting to a running or paused machine.
 struct NavigationSnapshot: Codable, Equatable {
     let sport: Sport
     let path: [Route]
     let editors: [String: EditorSnapshot]
+    var wasLive: Bool? = nil
 }
 
 struct LibraryVisit {
@@ -142,13 +69,16 @@ final class AppNavigation {
         for (id, model) in editorModels where keys.contains(id) && id != CUSTOM_ID {
             editors[id] = EditorSnapshot(original: model.original, working: model.drill)
         }
-        return NavigationSnapshot(sport: store.sport, path: routes, editors: editors)
+        let wasLive: Bool
+        if case let .session(route) = path.last { wasLive = route.live } else { wasLive = false }
+        return NavigationSnapshot(sport: store.sport, path: routes, editors: editors, wasLive: wasLive)
     }
 
     func restore(_ snapshot: NavigationSnapshot) {
         guard path.isEmpty, snapshot.sport == store.sport, store.welcome == .Done else { return }
         restoredEditors = snapshot.editors
-        path = snapshot.path
+        // On a fresh launch, leave Home visible until the machine confirms a live session.
+        if !(snapshot.wasLive ?? (store.activeSession != nil)) { path = snapshot.path }
     }
 
     func makeEditor(id: String, original: @autoclosure () -> Drill) -> EditorModel {
@@ -310,7 +240,7 @@ final class AppNavigation {
         start(made)
     }
 
-    func openSession(_ request: SessionRequest, live: Bool, turn: Int = 0, apply: Bool = true) {
+    func openSession(_ request: SessionRequest, live: Bool, turn: Int = 0, recovery: ActiveSession? = nil) {
         if !live && !Self.offlinePlayback { return }
         let replace = turn != 0
         dialog = nil
@@ -321,14 +251,14 @@ final class AppNavigation {
         }
         let route = SessionRoute(drillId: request.drillId, presetId: request.presetId, seed: request.seed, live: live,
                                  trainingId: request.trainingId, entryId: request.entryId, turn: turn)
-        let details = makeSession(route, inline: request.inlineDrill)
+        let details = makeSession(route, inline: request.inlineDrill, recovered: recovery?.progress)
         sessions[route.key] = details
         if replace, case .session = path.last {
             path[path.count - 1] = .session(route)
         } else {
             path.append(.session(route))
         }
-        if live && apply, case let .success(program) = details.plan.program { connection.apply(program) }
+        if live && recovery == nil, case let .success(program) = details.plan.program { connection.apply(program) }
     }
 
     var inSession: Bool {
@@ -375,14 +305,14 @@ final class AppNavigation {
                 inlineDrill: saved.inlineDrill
             )
         }
-        openSession(request, live: true, apply: false)
+        openSession(request, live: true, recovery: saved)
     }
 
-    private func makeSession(_ route: SessionRoute, inline: Drill?) -> SessionDetails {
+    private func makeSession(_ route: SessionRoute, inline: Drill?, recovered: SessionProgress? = nil) -> SessionDetails {
         let preset = route.presetId.flatMap(store.preset)
         let balls = store.training(route.trainingId)?.entries.first { $0.id == route.entryId }?.balls
         return SessionDetails(drill: inline ?? drill(route.drillId) ?? preset?.drill, preset: preset, seed: route.seed,
-                              workingCopy: inline, balls: balls, live: route.live)
+                              workingCopy: inline, balls: balls, live: route.live, recovered: recovered)
     }
 
     func session(_ route: SessionRoute) -> SessionDetails {

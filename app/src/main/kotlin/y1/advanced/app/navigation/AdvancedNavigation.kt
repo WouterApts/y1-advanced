@@ -6,6 +6,7 @@ import y1.advanced.app.data.Outing
 import y1.advanced.app.data.CUSTOM_ID
 import y1.advanced.app.data.Drill
 import y1.advanced.app.data.Preset
+import y1.advanced.app.data.SessionProgress
 import y1.advanced.app.data.SessionRecord
 import y1.advanced.app.data.Step
 import y1.advanced.app.data.Training
@@ -20,6 +21,7 @@ import y1.advanced.app.machine.Y1Program
 import y1.advanced.app.machine.machine
 import y1.advanced.app.machine.testShotProgram
 import y1.advanced.app.ui.history.HistoryNotice
+import y1.advanced.app.ui.session.SessionState
 import y1.advanced.app.ui.session.prepareTraining
 import y1.advanced.app.ui.session.playedSnapshot
 import y1.advanced.app.ui.training.PlaylistMode
@@ -100,15 +102,15 @@ internal val screenJson = Json { ignoreUnknownKeys = true; encodeDefaults = true
 internal const val PresetDetailKey = "presetDetail"
 
 internal class SessionDetails(private val saved: SavedStateHandle, val drill: Drill?, val preset: Preset?, private val seed: Long,
-    val workingCopy: Drill?, balls: Int?) : ViewModel() {
+    val workingCopy: Drill?, balls: Int?, val recovered: SessionProgress? = null) : ViewModel() {
     init {
         if (workingCopy != null) saved.setSavedStateProvider("workingCopy") {
             bundleOf("drill" to screenJson.encodeToString(Drill.serializer(), workingCopy))
         }
     }
     val plan = prepareTraining(drill, preset, seed)
-    var edited by mutableStateOf(saved.remove<Bundle>("sequence")?.getString("drill")
-        ?.let { screenJson.decodeFromString<Drill>(it) }
+    var edited by mutableStateOf((saved.remove<Bundle>("sequence")?.getString("drill")
+        ?.let { screenJson.decodeFromString<Drill>(it) } ?: recovered?.edited)
         ?.takeIf { it.id == drill?.id && it.steps.map(Step::id) == drill.steps.map(Step::id) })
         private set
 
@@ -142,17 +144,21 @@ internal class SessionDetails(private val saved: SavedStateHandle, val drill: Dr
     }
 
     private var solo = saved.remove<Bundle>("solo")?.getString("progress")?.let { screenJson.decodeFromString<Outing>(it) }
+        ?: recovered?.solo
     init {
         saved.setSavedStateProvider("solo") {
             bundleOf("progress" to solo?.let { screenJson.encodeToString(Outing.serializer(), it) })
         }
     }
-    val ballLimit = saved.getStateFlow("ballLimit", balls)
+    val ballLimit = saved.getStateFlow("ballLimit", if (recovered == null) balls else recovered.ballLimit)
     fun changeBallLimit(limit: Int?) { saved["ballLimit"] = limit }
 
     fun addSoloProgress(balls: Int, ms: Long, at: Long, snapshot: String) {
         solo = (solo ?: Outing("", startedAt = at)).add("", balls, ms, at, snapshot)
     }
+
+    fun progress(state: SessionState, limit: Int?) =
+        SessionProgress(limit, state.toldBalls, state.toldMs, state.pausedAtLimit, solo, edited)
 
     fun soloRecord(): SessionRecord? = solo?.soloRecord()
 }
@@ -286,7 +292,7 @@ internal class AdvancedNavigation(val nav: NavHostController, val store: Advance
         start(request(item?.drill, item?.preset?.id).copy(trainingId = training.id, entryId = item?.entry?.id))
     }
 
-    fun openSession(request: SessionRequest, live: Boolean, turn: Int = 0, apply: Boolean = true) {
+    fun openSession(request: SessionRequest, live: Boolean, turn: Int = 0, recovery: ActiveSession? = null) {
         if (!live && !offlinePlayback) return
         val replace = turn != 0
         dialog = null
@@ -303,8 +309,8 @@ internal class AdvancedNavigation(val nav: NavHostController, val store: Advance
             if (replace) popUpTo<Route.Session> { inclusive = true }
         }
         val entry = requireNotNull(nav.currentBackStackEntry)
-        val session = sessionDetails(entry, route, request.inlineDrill)
-        if (live && apply) session.plan.program.getOrNull()?.let(connection::apply)
+        val session = sessionDetails(entry, route, request.inlineDrill, recovery?.progress)
+        if (live && recovery == null) session.plan.program.getOrNull()?.let(connection::apply)
         // After its session, Back reopens the built-in's detail. Cancelling the prompt leaves the detail closed.
         if (library != null) library.savedStateHandle[PresetDetailKey] = request.presetId
     }
@@ -342,17 +348,18 @@ internal class AdvancedNavigation(val nav: NavHostController, val store: Advance
                 inlineDrill = saved.inlineDrill
             )
         }
-        openSession(request, live = true, apply = false)
+        openSession(request, live = true, recovery = saved)
     }
 
-    fun sessionDetails(entry: NavBackStackEntry, route: Route.Session, workingCopy: Drill? = null): SessionDetails {
+    fun sessionDetails(entry: NavBackStackEntry, route: Route.Session, workingCopy: Drill? = null,
+        recovered: SessionProgress? = null): SessionDetails {
         val factory = viewModelFactory {
             initializer {
                 val saved = createSavedStateHandle()
                 val inline = workingCopy ?: saved.remove<Bundle>("workingCopy")?.getString("drill")?.let { screenJson.decodeFromString<Drill>(it) }
                 val preset = route.presetId?.let { id -> store.presets.find { it.id == id } ?: store.presets.firstOrNull() }
                 val balls = store.training(route.trainingId)?.entries?.find { it.id == route.entryId }?.balls
-                SessionDetails(saved, inline ?: drill(route.drillId) ?: preset?.drill, preset, route.seed, inline, balls)
+                SessionDetails(saved, inline ?: drill(route.drillId) ?: preset?.drill, preset, route.seed, inline, balls, recovered)
             }
         }
         return ViewModelProvider.create(entry, factory)[SessionDetails::class]

@@ -108,16 +108,21 @@ internal fun AdvancedApp(activity: ComponentActivity, store: AdvancedStore, conn
     val showWash by rememberUpdatedState(onWashVisible)
     val currentEntry by nav.currentBackStackEntryFlow.collectAsState(nav.currentBackStackEntry)
     val inSession = currentEntry?.destination?.hasRoute<Route.Session>() == true
-    var autoReconnectTried by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(connection.state.radio, store.welcome) {
-        if (autoReconnectTried || store.welcome != Welcome.Done) return@LaunchedEffect
-        if (inSession) { autoReconnectTried = true; return@LaunchedEffect }
+    var triedFor by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(connection, connection.state.radio, store.welcome) {
+        if (triedFor == connection.instanceId || store.welcome != Welcome.Done) return@LaunchedEffect
+        // Android can restore a live route after process death. Only the machine can confirm that session.
+        val top = nav.currentBackStackEntry
+        if (top?.destination?.hasRoute<Route.Session>() == true && top.toRoute<Route.Session>().live) {
+            if (connection.state.connected != null) return@LaunchedEffect
+            dialog.value = null
+            nav.popBackStack<Route.Home>(inclusive = false)
+        }
         store.expireActiveSession(System.currentTimeMillis())
         val saved = store.activeSession
-        if (saved == null) { autoReconnectTried = true; return@LaunchedEffect }
-        if (connection.state.radio != Radio.On) return@LaunchedEffect
-        autoReconnectTried = true
-        if (connection.state.connected == null && connection.state.pending == null) {
+        if (saved != null && connection.state.radio != Radio.On) return@LaunchedEffect
+        triedFor = connection.instanceId
+        if (saved != null && connection.state.connected == null && connection.state.pending == null) {
             connection.connectSilently(NearbyY1(saved.machineAddress, saved.machineName))
         }
     }
@@ -137,10 +142,10 @@ internal fun AdvancedApp(activity: ComponentActivity, store: AdvancedStore, conn
             if (saved.matches(connectedAddress, connectedName)) store.clearActiveSession()
             return@LaunchedEffect
         }
-        if (inSession || recoveredFor == connectedName) return@LaunchedEffect
+        if (inSession || connectedAddress == null || recoveredFor == connectedAddress) return@LaunchedEffect
         if ((feedState == FeedState.Active || feedState == FeedState.Paused) &&
             saved.matches(connectedAddress, connectedName) && store.welcome == Welcome.Done) {
-            recoveredFor = connectedName
+            recoveredFor = connectedAddress
             app.recoverActiveSession(saved)
         }
     }
@@ -192,7 +197,12 @@ internal fun AdvancedApp(activity: ComponentActivity, store: AdvancedStore, conn
         screen<Route.Playlist> { app.PlaylistDestination(remember(it) { it.toRoute<Route.Playlist>() }) }
         screen<Route.Editor> { app.EditorDestination(remember(it) { it.toRoute<Route.Editor>() }) }
         screen<Route.Custom> { app.CustomDestination(remember(it) { it.toRoute<Route.Custom>() }) }
-        screen<Route.Session> { entry -> app.SessionDestination(entry, remember(entry) { entry.toRoute<Route.Session>() }) }
+        screen<Route.Session> { entry ->
+            val route = remember(entry) { entry.toRoute<Route.Session>() }
+            // Never mount the old session, even during the transition back to Home.
+            val stale = remember(entry) { route.live && triedFor != connection.instanceId && connection.state.connected == null }
+            if (!stale) app.SessionDestination(entry, route)
+        }
         screen<Route.Settings> {
             Settings(store, connection.state.connected, onCalibrate = { nav.navigate(Route.Calibration()) },
                 onAppearance = { nav.navigate(Route.Appearance) },
@@ -340,25 +350,6 @@ private fun AdvancedNavigation.SessionDestination(entry: NavBackStackEntry, rout
     val machineAddress = connection.state.connectedAddress
     val feedState = connection.state.feedReport.state
     val idleConfirmed = feedState == FeedState.Idle && connection.control.idleCheckAt == null
-    LaunchedEffect(active, live, machineName, machineAddress, feedState, idleConfirmed, edited, connection.control.y1Count) {
-        if (!active || !live || machineName == null || machineAddress == null) return@LaunchedEffect
-        if (feedState == FeedState.Active || feedState == FeedState.Paused) {
-            store.rememberActiveSession(ActiveSession(
-                sport = store.sport,
-                machineAddress = machineAddress,
-                machineName = machineName,
-                drillId = route.drillId,
-                presetId = route.presetId,
-                seed = route.seed,
-                inlineDrill = edited ?: session.workingCopy,
-                trainingId = route.trainingId,
-                entryId = route.entryId,
-                updatedAt = System.currentTimeMillis()
-            ))
-        } else if (idleConfirmed) {
-            store.clearActiveSession()
-        }
-    }
     // A release build never plays without the Y1, also not when a saved Preview route comes back.
     if (!live && !offlinePlayback) {
         LaunchedEffect(top) { if (nav.currentBackStackEntry == entry) back() }
@@ -374,13 +365,40 @@ private fun AdvancedNavigation.SessionDestination(entry: NavBackStackEntry, rout
     modeState.SaveableStateProvider(live) {
         val machine = connection.takeIf { live }
         val model = viewModel<TrainingSessionViewModel>(key = if (live) "machine" else "preview") {
-            session.plan.sessionModel(createSavedStateHandle(), factory, machine?.let { { it.state.feedReport.elapsedAt(SystemClock.elapsedRealtime()) } })
+            session.plan.sessionModel(createSavedStateHandle(), factory, session.recovered,
+                machine?.let { { it.state.feedReport.elapsedAt(SystemClock.elapsedRealtime()) } })
+        }
+        val playback by model.state.collectAsStateWithLifecycle()
+        val progress = session.progress(playback, ballLimit)
+        LaunchedEffect(active, live, machineName, machineAddress, feedState, idleConfirmed, progress) {
+            if (!active || !live || machineName == null || machineAddress == null) return@LaunchedEffect
+            if (feedState == FeedState.Active || feedState == FeedState.Paused) {
+                store.rememberActiveSession(ActiveSession(
+                    sport = store.sport,
+                    machineAddress = machineAddress,
+                    machineName = machineName,
+                    drillId = route.drillId,
+                    presetId = route.presetId,
+                    seed = route.seed,
+                    inlineDrill = session.workingCopy ?: chosen.takeIf { edited != null },
+                    trainingId = route.trainingId,
+                    entryId = route.entryId,
+                    updatedAt = System.currentTimeMillis(),
+                    progress = progress
+                ))
+            } else if (idleConfirmed) {
+                store.clearActiveSession()
+            }
         }
         TrainingSession(model, plan.drill, factory, machine,
             back = {
                 if (nav.currentBackStackEntry == entry) {
-                    if (route.trainingId == null) session.soloRecord()?.let {
-                        store.addRecord(it)
+                    if (route.trainingId == null) session.soloRecord()?.let { record ->
+                        // Back after a disconnect commits the record. Keep the link for a later reconnect.
+                        store.activeSession?.takeIf { it.seed == route.seed }?.let {
+                            store.rememberActiveSession(it.copy(progress = null))
+                        }
+                        store.addRecord(record)
                         store.queueSupportPrompt()
                     }
                     back()

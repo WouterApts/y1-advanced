@@ -51,10 +51,10 @@ struct AppRoot: View {
                 if saved.matches(id: key.connectedId, name: connected) { store.clearActiveSession() }
                 return
             }
-            guard !key.inSession, recoveredFor != connected else { return }
+            guard !key.inSession, let id = key.connectedId, recoveredFor != id else { return }
             if (key.feedState == .Active || key.feedState == .Paused) &&
                 saved.matches(id: key.connectedId, name: connected) && store.welcome == .Done {
-                recoveredFor = connected
+                recoveredFor = id
                 app.recoverActiveSession(saved)
             }
         }
@@ -260,6 +260,10 @@ private struct SessionDestination: View {
             back: {
                 guard onTop() else { return }
                 if route.trainingId == nil, let record = session.soloRecord() {
+                    // Back after a disconnect commits the solo record. Keep the link for a later reconnect.
+                    if let saved = store.activeSession, saved.seed == route.seed {
+                        store.rememberActiveSession(saved.with { $0.progress = nil })
+                    }
                     store.addRecord(record)
                     store.queueSupportPrompt()
                 }
@@ -300,7 +304,7 @@ private struct SessionDestination: View {
                 active: active, live: live, connected: app.connection.state.connected,
                 connectedId: app.connection.state.connectedId, feedState: app.connection.state.feedReport.state,
                 idleConfirmed: app.connection.state.feedReport.state == .Idle && app.connection.control.idleCheckAt == nil,
-                edited: session.edited, y1Count: app.connection.control.y1Count
+                progress: session.progress(model.state)
             ), initial: true) { _, key in
                 guard key.active, key.live, let name = key.connected, let address = key.connectedId else { return }
                 if key.feedState == .Active || key.feedState == .Paused {
@@ -311,10 +315,11 @@ private struct SessionDestination: View {
                         drillId: route.drillId,
                         presetId: route.presetId,
                         seed: route.seed,
-                        inlineDrill: key.edited ?? session.workingCopy,
+                        inlineDrill: session.workingCopy ?? (key.progress.edited == nil ? nil : session.drill),
                         trainingId: route.trainingId,
                         entryId: route.entryId,
-                        updatedAt: epochMillis()
+                        updatedAt: epochMillis(),
+                        progress: key.progress
                     ))
                 } else if key.idleConfirmed {
                     store.clearActiveSession()
@@ -426,6 +431,5 @@ private struct ActiveSessionKey: Equatable {
     let connectedId: String?
     let feedState: FeedState
     let idleConfirmed: Bool
-    let edited: Drill?
-    let y1Count: Int?
+    let progress: SessionProgress
 }

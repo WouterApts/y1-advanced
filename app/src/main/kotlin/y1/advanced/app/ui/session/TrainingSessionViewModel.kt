@@ -3,6 +3,7 @@ package y1.advanced.app.ui.session
 import y1.advanced.app.data.BasicShot
 import y1.advanced.app.data.Drill
 import y1.advanced.app.data.Preset
+import y1.advanced.app.data.SessionProgress
 import y1.advanced.app.data.SessionVisit
 import y1.advanced.app.data.Step
 import y1.advanced.app.machine.ControlState
@@ -21,7 +22,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 internal enum class PendingLeave { Back, Next, Previous, Finish }
 
-internal fun TrainingPlan.sessionModel(handle: SavedStateHandle, preset: Preset?, machineTime: (() -> Long)?): TrainingSessionViewModel {
+internal fun TrainingPlan.sessionModel(handle: SavedStateHandle, preset: Preset?, recovered: SessionProgress? = null,
+    machineTime: (() -> Long)? = null): TrainingSessionViewModel {
     val original = when {
         drill?.shot != null -> listOf(SessionVisit(drill.shot.feed.coerceIn(ProgramLevels.feed)))
         drill != null -> drill.steps.mapIndexed { i, step ->
@@ -33,7 +35,7 @@ internal fun TrainingPlan.sessionModel(handle: SavedStateHandle, preset: Preset?
     val startId = graph?.start?.members?.firstOrNull()?.id
     val first = dynamicNodes?.indexOfFirst { it.id == startId }?.coerceAtLeast(0) ?: 0
     return TrainingSessionViewModel(handle, sessionFingerprint(drill, preset, original, dynamicNodes, visitNodes),
-        original, dynamicNodes, first, visitNodes, machineTime)
+        original, dynamicNodes, first, visitNodes, machineTime, recovered)
 }
 
 /** Session state that survives recreation: the clock, the visit playing, the feeds and the ball limit. */
@@ -44,11 +46,18 @@ internal class TrainingSessionViewModel(
     val nodes: List<SessionNode>?,
     initialSelected: Int,
     val visitNodes: List<Int>,
-    private val machineTime: (() -> Long)?
+    private val machineTime: (() -> Long)?,
+    recovered: SessionProgress? = null
 ) : ViewModel() {
     private val playback = MutableStateFlow(handle.remove<Bundle>("session")?.getSerializable("state", SessionState::class.java)?.let {
         restoreSessionState(it, fingerprint, original, nodes, initialSelected, machineTime?.invoke())
-    } ?: defaultSessionState(fingerprint, original, nodes, initialSelected, machineTime?.invoke()))
+    } ?: defaultSessionState(fingerprint, original, nodes, initialSelected, machineTime?.invoke()).let { fresh ->
+        // A replacement upload starts its own counter. Carry the credited balls without reporting them twice.
+        if (recovered == null || machineTime == null) fresh else fresh.copy(
+            carried = recovered.balls, toldBalls = recovered.balls, toldMs = recovered.ms,
+            clock = fresh.clock.copy(runMs = recovered.ms), pausedAtLimit = recovered.pausedAtLimit,
+            played = recovered.balls > 0)
+    })
     val state = playback.asStateFlow()
     val pendingLeave = handle.getStateFlow<PendingLeave?>("leave", null)
     private var current: SessionState
