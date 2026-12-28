@@ -516,9 +516,11 @@ struct LevelSlider: View {
     private func scale(_ levels: [Float], isFine: Bool, width: CGFloat, slot: CGFloat) -> some View {
         let active = isFine == zoomedIn
         let ratio: Float = fine.map { (values[1] - values[0]) / $0.step } ?? 1
+        // Written out with its type, because the compiler cannot work it out inside the call below.
+        let onNumber: (() -> Void)? = fine == nil ? nil : { switchSteps() }
         return LevelScale(value: value, values: levels, unit: unit, showsSeconds: showsSeconds, width: width, slot: slot,
                           enabled: enabled, owner: owner, active: active, isFine: isFine, ratio: CGFloat(ratio), zoom: zoom,
-                          still: zooming == 0, onSliding: onSliding, onNumber: fine == nil ? nil : switchSteps, change: change)
+                          still: zooming == 0, onSliding: onSliding, onNumber: onNumber, change: change)
             .allowsHitTesting(active)
             .zIndex(active ? 1 : 0)
     }
