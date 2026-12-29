@@ -1,7 +1,7 @@
 # Install Y1 Advanced with BariStore
 
 > [!NOTE]
-> **Open this guide in Safari on your iPhone.**
+> **On your iPhone?** Open the [mobile guide in Safari](https://wouterapts.github.io/y1-advanced/iphone/) for one-tap install buttons.
 >
 > You'll need:
 > - iOS 18 or later

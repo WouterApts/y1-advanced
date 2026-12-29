@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Install Y1 Advanced on iPhone · BariStore Guide</title>
+<meta name="description" content="Step-by-step guide to install and auto-refresh Y1 Advanced on iPhone using BariStore.">
+<meta name="theme-color" content="#F8F8F5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131817" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' rx='24' fill='%23FFFFFF'/%3E%3Cpath fill='%23CC3045' d='M29.9,36.5 L42.7,36.5 L53.7,51.4 L53.7,71.5 L43.3,71.5 L43.3,54 Z'/%3E%3Cpath fill='%23252A2A' d='M56,36.5 L64.2,36.5 L78.2,71.5 L56,71.5 Z'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="../iOS/Y1Advanced/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png">
+<style>
+:root {
+  --bg: #F8F8F5;
+  --card: #FFFFFF;
+  --soft: #F2F4F0;
+  --note-bg: #EAF3ED;
+  --note-border: #C4DEC9;
+  --note-ink: #173A2E;
+  --ink: #202625;
+  --muted: #56605D;
+  --line: #DFE3DD;
+  --accent: #2F5E4E;
+  --accent-text: #FFFFFF;
+  --link: #0066CC;
+  --btn-blue: #0071E3;
+  --btn-blue-hover: #0077ED;
+  --term-bg: #1B2321;
+  --term-ink: #EDF3F0;
+  --term-dim: #7C928B;
+  --copy-bg: #2F5E4E;
+  --copy-done: #1E7E4A;
+  --shadow: 0 1px 2px rgba(32, 38, 37, .05), 0 6px 20px rgba(32, 38, 37, .04);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #131817;
+    --card: #1D2422;
+    --soft: #262F2C;
+    --note-bg: #1D2E27;
+    --note-border: #2E4B3F;
+    --note-ink: #D2EBDD;
+    --ink: #F1F4F0;
+    --muted: #B2BDB8;
+    --line: #303A37;
+    --accent: #9CCFB9;
+    --accent-text: #102A20;
+    --link: #64B5FF;
+    --btn-blue: #0A84FF;
+    --btn-blue-hover: #2191FF;
+    --term-bg: #101514;
+    --term-ink: #EDF3F0;
+    --term-dim: #6B827B;
+    --copy-bg: #2E5D4D;
+    --copy-done: #248F55;
+    --shadow: 0 1px 3px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+html {
+  -webkit-text-size-adjust: 100%;
+  background: var(--bg);
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a {
+  color: var(--link);
+  text-decoration: none;
+}
+a:hover { text-decoration: underline; }
+
+.wrap {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+/* Header */
+.hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 2px 18px;
+}
+.app-mark {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 13px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 4px 12px rgba(0, 0, 0, .08);
+  display: grid;
+  place-items: center;
+}
+.app-mark svg {
+  width: 44px;
+  height: 44px;
+}
+.hero h1 {
+  margin: 0;
+  font-size: clamp(23px, 5vw, 28px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 750;
+}
+.hero p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+/* Intro note */
+.note {
+  background: var(--note-bg);
+  border: 1px solid var(--note-border);
+  border-radius: 16px;
+  padding: 16px 18px;
+  margin-bottom: 18px;
+  color: var(--note-ink);
+}
+.note-title {
+  margin: 0 0 8px;
+  font-weight: 700;
+  font-size: 16px;
+}
+.note p {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.note ul {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 15px;
+}
+.note li + li { margin-top: 3px; }
+
+/* Step cards */
+.step {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 20px 18px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow);
+}
+.step-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 12px;
+}
+.step-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+  font-size: 14px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.step h2 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  font-weight: 700;
+}
+.step p {
+  margin: 0 0 12px;
+  color: var(--ink);
+}
+.step p:last-child { margin-bottom: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 14.5px; }
+
+.step ol {
+  margin: 0 0 14px;
+  padding-left: 22px;
+}
+.step ol:last-child { margin-bottom: 0; }
+.step li + li { margin-top: 7px; }
+
+code {
+  font: 600 0.9em/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  background: var(--soft);
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+
+/* Action buttons */
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 11px;
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  transition: transform .14s ease, filter .14s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn:hover {
+  text-decoration: none;
+  filter: brightness(1.04);
+}
+.btn:active { transform: scale(0.97); }
+.btn svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.btn-primary {
+  background: var(--btn-blue);
+  color: #FFFFFF;
+}
+.btn-ashell {
+  background: #FFB400;
+  border-color: #D99600;
+  color: #111111;
+}
+.btn-clash {
+  background: #F4F6F8;
+  border-color: #C5CED8;
+  color: #193862;
+}
+.btn-secondary {
+  background: var(--soft);
+  border-color: var(--line);
+  color: var(--ink);
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 14.5px;
+}
+
+/* Copyable command / link bar */
+.cmd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 14px;
+  padding: 10px 10px 10px 14px;
+  border-radius: 12px;
+  background: var(--term-bg);
+  color: var(--term-ink);
+}
+.cmd code {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  color: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.cmd.shell code::before {
+  content: "$ ";
+  color: var(--term-dim);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.copy-btn {
+  flex: none;
+  min-width: 68px;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--copy-bg);
+  color: #FFFFFF;
+  font: 600 14px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  cursor: pointer;
+  transition: background .18s ease, transform .12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.copy-btn:active { transform: scale(0.95); }
+.copy-btn.done { background: var(--copy-done); }
+
+/* Collapsible sections */
+.toggles {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.toggles:last-child { margin-bottom: 0; }
+details {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+details summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 12px 14px;
+  font-weight: 600;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  -webkit-tap-highlight-color: transparent;
+}
+details summary::-webkit-details-marker { display: none; }
+details summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform .18s ease;
+  flex: none;
+  margin-right: 2px;
+}
+details[open] summary::after {
+  transform: rotate(45deg);
+}
+.details-body {
+  padding: 0 14px 14px;
+  font-size: 15px;
+}
+.details-body p { margin: 0 0 10px; }
+.details-body p:last-child { margin-bottom: 0; }
+.details-body ol {
+  margin: 0 0 10px;
+  padding-left: 20px;
+}
+.details-body ol:last-child { margin-bottom: 0; }
+.details-body li + li { margin-top: 6px; }
+
+/* Screenshots */
+.shot {
+  margin: 14px 0 0;
+}
+.shot + p, .shot + .toggles { margin-top: 14px; }
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+
+/* Soft tip box at bottom of Step 6 */
+.tip {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+  font-size: 14.5px;
+  color: var(--muted);
+}
+.tip strong { color: var(--ink); }
+
+/* Footer */
+footer {
+  text-align: center;
+  padding-top: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+footer a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="hero">
+    <div class="app-mark" aria-hidden="true">
+      <svg viewBox="22 28 64 52" xmlns="http://www.w3.org/2000/svg">
+        <path fill="#CC3045" d="M29.9,36.5 L42.7,36.5 L53.7,51.4 L53.7,71.5 L43.3,71.5 L43.3,54 Z"/>
+        <path fill="#252A2A" d="M56,36.5 L64.2,36.5 L78.2,71.5 L56,71.5 Z"/>
+      </svg>
+    </div>
+    <div>
+      <h1>Install Y1 Advanced</h1>
+      <p>iPhone guide using BariStore</p>
+    </div>
+  </header>
+
+  <section class="note" aria-label="Before you start">
+    <p class="note-title">Open this guide in Safari on your iPhone.</p>
+    <p>You'll need:</p>
+    <ul>
+      <li>iOS 18 or later</li>
+      <li>Wi-Fi and a free Apple Account</li>
+      <li>A USB cable and a computer handy for the first setup</li>
+    </ul>
+  </section>
+
+  <!-- Step 1 -->
+  <section class="step" id="step-1">
+    <div class="step-head">
+      <span class="step-num">1</span>
+      <h2>Turn on Developer Mode</h2>
+    </div>
+
+    <p>On your iPhone, open <strong>Settings → Privacy &amp; Security</strong> and scroll to the bottom. Tap <strong>Developer Mode</strong>, turn it on, and tap <strong>Restart</strong>.</p>
+
+    <p><strong>Developer Mode missing?</strong> Reveal it first using your computer:</p>
+
+    <div class="toggles">
+      <details>
+        <summary>Mac</summary>
+        <div class="details-body">
+          <ol>
+            <li>Open <a href="https://apps.apple.com/app/id497799835">Xcode</a> (free from the Mac App Store).</li>
+            <li>Connect your iPhone with a USB data cable, unlock it, and tap <strong>Trust</strong> if asked.</li>
+            <li>In the menu bar, click <strong>Xcode → Open Developer Tool → Device Hub</strong> (in older versions, <strong>Window → Devices and Simulators</strong>).</li>
+            <li>Select your iPhone and click <strong>Pair</strong> if asked. When Xcode asks for Developer Mode, close Xcode and go back to your iPhone.</li>
+          </ol>
+          <p class="muted small">If you already use Homebrew, you can skip Xcode. Connect and unlock your iPhone, then run this in Terminal:</p>
+          <div class="cmd shell">
+            <code>brew install libimobiledevice &amp;&amp; idevicedevmodectl reveal</code>
+            <button class="copy-btn" type="button" data-copy="brew install libimobiledevice && idevicedevmodectl reveal">Copy</button>
+          </div>
+        </div>
+      </details>
+
+      <details>
+        <summary>Windows</summary>
+        <div class="details-body">
+          <ol>
+            <li>Connect your iPhone with a USB data cable, unlock it, and tap <strong>Trust</strong> if asked.</li>
+            <li>If Windows doesn't recognize your iPhone, install <a href="https://apps.microsoft.com/detail/9np83lwlpz9k">Apple Devices</a> from the Microsoft Store and reconnect the cable.</li>
+            <li>Download <a href="https://github.com/rebrma/iPhone-developer-enabler-for-WIN/releases/download/v0.2.0/iOS-Developer-Mode-Helper-0.2.0-windows-x64.zip">iOS Developer Mode Helper</a> (for 64-bit Windows 10 or 11). Right-click the ZIP file, click <strong>Extract All</strong>, and open <code>iOS-Developer-Mode-Helper.exe</code>.</li>
+            <li>Click <strong>Refresh</strong>, select your iPhone, and click <strong>Reveal setting</strong>. Then go back to your iPhone.</li>
+          </ol>
+          <p class="muted small">Windows may show a warning because an independent developer made this <a href="https://github.com/rebrma/iPhone-developer-enabler-for-WIN#download-and-run">helper tool</a>. Only enter your passcode on your iPhone.</p>
+        </div>
+      </details>
+
+      <details>
+        <summary>Linux</summary>
+        <div class="details-body">
+          <ol>
+            <li>On Ubuntu or Debian, install the iPhone tools (on other distros, install <code>usbmuxd</code> and <a href="https://libimobiledevice.org/">libimobiledevice</a>):
+              <div class="cmd shell">
+                <code>sudo apt install usbmuxd libimobiledevice-utils</code>
+                <button class="copy-btn" type="button" data-copy="sudo apt install usbmuxd libimobiledevice-utils">Copy</button>
+              </div>
+            </li>
+            <li>Connect your iPhone with a USB data cable, unlock it, and tap <strong>Trust</strong> if asked.</li>
+            <li>Run this command to reveal Developer Mode:
+              <div class="cmd shell">
+                <code>idevicedevmodectl reveal</code>
+                <button class="copy-btn" type="button" data-copy="idevicedevmodectl reveal">Copy</button>
+              </div>
+            </li>
+          </ol>
+          <p class="muted small">If you see <strong>command not found</strong> on older Ubuntu or Debian releases, use <a href="https://github.com/doronz88/pymobiledevice3">pymobiledevice3</a> instead:</p>
+          <div class="cmd shell">
+            <code>sudo apt install pipx &amp;&amp; pipx run pymobiledevice3 amfi reveal-developer-mode</code>
+            <button class="copy-btn" type="button" data-copy="sudo apt install pipx && pipx run pymobiledevice3 amfi reveal-developer-mode">Copy</button>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <figure class="shot">
+      <img src="../docs/images/iphone/2-developer-mode.png" alt="In Privacy & Security, tap Developer Mode, turn it on and tap Restart, then tap Turn On after the restart">
+    </figure>
+  </section>
+
+  <!-- Step 2 -->
+  <section class="step" id="step-2">
+    <div class="step-head">
+      <span class="step-num">2</span>
+      <h2>Get helper apps</h2>
+    </div>
+
+    <p>Download <strong>a-Shell mini</strong> and <strong>Clash Mi</strong> from the App Store:</p>
+
+    <div class="btn-row">
+      <a class="btn btn-ashell" href="https://apps.apple.com/app/id1543537943">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 4 4-4 4M12 17h7"/></svg>
+        a-Shell mini
+      </a>
+      <a class="btn btn-clash" href="https://apps.apple.com/app/id6744321968">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 3 8.3 7 9.5 4-1.2 7-5.1 7-9.5V6z"/></svg>
+        Clash Mi
+      </a>
+    </div>
+
+    <p><strong>Install &amp; Open</strong> both apps before continuing. BariStore runs inside a-Shell mini. Clash Mi lets it connect to your iPhone.</p>
+  </section>
+
+  <!-- Step 3 -->
+  <section class="step" id="step-3">
+    <div class="step-head">
+      <span class="step-num">3</span>
+      <h2>Set up the VPN</h2>
+    </div>
+
+    <div class="btn-row">
+      <a class="btn btn-primary" href="clashmi://install-config?url=https%3A%2F%2Fbarismd.github.io%2FBariStore%2Floopback.yaml&amp;name=BariStore">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        Add to Clash Mi
+      </a>
+    </div>
+
+    <p>In Clash Mi, tap <strong>Add</strong>, select the <strong>BariStore</strong> profile, and tap <strong>Connect</strong>. If iOS asks to add a VPN configuration, tap <strong>Allow</strong>.</p>
+
+    <!-- Screenshots: Show adding the BariStore profile in Clash Mi, allowing the VPN configuration, and the Connected state.
+    <figure class="shot">
+      <img src="../docs/images/iphone/vpn-setup.png" alt="Add the BariStore profile in Clash Mi and tap Connect">
+    </figure>
+    -->
+
+    <div class="toggles">
+      <details>
+        <summary>Add the profile manually</summary>
+        <div class="details-body">
+          <p>In Clash Mi, tap <strong>Add Profile Link</strong> and paste this address. Save the profile, select it, and tap <strong>Connect</strong>.</p>
+          <div class="cmd">
+            <code>https://barismd.github.io/<wbr>BariStore/<wbr>loopback.yaml</code>
+            <button class="copy-btn" type="button" data-copy="https://barismd.github.io/BariStore/loopback.yaml">Copy</button>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- Step 4 -->
+  <section class="step" id="step-4">
+    <div class="step-head">
+      <span class="step-num">4</span>
+      <h2>Install BariStore</h2>
+    </div>
+
+    <div class="btn-row">
+      <a class="btn btn-primary" href="ashell://cd%20~/Documents%0Acurl%20-fsSL%20https%3A%2F%2Fbarismd.github.io%2FBariStore%2Finstall.sh%20%7C%20sh">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+        Run BariStore installer
+      </a>
+    </div>
+
+    <p>Allow Safari to open <strong>a-Shell mini</strong>. Keep it open until the installer finishes and you can type again.</p>
+
+    <p>Type <code>baristore</code> in the terminal and press <strong>Return</strong>:</p>
+
+    <div class="cmd shell">
+      <code>baristore</code>
+      <button class="copy-btn" type="button" data-copy="baristore">Copy</button>
+    </div>
+
+    <!-- Screenshot: Show typing baristore in the a-Shell mini terminal.
+    <figure class="shot">
+      <img src="../docs/images/iphone/type-baristore.png" alt="Type baristore in a-Shell mini">
+    </figure>
+    -->
+
+    <p>Follow the instructions in BariStore to pair your iPhone and sign in with your Apple Account.</p>
+
+    <!-- Screenshot: Show signing in with your Apple Account in BariStore.
+    <figure class="shot">
+      <img src="../docs/images/iphone/baristore-signin.png" alt="Sign in with your Apple Account in BariStore">
+    </figure>
+    -->
+
+    <div class="toggles">
+      <details>
+        <summary>Install manually if the button doesn't open a-Shell mini</summary>
+        <div class="details-body">
+          <p>Try opening a-Shell mini directly, or paste the command below into <strong>a-Shell mini</strong> and press <strong>Return</strong>:</p>
+          <div class="btn-row" style="margin-top:8px">
+            <a class="btn btn-secondary" href="ashellmini://cd%20~/Documents%0Acurl%20-fsSL%20https%3A%2F%2Fbarismd.github.io%2FBariStore%2Finstall.sh%20%7C%20sh">Open in a-Shell mini</a>
+          </div>
+          <div class="cmd shell">
+            <code>curl -fsSL https://barismd.github.io/BariStore/install.sh | sh</code>
+            <button class="copy-btn" type="button" data-copy="curl -fsSL https://barismd.github.io/BariStore/install.sh | sh">Copy</button>
+          </div>
+        </div>
+      </details>
+
+      <details>
+        <summary>BariStore asks for a pairing file? (iOS 26 or earlier)</summary>
+        <div class="details-body">
+          <ol>
+            <li>On your computer, download and open <a href="https://github.com/jkcoxson/idevice_pair#installation">idevice_pair</a>.</li>
+            <li>Connect your iPhone with a USB data cable, unlock it, and tap <strong>Trust</strong> if asked.</li>
+            <li>Select your iPhone, choose <strong>Remote pairing</strong>, and click <strong>Create → Save to file</strong>.</li>
+            <li>Send the file to your iPhone (for example with AirDrop or iCloud Drive), save it in <strong>Files</strong>, and select it in BariStore. Keep this file private.</li>
+          </ol>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- Step 5 -->
+  <section class="step" id="step-5">
+    <div class="step-head">
+      <span class="step-num">5</span>
+      <h2>Install Y1 Advanced</h2>
+    </div>
+
+    <p>Copy this link and paste it into BariStore:</p>
+
+    <div class="cmd">
+      <code>https://github.com/<wbr>WouterApts/<wbr>y1-advanced/<wbr>releases/<wbr>latest/<wbr>download/<wbr>Y1Advanced.ipa</code>
+      <button class="copy-btn" type="button" data-copy="https://github.com/WouterApts/y1-advanced/releases/latest/download/Y1Advanced.ipa">Copy</button>
+    </div>
+
+    <!-- Screenshots: Show Add IPA, From a link, Install, and opening Y1 Advanced.
+    <figure class="shot">
+      <img src="../docs/images/iphone/install-y1.png" alt="Install Y1 Advanced in BariStore">
+    </figure>
+    -->
+
+    <p>When you open Y1 Advanced, iOS may say <strong>Untrusted Developer</strong>. Open <strong>Settings → General → VPN &amp; Device Management</strong>, tap your Apple Account, and tap <strong>Trust</strong>. Then open Y1 Advanced again.</p>
+
+    <!-- Screenshots: Show Settings → General → VPN & Device Management, tapping your Apple Account, and tapping Trust.
+    <figure class="shot">
+      <img src="../docs/images/iphone/trust-account.png" alt="Trust your Apple Account in VPN & Device Management">
+    </figure>
+    -->
+  </section>
+
+  <!-- Step 6 -->
+  <section class="step" id="step-6">
+    <div class="step-head">
+      <span class="step-num">6</span>
+      <h2>Automated refresh</h2>
+    </div>
+
+    <p>With a free Apple Account, Y1 Advanced needs a refresh every <strong>7 days</strong>. Set it to run daily while you're on Wi-Fi so the app is ready when you get to the court.</p>
+
+    <div class="btn-row">
+      <!-- TODO: Replace href with your shared iCloud Shortcut link -->
+      <a class="btn btn-primary" href="https://www.icloud.com/shortcuts/REPLACE-WITH-SHORTCUT-ID">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+        Download pre-made automation
+      </a>
+    </div>
+
+    <ol>
+      <li>Tap <strong>Add Shortcut</strong> when Shortcuts opens.</li>
+      <li>In <strong>Shortcuts → Automation</strong>, tap <strong>+</strong> and choose <strong>Time of Day</strong>. Pick a time when you're usually on Wi-Fi.</li>
+      <li>Choose <strong>Daily</strong> and <strong>Run Immediately</strong>, then select the shortcut you just added.</li>
+    </ol>
+
+    <div class="toggles">
+      <details>
+        <summary>Manual automation guide</summary>
+        <div class="details-body">
+          <ol>
+            <li>Open the <strong>Shortcuts</strong> app, tap <strong>+</strong>, and name the shortcut <strong>Refresh all</strong>.</li>
+            <li>Add <strong>Set VPN</strong> → <strong>Connect</strong> → <strong>Clash Mi</strong>.</li>
+            <li>Add <strong>Execute Long Command</strong> (from <strong>a-Shell mini</strong>) and type <code>baristore refresh</code>.</li>
+            <li>Add <strong>Show Notification</strong> and choose the result of <strong>Execute Long Command</strong>.</li>
+            <li>Run the shortcut once to check that it refreshes Y1 Advanced.</li>
+            <li>Set up the daily automation in <strong>Shortcuts → Automation</strong> using steps 2 and 3 above.</li>
+          </ol>
+          <p class="muted small">On iOS 26 or earlier, <strong>Execute Long Command</strong> isn't available. Use <strong>Execute Command</strong> instead, turn <strong>Open the app to execute the commands?</strong> to <strong>Yes</strong>, and skip <strong>Show Notification</strong>. Your iPhone needs to be unlocked when the automation runs.</p>
+          <p class="small">See <a href="https://github.com/barismd/BariStore/blob/main/docs/shortcut.md#refresh-all">BariStore's Refresh all guide</a> for full details.</p>
+        </div>
+      </details>
+    </div>
+
+    <div class="tip">
+      To check how many days are left, open <strong>BariStore → My Apps</strong>. If a refresh fails, connect Clash Mi and tap <strong>Refresh all</strong> there. <strong>Keep Y1 Advanced installed</strong> so you don't lose your drills.
+    </div>
+  </section>
+
+  <footer>
+    <a href="https://github.com/WouterApts/y1-advanced">Y1 Advanced on GitHub</a>
+  </footer>
+</main>
+
+<script>
+document.querySelectorAll('.copy-btn').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var text = btn.getAttribute('data-copy');
+    function markDone() {
+      btn.textContent = 'Copied';
+      btn.classList.add('done');
+      clearTimeout(btn._t);
+      btn._t = setTimeout(function () {
+        btn.textContent = 'Copy';
+        btn.classList.remove('done');
+      }, 1800);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(markDone, fallback);
+    } else {
+      fallback();
+    }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); markDone(); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+  });
+});
+</script>
+</body>
+</html>
