@@ -393,13 +393,18 @@ details[open] summary::after {
 }
 .tip {
   margin-top: 14px;
-  padding: 12px 14px;
+  padding: 14px 16px;
   border-radius: 12px;
   background: var(--soft);
   font-size: 14.5px;
   color: var(--muted);
 }
 .tip strong { color: var(--ink); }
+.tip p { margin: 0 0 8px; color: inherit; }
+.tip p:last-child { margin-bottom: 0; }
+.tip ol { margin: 0 0 10px; padding-left: 20px; }
+.tip li + li { margin-top: 4px; }
+.tip code { background: var(--card); color: var(--ink); }
 
 /* Footer */
 footer {
@@ -685,7 +690,13 @@ footer a { color: var(--muted); text-decoration: underline; text-underline-offse
     </div>
 
     <div class="tip">
-      To check how many days are left, open <strong>BariStore → My Apps</strong>. If a refresh ever fails, connect Clash Mi and tap <strong>Refresh all</strong> there. <strong>Keep Y1 Advanced installed</strong> so you don't lose your drills.
+      <p><strong>To check how many days are left or refresh manually:</strong></p>
+      <ol>
+        <li>Connect the VPN in Clash Mi.</li>
+        <li>Open a-Shell mini, type <code>baristore</code>, and press Return.</li>
+        <li>Open <strong>My Apps</strong> and tap <strong>Refresh all</strong>.</li>
+      </ol>
+      <p><strong>Keep Y1 Advanced installed</strong> so you don't lose your drills.</p>
     </div>
   </section>
 

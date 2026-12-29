@@ -169,4 +169,10 @@ Tap **Add Shortcut** to save it. Either run it once every 7 days, or tap **Edit*
 
 <img src="images/iphone/refresh-automation.png" width="300" alt="BariStore App Refresh in Shortcuts with the Edit button highlighted at the top right">
 
-To check how many days are left, open **BariStore → My Apps**. If a refresh ever fails, connect Clash Mi and tap **Refresh all** there. **Keep Y1 Advanced installed** so you don't lose your drills.
+**To check how many days are left or refresh manually:**
+
+1. Connect the VPN in Clash Mi.
+2. Open a-Shell mini, type `baristore`, and press Return.
+3. Open **My Apps** and tap **Refresh all**.
+
+**Keep Y1 Advanced installed** so you don't lose your drills.
