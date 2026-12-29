@@ -568,8 +568,7 @@ private struct LevelScale: View {
     let onNumber: (() -> Void)?
     let change: (Float) -> Void
     @State private var scroll = ScrollPosition()
-    /// The fractional index at the centre of the window, read from the scroll offset, as Android's `position()`.
-    @State private var position: CGFloat?
+    @State private var movingPosition: CGFloat?
     @State private var phase = ScrollPhase.idle
     /// The owner the finger moved the scale for.
     @State private var movedOwner: AnyHashable?
@@ -579,67 +578,71 @@ private struct LevelScale: View {
     private var scrolling: Bool { phase == .interacting || phase == .tracking || phase == .decelerating }
     private var index: Int { nearest(value, in: values) }
 
-    /// The level in the middle of the window.
-    private var centred: Int {
-        guard let position, !values.isEmpty else { return index }
-        return Int(position.rounded()).clamped(0, values.count - 1)
-    }
+    // The first geometry report can still say zero after the scroll view has moved to its initial anchor.
+    // At rest the shot determines both the position and the highlight. Only motion needs a fractional index.
+    private var position: CGFloat { movingPosition ?? CGFloat(index) }
+    private var centred: Int { Int(position.rounded()).clamped(0, values.count - 1) }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            // Keep each slot in the layout, even when its number is too far away to draw.
-            HStack(spacing: 0) {
-                ForEach(Array(values.enumerated()), id: \.element) { i, level in
-                    Color.clear.frame(width: slot, height: 56)
-                        .overlay { number(i, level) }
-                }
-            }
-            // Padding inside the content makes the offset of level i exactly i * slot, including at both ends.
-            .padding(.horizontal, (width - slot) / 2)
+            // Native scrolling supplies the gesture and inertia. Each step adds one slot of travel.
+            Color.clear.frame(width: width + CGFloat(values.count - 1) * slot, height: 56)
         }
         .scrollDisabled(!enabled || !active)
         .defaultScrollAnchor(UnitPoint(x: CGFloat(index) / CGFloat(max(1, values.count - 1)), y: 0), for: .initialOffset)
         .scrollTargetBehavior(LevelSnap(slot: slot))
         .scrollPosition($scroll)
+        .overlay {
+            ZStack {
+                ForEach(Array(values.enumerated()), id: \.element) { i, level in number(i, level) }
+            }
+            .allowsHitTesting(false)
+        }
         .contentShape(Rectangle())
         .onTapGesture(coordinateSpace: .local) { point in tap(point.x - width / 2) }
-        .onScrollGeometryChange(for: CGFloat?.self) { geometry in
-            guard geometry.containerSize.width > 0, geometry.contentSize.width > 0 else { return nil }
-            return geometry.contentOffset.x / slot
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentOffset.x / slot
         } action: { _, new in
-            position = new
-            // Navigation can reset the initial offset while the screen is being laid out.
-            // Correct only an idle scale, leaving drags, flings and animated taps alone.
-            if phase == .idle, let new, abs(new - CGFloat(index)) * slot > 1 {
+            if phase == .tracking { return }
+            if phase != .idle {
+                movingPosition = new
+            } else if abs(new - CGFloat(index)) * slot > 1 {
                 scroll.scrollTo(x: CGFloat(index) * slot)
             }
         }
-        .onScrollPhaseChange { _, next in
+        .onScrollPhaseChange { _, next, context in
             // A touch moves the scale for the shot that is open now. A fling goes on for the shot it began with.
             let wasScrolling = scrolling
             phase = next
+            let actual = context.geometry.contentOffset.x / slot
+            movingPosition = next == .idle || next == .tracking ? nil : actual
             if next == .interacting || next == .tracking { movedOwner = owner }
             guard wasScrolling != scrolling else { return }
             if active { onSliding(scrolling) }
             // Go back to the value if the caller kept the old one.
-            if !scrolling && centred != index { move(to: index) }
+            if next == .idle && Int(actual.rounded()) != index { scroll.scrollTo(x: CGFloat(index) * slot) }
         }
         // A finger picks each level it passes, as Android's slider does.
         .onChange(of: centred) { _, new in
-            guard active, scrolling, enabled, movedOwner == owner, values[new] != value else { return }
+            guard active, phase == .interacting || phase == .decelerating,
+                  enabled, movedOwner == owner, values[new] != value else { return }
             tickHaptic()
             change(values[new])
         }
         // Follow outside changes.
         .onChange(of: index) { _, new in
             if !active { scroll.scrollTo(x: CGFloat(new) * slot) }
-            else if !scrolling && centred != new { move(to: new) }
+            else if !scrolling { move(to: new) }
         }
         // A fling from the shot before must not take this one's place.
         .onChange(of: owner) { _, _ in if active && scrolling { move(to: index) } }
         .onChange(of: active) { _, _ in scroll.scrollTo(x: CGFloat(index) * slot) }
         .onChange(of: slot) { _, _ in scroll.scrollTo(x: CGFloat(index) * slot) }
-        .onDisappear { if active { onSliding(false) } }
+        .onDisappear {
+            phase = .idle
+            movingPosition = nil
+            if active { onSliding(false) }
+        }
         .mask(LinearGradient(easedStops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2),
                                          .init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
                              startPoint: .leading, endPoint: .trailing))
@@ -648,7 +651,7 @@ private struct LevelScale: View {
     /// One level on the scale. It is a separate function because the compiler cannot type-check the body in time with
     /// this inline.
     @ViewBuilder private func number(_ i: Int, _ level: Float) -> some View {
-        let offset: CGFloat = CGFloat(i) - (position ?? CGFloat(index))
+        let offset = CGFloat(i) - position
         if abs(offset) <= 6 {
             let color: Color = i == centred ? palette.onPrimaryContainer : palette.onSurfaceVariant
             let shownValue: Float = showsSeconds ? Float(ProgramLevels.seconds(Int(level))) : level
@@ -660,6 +663,7 @@ private struct LevelScale: View {
                 .frame(width: slot, height: 56)
                 .modifier(LevelPlace(zoom: zoom, offset: offset, slot: slot, ratio: ratio, isFine: isFine, active: active,
                                      centred: i == centred))
+                .offset(x: offset * slot)
         }
     }
 
@@ -674,7 +678,7 @@ private struct LevelScale: View {
         }
         // While it zooms, the numbers are not yet where a tap would find them.
         guard still else { return }
-        let i = Int(((position ?? CGFloat(index)) + x / slot).rounded())
+        let i = Int((position + x / slot).rounded())
         guard values.indices.contains(i) else { return }
         if values[i] != value { tickHaptic(); change(values[i]) }
         move(to: i)
