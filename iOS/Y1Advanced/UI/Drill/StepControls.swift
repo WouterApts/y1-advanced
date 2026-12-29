@@ -518,11 +518,9 @@ struct LevelSlider: View {
         let ratio: Float = fine.map { (values[1] - values[0]) / $0.step } ?? 1
         // Written out with its type, because the compiler cannot work it out inside the call below.
         let onNumber: (() -> Void)? = fine == nil ? nil : { switchSteps() }
-        let index = nearest(value, in: levels)
-        return LevelScale(value: value, values: levels, index: index, unit: unit, showsSeconds: showsSeconds, width: width, slot: slot,
+        return LevelScale(value: value, values: levels, unit: unit, showsSeconds: showsSeconds, width: width, slot: slot,
                           enabled: enabled, owner: owner, active: active, isFine: isFine, ratio: CGFloat(ratio), zoom: zoom,
-                          still: zooming == 0, onSliding: onSliding, onNumber: onNumber, change: change,
-                          scroll: ScrollPosition(id: levels[index], anchor: .center))
+                          still: zooming == 0, onSliding: onSliding, onNumber: onNumber, change: change)
             .allowsHitTesting(active)
             .zIndex(active ? 1 : 0)
     }
@@ -539,12 +537,20 @@ private func nearest(_ value: Float, in levels: [Float]) -> Int {
     levels.firstIndex(of: value) ?? levels.indices.min { abs(levels[$0] - value) < abs(levels[$1] - value) } ?? 0
 }
 
+/// The first slot starts centred, so a fling should stop a whole number of slots from the start.
+private struct LevelSnap: ScrollTargetBehavior {
+    let slot: CGFloat
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        target.rect.origin.x = (target.rect.origin.x / slot).rounded() * slot
+    }
+}
+
 /// The sliding numbers of a `LevelSlider`. Only an `active` scale can be moved, and a tap in the window calls `onNumber`.
 /// A slider with fine steps has two of them, and the inactive one follows the value out of sight.
 private struct LevelScale: View {
     let value: Float
     let values: [Float]
-    let index: Int
     let unit: String
     let showsSeconds: Bool
     let width: CGFloat
@@ -561,15 +567,17 @@ private struct LevelScale: View {
     let onSliding: (Bool) -> Void
     let onNumber: (() -> Void)?
     let change: (Float) -> Void
-    /// Give SwiftUI the selected level before layout. A deferred scroll can miss the first layout during navigation.
-    @State var scroll: ScrollPosition
+    @State private var scroll = ScrollPosition()
     /// The fractional index at the centre of the window, read from the scroll offset, as Android's `position()`.
     @State private var position: CGFloat?
-    /// A finger moves the scale or it coasts after a fling. The scale's own moves do not count, as on Android.
-    @State private var scrolling = false
+    @State private var phase = ScrollPhase.idle
     /// The owner the finger moved the scale for.
     @State private var movedOwner: AnyHashable?
     @Environment(\.palette) private var palette
+
+    /// Only a finger or a fling can change the shot. Animated moves follow the shot instead.
+    private var scrolling: Bool { phase == .interacting || phase == .tracking || phase == .decelerating }
+    private var index: Int { nearest(value, in: values) }
 
     /// The level in the middle of the window.
     private var centred: Int {
@@ -579,35 +587,42 @@ private struct LevelScale: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            // Keep every scroll target in the layout, even when its number is too far away to draw.
+            // Keep each slot in the layout, even when its number is too far away to draw.
             HStack(spacing: 0) {
                 ForEach(Array(values.enumerated()), id: \.element) { i, level in
                     Color.clear.frame(width: slot, height: 56)
                         .overlay { number(i, level) }
                 }
             }
-            .scrollTargetLayout()
+            // Padding inside the content makes the offset of level i exactly i * slot, including at both ends.
+            .padding(.horizontal, (width - slot) / 2)
         }
         .scrollDisabled(!enabled || !active)
-        .contentMargins(.horizontal, (width - slot) / 2, for: .scrollContent)
-        .scrollTargetBehavior(.viewAligned)
-        .scrollPosition($scroll, anchor: .center)
+        .defaultScrollAnchor(UnitPoint(x: CGFloat(index) / CGFloat(max(1, values.count - 1)), y: 0), for: .initialOffset)
+        .scrollTargetBehavior(LevelSnap(slot: slot))
+        .scrollPosition($scroll)
         .contentShape(Rectangle())
         .onTapGesture(coordinateSpace: .local) { point in tap(point.x - width / 2) }
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            (geometry.contentOffset.x + geometry.contentInsets.leading) / slot
+        .onScrollGeometryChange(for: CGFloat?.self) { geometry in
+            guard geometry.containerSize.width > 0, geometry.contentSize.width > 0 else { return nil }
+            return geometry.contentOffset.x / slot
         } action: { _, new in
             position = new
+            // Navigation can reset the initial offset while the screen is being laid out.
+            // Correct only an idle scale, leaving drags, flings and animated taps alone.
+            if phase == .idle, let new, abs(new - CGFloat(index)) * slot > 1 {
+                scroll.scrollTo(x: CGFloat(index) * slot)
+            }
         }
-        .onScrollPhaseChange { _, phase in
+        .onScrollPhaseChange { _, next in
             // A touch moves the scale for the shot that is open now. A fling goes on for the shot it began with.
-            if phase == .interacting || phase == .tracking { movedOwner = owner }
-            let moving = phase == .interacting || phase == .tracking || phase == .decelerating
-            guard moving != scrolling else { return }
-            scrolling = moving
-            if active { onSliding(moving) }
+            let wasScrolling = scrolling
+            phase = next
+            if next == .interacting || next == .tracking { movedOwner = owner }
+            guard wasScrolling != scrolling else { return }
+            if active { onSliding(scrolling) }
             // Go back to the value if the caller kept the old one.
-            if !moving && centred != index { move(to: index) }
+            if !scrolling && centred != index { move(to: index) }
         }
         // A finger picks each level it passes, as Android's slider does.
         .onChange(of: centred) { _, new in
@@ -616,13 +631,14 @@ private struct LevelScale: View {
             change(values[new])
         }
         // Follow outside changes.
-        .onChange(of: values[index]) { _, level in
-            if !active { scroll.scrollTo(id: level, anchor: .center) }
-            else if !scrolling && centred != index { move(to: index) }
+        .onChange(of: index) { _, new in
+            if !active { scroll.scrollTo(x: CGFloat(new) * slot) }
+            else if !scrolling && centred != new { move(to: new) }
         }
         // A fling from the shot before must not take this one's place.
         .onChange(of: owner) { _, _ in if active && scrolling { move(to: index) } }
-        .onChange(of: active) { _, _ in scroll.scrollTo(id: values[index], anchor: .center) }
+        .onChange(of: active) { _, _ in scroll.scrollTo(x: CGFloat(index) * slot) }
+        .onChange(of: slot) { _, _ in scroll.scrollTo(x: CGFloat(index) * slot) }
         .onDisappear { if active { onSliding(false) } }
         .mask(LinearGradient(easedStops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2),
                                          .init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
@@ -665,7 +681,7 @@ private struct LevelScale: View {
     }
 
     private func move(to i: Int) {
-        withAnimation { scroll.scrollTo(id: values[i], anchor: .center) }
+        withAnimation { scroll.scrollTo(x: CGFloat(i) * slot) }
     }
 }
 
