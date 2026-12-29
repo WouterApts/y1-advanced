@@ -157,7 +157,7 @@ When you open Y1 Advanced, iOS may say "Untrusted Developer". Go to **Settings �
 
 <img src="images/iphone/3-trust.png" alt="In General, tap VPN & Device Management, tap your Apple Account, and tap Trust">
 
-## 6. Automated refresh (Optional)
+## 6. Automated refresh
 
 With a free Apple Account, Y1 Advanced needs a refresh every 7 days. Set it to run daily while you're on Wi-Fi so the app is ready when you get to the court.
 
@@ -165,21 +165,8 @@ With a free Apple Account, Y1 Advanced needs a refresh every 7 days. Set it to r
   <a href="https://www.icloud.com/shortcuts/836a0a81d2aa453ab1bf184ea3bbc2c4"><img src="images/iphone/btn-download-automation.svg" width="288" height="44" alt="Download pre-made automation"></a>
 </p>
 
-Tap **Add Shortcut** to save it. It runs on its own every night at midnight while you're on Wi-Fi.
+Tap **Add Shortcut** to save it. Either run it once every 7 days, or tap **Edit** to set a daily time so it runs automatically (the schedule is off by default when downloaded).
 
-<img src="images/iphone/refresh-automation.png" width="280" alt="BariStore App Refresh summary: at midnight, connect Clash Mi VPN, run baristore refresh, notify on failure, then disconnect">
-
-<details>
-<summary>Change the time or build it yourself</summary>
-
-To change when it runs, open Shortcuts, tap BariStore App Refresh, tap **Edit**, and tap **12:00 AM** to pick a time when you're usually on Wi-Fi.
-
-To build it yourself instead, create a new shortcut with the steps below (or follow [BariStore's Refresh all guide](https://github.com/barismd/BariStore/blob/main/docs/shortcut.md#refresh-all)):
-
-<img src="images/iphone/refresh-steps.png" width="340" alt="Full BariStore App Refresh shortcut actions in Shortcuts, highlighting At 12:00 AM at the top">
-
-On iOS 26 or earlier, leave out "At 12:00 AM", use **Execute Command** (with "Open the app" set to Yes), skip the notification, and schedule it under **Shortcuts → Automation → Time of Day**. Your iPhone needs to be unlocked when it runs.
-
-</details>
+<img src="images/iphone/refresh-automation.png" width="300" alt="BariStore App Refresh in Shortcuts with the Edit button highlighted at the top right">
 
 To check how many days are left, open **BariStore → My Apps**. If a refresh ever fails, connect Clash Mi and tap **Refresh all** there. **Keep Y1 Advanced installed** so you don't lose your drills.

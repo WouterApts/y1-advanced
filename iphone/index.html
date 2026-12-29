@@ -176,11 +176,6 @@ a:hover { text-decoration: underline; }
   letter-spacing: -0.015em;
   font-weight: 700;
 }
-.step h2 .opt {
-  font-weight: 500;
-  color: var(--muted);
-  font-size: 16px;
-}
 .step p {
   margin: 0 0 12px;
   color: var(--ink);
@@ -386,7 +381,7 @@ details[open] summary::after {
 .auto-copy .btn-row { margin: 0 0 10px; }
 .auto-copy p { margin: 0; font-size: 15px; color: var(--muted); }
 .auto-shot {
-  flex: 0 1 240px;
+  flex: 0 1 260px;
   margin: 0;
 }
 .auto-shot img {
@@ -394,17 +389,6 @@ details[open] summary::after {
   width: 100%;
   height: auto;
   border-radius: 16px;
-  border: 1px solid var(--line);
-}
-.steps-shot {
-  margin: 12px auto 12px;
-  max-width: 360px;
-}
-.steps-shot img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 14px;
   border: 1px solid var(--line);
 }
 .tip {
@@ -680,7 +664,7 @@ footer a { color: var(--muted); text-decoration: underline; text-underline-offse
   <section class="step" id="step-6">
     <div class="step-head">
       <span class="step-num">6</span>
-      <h2>Automated refresh <span class="opt">(Optional)</span></h2>
+      <h2>Automated refresh</h2>
     </div>
 
     <p>With a free Apple Account, Y1 Advanced needs a refresh every 7 days. Set it to run daily while you're on Wi-Fi so the app is ready when you get to the court.</p>
@@ -693,25 +677,11 @@ footer a { color: var(--muted); text-decoration: underline; text-underline-offse
             Download pre-made automation
           </a>
         </div>
-        <p>Tap <strong>Add Shortcut</strong> to save it. It runs on its own every night at midnight while you're on Wi-Fi.</p>
+        <p>Tap <strong>Add Shortcut</strong> to save it. Either run it once every 7 days, or tap <strong>Edit</strong> to set a daily time so it runs automatically (the schedule is off by default when downloaded).</p>
       </div>
       <figure class="auto-shot">
-        <img src="../docs/images/iphone/refresh-automation.png" alt="BariStore App Refresh summary: at midnight, connect Clash Mi VPN, run baristore refresh, notify on failure, then disconnect">
+        <img src="../docs/images/iphone/refresh-automation.png" alt="BariStore App Refresh in Shortcuts with the Edit button highlighted at the top right">
       </figure>
-    </div>
-
-    <div class="toggles">
-      <details>
-        <summary>Change the time or build it yourself</summary>
-        <div class="details-body">
-          <p>To change when it runs, open Shortcuts, tap BariStore App Refresh, tap <strong>Edit</strong>, and tap <strong>12:00 AM</strong> to pick a time when you're usually on Wi-Fi.</p>
-          <p>To build it yourself instead, create a new shortcut with the steps below (or follow <a href="https://github.com/barismd/BariStore/blob/main/docs/shortcut.md#refresh-all">BariStore's Refresh all guide</a>):</p>
-          <figure class="steps-shot">
-            <img src="../docs/images/iphone/refresh-steps.png" alt="Full BariStore App Refresh shortcut actions in Shortcuts, highlighting At 12:00 AM at the top">
-          </figure>
-          <p class="muted small">On iOS 26 or earlier, leave out "At 12:00 AM", use <strong>Execute Command</strong> (with "Open the app" set to Yes), skip the notification, and schedule it under <strong>Shortcuts → Automation → Time of Day</strong>. Your iPhone needs to be unlocked when it runs.</p>
-        </div>
-      </details>
     </div>
 
     <div class="tip">
