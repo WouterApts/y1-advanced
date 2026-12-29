@@ -141,7 +141,7 @@ curl -fsSL https://barismd.github.io/BariStore/install.sh | sh
 Copy this link. In BariStore, tap the **Add IPA** icon at the top right, paste the link under **From a link**, and tap **Install**:
 
 ```text
-https://github.com/WouterApts/y1-advanced/releases/latest/download/Y1Advanced.ipa?build=b1e6859
+https://github.com/WouterApts/y1-advanced/releases/latest/download/Y1Advanced.ipa?build=1b98eef
 ```
 
 <img src="images/iphone/baristore-install.png" alt="Tap the Add IPA icon at the top right in BariStore, paste the link, and tap Install on Y1 Advanced">
@@ -149,7 +149,7 @@ https://github.com/WouterApts/y1-advanced/releases/latest/download/Y1Advanced.ip
 <details>
 <summary>Download manually if the link doesn't work</summary>
 
-Save [Y1Advanced.ipa](https://github.com/WouterApts/y1-advanced/releases/latest/download/Y1Advanced.ipa?build=b1e6859) to your iPhone, then tap the **Add IPA** icon at the top right in BariStore and pick it from Files.
+Save [Y1Advanced.ipa](https://github.com/WouterApts/y1-advanced/releases/latest/download/Y1Advanced.ipa?build=1b98eef) to your iPhone, then tap the **Add IPA** icon at the top right in BariStore and pick it from Files.
 
 </details>
 

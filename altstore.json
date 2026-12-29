@@ -73,6 +73,16 @@
       },
       "versions": [
         {
+          "version": "1.2.2",
+          "buildVersion": "11",
+          "date": "2026-12-30",
+          "localizedDescription": "• Better pace in the built-in trainings for tennis, padel and pickleball. Most Advanced shots give you a second more to recover.\n• Cross Dink, Drop Shot and Drip Shot in Pickleball Basics come faster\n• New shot placement in the tennis drills Inside-Out FH & Recovery and Surprise Approach",
+          "downloadURL": "https://github.com/WouterApts/y1-advanced/releases/download/v1.2.2-ios/Y1Advanced.ipa",
+          "size": 12754040,
+          "sha256": "6d48ba528b85951deb3fd108960b4e2e1ee92028b1351a0e09ff5fbf16bdf803",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.2.1",
           "buildVersion": "9",
           "date": "2026-12-29",
