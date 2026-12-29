@@ -80,10 +80,10 @@ Download **a-Shell mini** and **Clash Mi** from the App Store:
 </p>
 
 1. Tap **Add to Clash Mi** on the page that opens.
-2. In Clash Mi, tap **Add**, select the **BariStore** profile, and tap **Connect**.
+2. In Clash Mi, tap **✓** at the top right to save the **BariStore** profile, then turn on the top switch to connect.
 3. If iOS asks to add a VPN configuration, tap **Allow**.
 
-<!-- Screenshots: Show adding the BariStore profile in Clash Mi, allowing the VPN configuration, and the Connected state. -->
+<img src="images/iphone/vpn-setup.png" alt="Tap the checkmark to save the BariStore profile, turn on the VPN switch, and check that Clash Mi says Connected">
 
 <details>
 <summary>Add the profile manually</summary>
@@ -102,17 +102,17 @@ https://barismd.github.io/BariStore/loopback.yaml
   <a href="https://barismd.github.io/BariStore/#start-install"><img src="images/iphone/btn-install-baristore.svg" width="224" height="44" alt="Run BariStore installer"></a>
 </p>
 
-Tap **Run installer** on the page that opens. After running the installer, type `baristore` in the terminal and press **Return**:
+Tap **Run installer** on the page that opens. After running the installer, type `baristore` in the **a-Shell** terminal and press **Return**:
 
 ```sh
 baristore
 ```
 
-<!-- Screenshot: Show typing baristore in the a-Shell mini terminal. -->
+<img src="images/iphone/baristore-terminal.png" alt="In the a-Shell terminal, type baristore and press Return">
 
 Follow the instructions in BariStore to pair your iPhone and sign in with your Apple Account.
 
-<!-- Screenshot: Show signing in with your Apple Account in BariStore. -->
+<img src="images/iphone/baristore-setup.png" alt="Tap Start pairing, sign in with your Apple Account, and tap Open the store">
 
 <details>
 <summary>Install manually</summary>
@@ -137,17 +137,24 @@ curl -fsSL https://barismd.github.io/BariStore/install.sh | sh
 
 ## 5. Install Y1 Advanced
 
-Copy this link and paste it into BariStore:
+Copy this link. In BariStore, tap the **Add IPA** icon at the top right, paste the link under **From a link**, and tap **Install**:
 
 ```text
 https://github.com/WouterApts/y1-advanced/releases/latest/download/Y1Advanced.ipa
 ```
 
-<!-- Screenshots: Show Add IPA, From a link, Install, and opening Y1 Advanced. -->
+<img src="images/iphone/baristore-install.png" alt="Tap the Add IPA icon at the top right in BariStore, paste the link, and tap Install on Y1 Advanced">
+
+<details>
+<summary>Download manually if the link doesn't work</summary>
+
+Download **[Y1Advanced.ipa](https://github.com/WouterApts/y1-advanced/releases/latest/download/Y1Advanced.ipa)** to your iPhone, then tap the **Add IPA** icon at the top right in BariStore and choose it from **Files**.
+
+</details>
 
 When you open Y1 Advanced, iOS may say **Untrusted Developer**. Open **Settings → General → VPN & Device Management**, tap your Apple Account, and tap **Trust**. Then open Y1 Advanced again.
 
-<!-- Screenshots: Show Settings → General → VPN & Device Management, tapping your Apple Account, and tapping Trust. -->
+<img src="images/iphone/3-trust.png" alt="In General, tap VPN & Device Management, tap your Apple Account, and tap Trust">
 
 ## 6. Automated refresh
 
