@@ -78,8 +78,8 @@
           "date": "2026-12-29",
           "localizedDescription": "The first iPhone version of Y1 Advanced, with the same drills, trainings and 3D court as on Android.\n\nTap the selected number on the angle or aim slider for finer control: 1° mode for angle and 0.5° mode for aim. Tap it again to go back.",
           "downloadURL": "https://github.com/WouterApts/y1-advanced/releases/download/v1.2.1-ios/Y1Advanced.ipa",
-          "size": 12255038,
-          "sha256": "9557a8af83c7a2473aa89927d7463e17c4275535ff88b871f8a48929e7b65036",
+          "size": 12257346,
+          "sha256": "8fee86e681b7ad2456681b0af27929bee7b64aa0403db4bd0c2cce0b799cafe4",
           "minOSVersion": "18.0"
         }
       ]
