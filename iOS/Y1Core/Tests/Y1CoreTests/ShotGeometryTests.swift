@@ -419,14 +419,16 @@ final class BuiltInDrillsTests: XCTestCase {
     func testBasicsUseTheAppsOwnSpeedLevels() throws {
         let byName = Dictionary(presets.filter { $0.category == "Basic" }.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
         XCTAssertEqual([BasicShot(speed: 2, angle: 60, spin: 0, feed: 7)], byName["Toss"]!.shots)
-        XCTAssertEqual([BasicShot(speed: 4, angle: 40, spin: 0, feed: 7)], byName["Mini-Tennis"]!.shots)
+        XCTAssertEqual([BasicShot(speed: 4, angle: 40, spin: 0, feed: 8)], byName["Mini-Tennis"]!.shots)
         XCTAssertEqual(.T, byName["Mini-Tennis"]!.placement)
         XCTAssertEqual([BasicShot(speed: 10, angle: 30, spin: 1, feed: 8)], byName["Baseline"]!.shots)
         XCTAssertEqual(.M2, byName["Baseline"]!.placement)
-        XCTAssertEqual([BasicShot(speed: 9, angle: 25, spin: 0, feed: 10, runMode: .TWO_LINE, spread: 5)], byName["Volleys"]!.shots)
+        XCTAssertEqual([BasicShot(speed: 9, angle: 23, spin: 0, feed: 9, runMode: .TWO_LINE, spread: 5)], byName["Volleys"]!.shots)
         XCTAssertEqual(.M2, byName["Volleys"]!.placement)
         XCTAssertEqual([BasicShot(speed: 6, angle: 60, spin: 0, feed: 6)], byName["Overhead"]!.shots)
-        XCTAssertEqual([BasicShot(speed: 9, angle: 55, spin: 0, feed: 9)], byName["Moonball"]!.shots)
+        XCTAssertEqual([BasicShot(speed: 9, angle: 55, spin: 0, feed: 7)], byName["Moonball"]!.shots)
+        // 23° lies between the measured 20° and 25°.
+        XCTAssertEqual([1832, 1832], try machineProgram(nil, byName["Volleys"], seed: 1).get().entries.map(\.elevation))
         XCTAssertEqual(232, try machineProgram(nil, byName["Baseline"], seed: 1).get().entries[0].wheelA)
     }
 

@@ -49,7 +49,7 @@ func loadPadelPresets() throws -> [Preset] {
     [
         basicPreset("P1", "Back Glass", .GLASS, BasicShot(speed: 11, angle: 25, feed: 7), showAim: true),
         basicPreset("P2", "Left-Right Volleys", .GLASS,
-                    BasicShot(speed: 9, angle: 25, feed: 10, runMode: .TWO_LINE, spread: 5), showAim: true),
+                    BasicShot(speed: 9, angle: 25, feed: 9, runMode: .TWO_LINE, spread: 5), showAim: true),
         basicPreset("P3", "Smash", .GLASS, BasicShot(speed: 6, angle: 60, feed: 7), showAim: true),
         basicPreset("P4", "Deep Forehand Bandeja", .GLASS,
                     BasicShot(speed: 8, angle: 55, feed: 6, aim: 7.5), showAim: true),
@@ -71,10 +71,10 @@ func loadPickleballPresets() throws -> [Preset] {
     return [
         basic("PB1", "Baseline Drive", kitchen, 5, 35, 1, 6),
         basic("PB2", "Serve Return", baseline, 7, 5, 0, 6),
-        basic("PB3", "Cross Dink", kitchen, 1, 50, 0, 5),
-        basic("PB4", "Drop Shot", baseline, 4, 40, 0, 3),
+        basic("PB3", "Cross Dink", kitchen, 1, 50, 0, 8),
+        basic("PB4", "Drop Shot", baseline, 4, 40, 0, 6),
         basic("PB5", "Overhead", baseline, 5, 60, 0, 6),
-        basic("PB6", "Drip Shot", baseline, 5, 30, 0, 5),
+        basic("PB6", "Drip Shot", baseline, 5, 30, 0, 7),
     ] + (try loadAdvancedPresets("y1_pickleball_advanced_drills"))
 }
 

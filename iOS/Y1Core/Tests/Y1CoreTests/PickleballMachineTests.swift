@@ -89,7 +89,7 @@ final class PickleballMachineTests: XCTestCase {
         XCTAssertEqual(.PICKLEBALL_KITCHEN, presets["Baseline Drive"]?.placement)
         XCTAssertEqual(MachineVisit(wheelA: 210, wheelB: 210, pan: 2100, elevation: 1305, count: 1, timing: 4, recovery: false,
                                     selectionIndex: 0), try visit("Serve Return"))
-        XCTAssertEqual(MachineVisit(wheelA: 158, wheelB: 158, pan: 2100, elevation: 2610, count: 1, timing: 5, recovery: false,
+        XCTAssertEqual(MachineVisit(wheelA: 158, wheelB: 158, pan: 2100, elevation: 2610, count: 1, timing: 2, recovery: false,
                                     selectionIndex: 0), try visit("Cross Dink"))
         let basics = try XCTUnwrap(BuiltInTrainings.forSport(.Pickleball).first { $0.name == "Basics" })
         XCTAssertEqual(["PB1", "PB2", "PB3", "PB4", "PB5", "PB6"], basics.entries.map(\.drillId))

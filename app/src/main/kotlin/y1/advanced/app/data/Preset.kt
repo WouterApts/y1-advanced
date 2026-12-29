@@ -33,7 +33,7 @@ internal fun padelPresets(): List<Preset> {
     // Keep P1's original back-glass trajectory. The side feeds cross from the opposite service line.
     return listOf(
         basic("P1", "Back Glass", BasicShot(speed = 11, angle = 25, feed = 7)),
-        basic("P2", "Left-Right Volleys", BasicShot(speed = 9, angle = 25, feed = 10, runMode = RunMode.TWO_LINE, spread = 5f)),
+        basic("P2", "Left-Right Volleys", BasicShot(speed = 9, angle = 25, feed = 9, runMode = RunMode.TWO_LINE, spread = 5f)),
         basic("P3", "Smash", BasicShot(speed = 6, angle = 60, feed = 7)),
         basic("P4", "Deep Forehand Bandeja", BasicShot(speed = 8, angle = 55, feed = 6, aim = 7.5f)),
         basic("P5", "Left Side Glass", BasicShot(speed = 8, angle = 25, feed = 7, aim = -5f), BagPosition.PADEL_SERVICE_RIGHT),
@@ -41,7 +41,7 @@ internal fun padelPresets(): List<Preset> {
     )
 }
 
-// Y1PB Basic drills mapped to Advanced speed levels; Neo's TEE is the kitchen line.
+// Y1PB Basic drills mapped to Advanced speed levels, some with a faster feed; Neo's TEE is the kitchen line.
 internal fun pickleballPresets(): List<Preset> {
     class Basic(val id: String, val name: String, val bag: BagPosition, val neoSpeed: Int, val angle: Int, val spin: Int,
         val feed: Int)
@@ -51,10 +51,10 @@ internal fun pickleballPresets(): List<Preset> {
     return listOf(
         Basic("PB1", "Baseline Drive", kitchen, 5, 35, 1, 6),
         Basic("PB2", "Serve Return", baseline, 7, 5, 0, 6),
-        Basic("PB3", "Cross Dink", kitchen, 1, 50, 0, 5),
-        Basic("PB4", "Drop Shot", baseline, 4, 40, 0, 3),
+        Basic("PB3", "Cross Dink", kitchen, 1, 50, 0, 8),
+        Basic("PB4", "Drop Shot", baseline, 4, 40, 0, 6),
         Basic("PB5", "Overhead", baseline, 5, 60, 0, 6),
-        Basic("PB6", "Drip Shot", baseline, 5, 30, 0, 5),
+        Basic("PB6", "Drip Shot", baseline, 5, 30, 0, 7),
     ).map { basic ->
         val shot = BasicShot(speed = y1pb.tables.levelForNeo(basic.neoSpeed), angle = basic.angle, spin = basic.spin,
             feed = basic.feed)

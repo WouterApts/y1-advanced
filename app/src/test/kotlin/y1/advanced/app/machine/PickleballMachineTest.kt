@@ -97,7 +97,7 @@ class PickleballMachineTest {
         assertEquals(MachineVisit(186, 172, 2100, 2175, 1, 4, false, 0), visit("Baseline Drive"))
         assertEquals(BagPosition.PICKLEBALL_KITCHEN, presets.getValue("Baseline Drive").placement)
         assertEquals(MachineVisit(210, 210, 2100, 1305, 1, 4, false, 0), visit("Serve Return"))
-        assertEquals(MachineVisit(158, 158, 2100, 2610, 1, 5, false, 0), visit("Cross Dink"))
+        assertEquals(MachineVisit(158, 158, 2100, 2610, 1, 2, false, 0), visit("Cross Dink"))
         val basics = BuiltInTrainings.forSport(Sport.Pickleball).first { it.name == "Basics" }
         assertEquals(listOf("PB1", "PB2", "PB3", "PB4", "PB5", "PB6"), basics.entries.map { it.drillId })
         assertEquals(Sport.Pickleball.firstPreset, basics.entries.first().drillId)

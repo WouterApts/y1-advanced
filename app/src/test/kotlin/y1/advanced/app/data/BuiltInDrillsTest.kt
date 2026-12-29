@@ -26,14 +26,16 @@ class BuiltInDrillsTest {
     @Test fun basicsUseTheAppsOwnSpeedLevels() {
         val byName = basics.associateBy { it.name }
         assertEquals(BasicShot(2, 60, 0, 7), byName.getValue("Toss").shots.single())
-        assertEquals(BasicShot(4, 40, 0, 7), byName.getValue("Mini-Tennis").shots.single())
+        assertEquals(BasicShot(4, 40, 0, 8), byName.getValue("Mini-Tennis").shots.single())
         assertEquals(BagPosition.T, byName.getValue("Mini-Tennis").placement)
         assertEquals(BasicShot(10, 30, 1, 8), byName.getValue("Baseline").shots.single())
         assertEquals(BagPosition.M2, byName.getValue("Baseline").placement)
-        assertEquals(BasicShot(9, 25, 0, 10, RunMode.TWO_LINE, spread = 5f), byName.getValue("Volleys").shots.single())
+        assertEquals(BasicShot(9, 23, 0, 9, RunMode.TWO_LINE, spread = 5f), byName.getValue("Volleys").shots.single())
         assertEquals(BagPosition.M2, byName.getValue("Volleys").placement)
         assertEquals(BasicShot(6, 60, 0, 6), byName.getValue("Overhead").shots.single())
-        assertEquals(BasicShot(9, 55, 0, 9), byName.getValue("Moonball").shots.single())
+        assertEquals(BasicShot(9, 55, 0, 7), byName.getValue("Moonball").shots.single())
+        // 23° lies between the measured 20° and 25°.
+        assertEquals(listOf(1832, 1832), machineProgram(null, byName.getValue("Volleys"), 1).getOrThrow().entries.map { it.elevation })
         // Speed 10 is wheel 232, as in the app's own drills.
         assertEquals(232, machineProgram(null, byName.getValue("Baseline"), 1).getOrThrow().entries.single().wheelA)
     }
@@ -54,7 +56,7 @@ class BuiltInDrillsTest {
         store.chooseSport(Sport.Padel)
         val items = store.itemsOf(store.builtInTrainings.single { it.name == "Basics" })
         val volleys = items.single { it.name == "Left-Right Volleys" }.cardDrill
-        assertEquals(2, ProgramLevels.seconds(requireNotNull(volleys.shot).feed))
+        assertEquals(3, ProgramLevels.seconds(requireNotNull(volleys.shot).feed))
         val targets = items.associate { item ->
             val preset = requireNotNull(item.preset)
             assertEquals("Basic", preset.category)
@@ -81,7 +83,7 @@ class BuiltInDrillsTest {
             val wide = corners.states.single { it.members.single().target == target && corners.badge(it) == "B" }
             val opposite = corners.states.single { it.members.single().target != target && corners.badge(it) == "A" }
             assertEquals(4, ProgramLevels.seconds(regular.members.single().feed))
-            assertEquals(3, ProgramLevels.seconds(wide.members.single().feed))
+            assertEquals(4, ProgramLevels.seconds(wide.members.single().feed))
             assertEquals(20, regular.exits.getValue(wide.id))
             assertTrue(regular.extraSeconds.isEmpty())
             assertEquals(mapOf(opposite.id to 100), wide.exits)
@@ -92,12 +94,36 @@ class BuiltInDrillsTest {
             assertEquals(10, group.exits.getValue(short.id))
             assertTrue(group.extraSeconds.isEmpty())
             assertEquals(mapOf(group.id to 100), short.exits)
-            assertEquals(mapOf(group.id to 2), short.extraSeconds)
+            assertEquals(mapOf(group.id to 1), short.extraSeconds)
         }
-        assertTrue(depth.targets.all { ProgramLevels.seconds(it.feed) == 3 })
+        assertTrue(depth.targets.all { ProgramLevels.seconds(it.feed) == 4 })
         val first = drill("adv-four-texture").steps.first()
         assertEquals(14, first.target)
-        assertEquals(6, ProgramLevels.seconds(first.feed))
+        assertEquals(7, ProgramLevels.seconds(first.feed))
+    }
+
+    @Test fun feedsLeaveTimeToReachTheNextBallWithoutStallingTheRally() {
+        val store = AdvancedStore(ApplicationProvider.getApplicationContext())
+        fun drill(sport: Sport, id: String): Drill {
+            store.chooseSport(sport)
+            return requireNotNull(store.presets.single { it.id == id }.drill)
+        }
+        fun seconds(steps: List<Step>) = steps.map { ProgramLevels.seconds(it.feed) }
+        // The slice waits until the moonball has been played.
+        assertEquals(listOf(7, 4, 5, 3), seconds(drill(Sport.Tennis, "adv-four-texture").steps))
+        assertEquals(listOf(6, 4, 3, 3), seconds(drill(Sport.Padel, "padel-adv-bandeja").steps))
+        assertEquals(listOf(6, 4, 3, 3), seconds(drill(Sport.Pickleball, "pb-adv-drop-ladder").steps))
+        assertEquals(listOf(6, 3, 3), seconds(drill(Sport.Pickleball, "pb-adv-shake-bake").steps))
+        assertEquals(listOf(6, 3, 3, 4), seconds(drill(Sport.Pickleball, "pb-adv-dink-lob").steps))
+        val battle = requireNotNull(drill(Sport.Pickleball, "pb-adv-hands-battle").graph)
+        assertEquals(listOf(3, 3, 3, 2, 4), seconds(battle.states.flatMap { it.members }))
+        assertEquals(listOf(3, 3, 3), battle.states.flatMap { it.extraSeconds.values })
+        val transition = requireNotNull(drill(Sport.Pickleball, "pb-adv-transition").graph)
+        assertEquals(listOf(3, 3, 3, 3, 4), seconds(transition.states.flatMap { it.members }))
+        store.chooseSport(Sport.Pickleball)
+        val basics = store.presets.filter { it.category == "Basic" }.associate { it.name to ProgramLevels.seconds(it.shots.single().feed) }
+        assertEquals(mapOf("Baseline Drive" to 6, "Serve Return" to 6, "Cross Dink" to 4, "Drop Shot" to 6, "Overhead" to 6,
+            "Drip Shot" to 5), basics)
     }
 
     @Test fun advancedTrainingsPlayTheirSportsBuiltInDrills() {

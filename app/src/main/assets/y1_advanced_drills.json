@@ -57,7 +57,7 @@
               "speed": 12,
               "angle": 30,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 0,
               "aim": -5
             },
@@ -68,7 +68,7 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 0,
               "aim": -5
             }
@@ -92,7 +92,7 @@
               "speed": 12,
               "angle": 30,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 0,
               "aim": 5
             },
@@ -103,7 +103,7 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 0,
               "aim": 5
             }
@@ -127,7 +127,7 @@
               "speed": 10,
               "angle": 30,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 1,
               "aim": -5
             }
@@ -140,7 +140,7 @@
           },
           "badgeNumber": 3,
           "extraSeconds": {
-            "adv-baseline-depth-n1": 2
+            "adv-baseline-depth-n1": 1
           }
         },
         {
@@ -152,7 +152,7 @@
               "speed": 10,
               "angle": 30,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 1,
               "aim": 5
             }
@@ -165,7 +165,7 @@
           },
           "badgeNumber": 4,
           "extraSeconds": {
-            "adv-baseline-depth-n2": 2
+            "adv-baseline-depth-n2": 1
           }
         }
       ],
@@ -192,22 +192,22 @@
         "angle": 25,
         "interval": 1,
         "feed": 9,
-        "spin": 1,
+        "spin": 0,
         "aim": -5
       },
       {
         "target": 7,
         "id": "adv-inside-out-s2",
         "count": 1,
-        "speed": 8,
-        "angle": 40,
+        "speed": 9,
+        "angle": 35,
         "interval": 1,
         "feed": 9,
         "spin": 1,
         "aim": -5
       },
       {
-        "target": 13,
+        "target": 14,
         "id": "adv-inside-out-s3",
         "count": 1,
         "speed": 12,
@@ -215,7 +215,7 @@
         "interval": 1,
         "feed": 7,
         "spin": 0,
-        "aim": 0
+        "aim": 2.5
       }
     ],
     "bagPosition": "M2",
@@ -295,7 +295,7 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 0,
               "aim": -7.5
             }
@@ -320,7 +320,7 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 0,
               "aim": 7.5
             }
@@ -357,7 +357,7 @@
         "speed": 12,
         "angle": 25,
         "interval": 1,
-        "feed": 6,
+        "feed": 5,
         "spin": 0,
         "aim": 5
       },
@@ -368,7 +368,7 @@
         "speed": 11,
         "angle": 55,
         "interval": 1,
-        "feed": 9,
+        "feed": 8,
         "spin": 2,
         "aim": -5
       },
@@ -379,7 +379,7 @@
         "speed": 12,
         "angle": 25,
         "interval": 1,
-        "feed": 8,
+        "feed": 7,
         "spin": -2,
         "aim": 0
       },
@@ -419,7 +419,7 @@
         "speed": 12,
         "angle": 25,
         "interval": 1,
-        "feed": 6,
+        "feed": 5,
         "spin": 0,
         "aim": -5
       },
@@ -430,7 +430,7 @@
         "speed": 7,
         "angle": 35,
         "interval": 1,
-        "feed": 9,
+        "feed": 8,
         "spin": 0,
         "aim": 5
       },
@@ -441,7 +441,7 @@
         "speed": 12,
         "angle": 20,
         "interval": 1,
-        "feed": 9,
+        "feed": 8,
         "spin": 2,
         "aim": 0
       },
@@ -452,7 +452,7 @@
         "speed": 6,
         "angle": 60,
         "interval": 1,
-        "feed": 10,
+        "feed": 9,
         "spin": 0,
         "aim": 0
       }
@@ -481,7 +481,7 @@
         "speed": 12,
         "angle": 25,
         "interval": 1,
-        "feed": 6,
+        "feed": 5,
         "spin": 0,
         "aim": 5
       },
@@ -492,7 +492,7 @@
         "speed": 7,
         "angle": 35,
         "interval": 1,
-        "feed": 9,
+        "feed": 8,
         "spin": 0,
         "aim": -5
       },
@@ -503,7 +503,7 @@
         "speed": 12,
         "angle": 20,
         "interval": 1,
-        "feed": 9,
+        "feed": 8,
         "spin": 2,
         "aim": 0
       },
@@ -514,7 +514,7 @@
         "speed": 6,
         "angle": 60,
         "interval": 1,
-        "feed": 10,
+        "feed": 9,
         "spin": 0,
         "aim": 0
       }
@@ -550,7 +550,7 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 1,
               "aim": -5
             },
@@ -561,7 +561,7 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 0,
               "aim": 0
             },
@@ -572,7 +572,7 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 1,
               "aim": 5
             }
@@ -589,24 +589,24 @@
         {
           "members": [
             {
-              "target": 4,
+              "target": 9,
               "id": "adv-ambush-n1-s1",
               "count": 1,
-              "speed": 5,
+              "speed": 6,
               "angle": 55,
               "interval": 1,
-              "feed": 9,
+              "feed": 10,
               "spin": 0,
               "aim": 5
             },
             {
-              "target": 2,
+              "target": 7,
               "id": "adv-ambush-n1-s2",
               "count": 1,
-              "speed": 5,
+              "speed": 6,
               "angle": 55,
               "interval": 1,
-              "feed": 9,
+              "feed": 10,
               "spin": 0,
               "aim": -5
             }
@@ -673,7 +673,7 @@
               "speed": 12,
               "angle": 20,
               "interval": 1,
-              "feed": 10,
+              "feed": 9,
               "spin": 0,
               "aim": 7.5
             }
@@ -697,7 +697,7 @@
               "speed": 12,
               "angle": 20,
               "interval": 1,
-              "feed": 10,
+              "feed": 9,
               "spin": 0,
               "aim": -7.5
             }
@@ -800,7 +800,7 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 0,
               "aim": -5
             },
@@ -811,7 +811,7 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 0,
               "aim": 0
             },
@@ -822,7 +822,7 @@
               "speed": 12,
               "angle": 25,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 0,
               "aim": 5
             }
@@ -847,7 +847,7 @@
               "speed": 12,
               "angle": 20,
               "interval": 1,
-              "feed": 8,
+              "feed": 7,
               "spin": 0,
               "aim": -10
             },
@@ -858,7 +858,7 @@
               "speed": 12,
               "angle": 20,
               "interval": 1,
-              "feed": 8,
+              "feed": 7,
               "spin": 0,
               "aim": 10
             }
@@ -869,10 +869,7 @@
           "chances": {
             "adv-match-chaos-n5": 100
           },
-          "badgeNumber": 2,
-          "extraSeconds": {
-            "adv-match-chaos-n5": 1
-          }
+          "badgeNumber": 2
         },
         {
           "members": [
@@ -883,7 +880,7 @@
               "speed": 6,
               "angle": 55,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 0,
               "aim": 2.5
             },
@@ -894,7 +891,7 @@
               "speed": 6,
               "angle": 55,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 0,
               "aim": -2.5
             }
@@ -919,7 +916,7 @@
               "speed": 11,
               "angle": 50,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": -2,
               "aim": -2.5
             },
@@ -930,7 +927,7 @@
               "speed": 11,
               "angle": 50,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": -2,
               "aim": 2.5
             }
@@ -952,7 +949,7 @@
               "speed": 10,
               "angle": 30,
               "interval": 1,
-              "feed": 8,
+              "feed": 7,
               "spin": 1,
               "aim": 0
             }

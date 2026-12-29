@@ -22,7 +22,7 @@
     "model": "Y1",
     "name": "Mini-Tennis",
     "singleShot": {
-      "feed": 7,
+      "feed": 8,
       "launchAngle": 40,
       "speed": 4,
       "spin": 0
@@ -52,8 +52,8 @@
     "model": "Y1",
     "name": "Volleys",
     "singleShot": {
-      "feed": 10,
-      "launchAngle": 25,
+      "feed": 9,
+      "launchAngle": 23,
       "runMode": "TWO_LINE",
       "speed": 9,
       "spin": 0,
@@ -84,7 +84,7 @@
     "model": "Y1",
     "name": "Moonball",
     "singleShot": {
-      "feed": 9,
+      "feed": 7,
       "launchAngle": 55,
       "speed": 9,
       "spin": 0

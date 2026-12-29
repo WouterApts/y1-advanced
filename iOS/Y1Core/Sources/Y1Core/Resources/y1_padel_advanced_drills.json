@@ -10,7 +10,7 @@
         "speed": 7,
         "angle": 60,
         "interval": 1,
-        "feed": 7,
+        "feed": 6,
         "spin": 0,
         "aim": 5
       },
@@ -21,7 +21,7 @@
         "speed": 11,
         "angle": 30,
         "interval": 1,
-        "feed": 9,
+        "feed": 8,
         "spin": 2,
         "aim": 0
       },
@@ -43,7 +43,7 @@
         "speed": 6,
         "angle": 40,
         "interval": 1,
-        "feed": 10,
+        "feed": 9,
         "spin": 0,
         "aim": 0
       }
@@ -72,7 +72,7 @@
         "speed": 9,
         "angle": 55,
         "interval": 1,
-        "feed": 7,
+        "feed": 6,
         "spin": -1,
         "aim": -7.5
       },
@@ -83,7 +83,7 @@
         "speed": 6,
         "angle": 60,
         "interval": 1,
-        "feed": 8,
+        "feed": 7,
         "spin": 0,
         "aim": 0
       },
@@ -94,7 +94,7 @@
         "speed": 9,
         "angle": 55,
         "interval": 1,
-        "feed": 7,
+        "feed": 6,
         "spin": -1,
         "aim": 7.5
       },
@@ -105,7 +105,7 @@
         "speed": 6,
         "angle": 60,
         "interval": 1,
-        "feed": 8,
+        "feed": 7,
         "spin": 0,
         "aim": 0
       }
@@ -133,7 +133,7 @@
         "speed": 11,
         "angle": 40,
         "interval": 1,
-        "feed": 8,
+        "feed": 7,
         "spin": -2,
         "aim": 10
       },
@@ -144,7 +144,7 @@
         "speed": 11,
         "angle": 25,
         "interval": 1,
-        "feed": 8,
+        "feed": 7,
         "spin": 0,
         "aim": 0
       },
@@ -155,7 +155,7 @@
         "speed": 11,
         "angle": 40,
         "interval": 1,
-        "feed": 8,
+        "feed": 7,
         "spin": -2,
         "aim": -10
       },
@@ -166,7 +166,7 @@
         "speed": 11,
         "angle": 25,
         "interval": 1,
-        "feed": 8,
+        "feed": 7,
         "spin": 0,
         "aim": 0
       }
@@ -201,7 +201,7 @@
               "speed": 9,
               "angle": 20,
               "interval": 1,
-              "feed": 10,
+              "feed": 9,
               "spin": 0,
               "aim": 0
             }
@@ -225,7 +225,7 @@
               "speed": 12,
               "angle": 15,
               "interval": 1,
-              "feed": 10,
+              "feed": 9,
               "spin": 0,
               "aim": 0
             }
@@ -249,7 +249,7 @@
               "speed": 8,
               "angle": 55,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 0,
               "aim": -5
             },
@@ -260,7 +260,7 @@
               "speed": 8,
               "angle": 55,
               "interval": 1,
-              "feed": 9,
+              "feed": 8,
               "spin": 0,
               "aim": 5
             }
@@ -274,8 +274,8 @@
           },
           "badgeNumber": 3,
           "extraSeconds": {
-            "padel-adv-net-hold-n1": 3,
-            "padel-adv-net-hold-n2": 3
+            "padel-adv-net-hold-n1": 2,
+            "padel-adv-net-hold-n2": 2
           }
         },
         {
@@ -287,7 +287,7 @@
               "speed": 6,
               "angle": 40,
               "interval": 1,
-              "feed": 10,
+              "feed": 9,
               "spin": 0,
               "aim": 0
             }
@@ -331,7 +331,7 @@
               "speed": 10,
               "angle": 20,
               "interval": 1,
-              "feed": 8,
+              "feed": 7,
               "spin": -1,
               "aim": 2.5
             }
@@ -355,7 +355,7 @@
               "speed": 10,
               "angle": 20,
               "interval": 1,
-              "feed": 8,
+              "feed": 7,
               "spin": -1,
               "aim": 5
             }
@@ -379,7 +379,7 @@
               "speed": 10,
               "angle": 20,
               "interval": 1,
-              "feed": 8,
+              "feed": 7,
               "spin": -1,
               "aim": 7.5
             }
@@ -423,7 +423,7 @@
               "speed": 10,
               "angle": 20,
               "interval": 1,
-              "feed": 8,
+              "feed": 7,
               "spin": -1,
               "aim": -2.5
             }
@@ -447,7 +447,7 @@
               "speed": 10,
               "angle": 20,
               "interval": 1,
-              "feed": 8,
+              "feed": 7,
               "spin": -1,
               "aim": -5
             }
@@ -471,7 +471,7 @@
               "speed": 10,
               "angle": 20,
               "interval": 1,
-              "feed": 8,
+              "feed": 7,
               "spin": -1,
               "aim": -7.5
             }
