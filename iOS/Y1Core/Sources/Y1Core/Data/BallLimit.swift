@@ -21,6 +21,7 @@ enum BallLimit {
     }
 }
 
+/// One shot of a session. The waits only pace the preview; a connected Y1 keeps its own time.
 struct SessionVisit: Hashable, Sendable, Copyable {
     var feed: Int
     var count: Int = 1
@@ -30,7 +31,15 @@ struct SessionVisit: Hashable, Sendable, Copyable {
         self.feed = feed; self.count = count; self.extraSeconds = extraSeconds
     }
 
-    /// Preview timing only: Feed 1 to 9 spread over the 1.5 to 10 s per ball that the maker gives.
-    var waitMs: Int { 10_000 - (feed.clamped(1, 9) - 1) * 8_500 / 8 + max(extraSeconds, 0) * 1_000 }
-    var durationMs: Int { waitMs * count.atLeast(1) }
+    // What the Y1 adds to the pause it is sent: a second ball of the same shot comes half a second sooner.
+    private static let shotCycleMs = 2_000
+    private static let repeatCycleMs = 1_500
+
+    /// The gap before a ball, where `ball` counts from 0 at this visit. Measured on firmware 1.2.11, except Feed 2, 6 and 10.
+    func waitMs(_ ball: Int) -> Int {
+        let pause = ProgramLevels.timing(feed.clamped(to: ProgramLevels.feed), extra: extraSeconds) * 1_000
+        return pause + (ball > 0 ? Self.repeatCycleMs : Self.shotCycleMs)
+    }
+
+    var durationMs: Int { waitMs(0) + (count.atLeast(1) - 1) * waitMs(1) }
 }

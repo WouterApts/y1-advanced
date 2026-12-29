@@ -23,15 +23,15 @@ class TrainingSessionViewModelTest {
         val session = prepareTraining(Drill("Test", steps = steps), null, 0)
         val model = session.sessionModel(SavedStateHandle(), null, null)
         model.togglePreview(0)
-        model.pauseClock(15_000)
+        model.pauseClock(16_250)
         model.syncSequence(listOf(steps.first().copy(feed = 9), steps.last()), 18_000)
-        assertEquals(750L, model.state.value.clock.partialMs)
+        assertEquals(1_250L, model.state.value.clock.partialMs)
         model.syncSequence(listOf(steps.first().copy(count = 1), steps.last()), 20_000)
         val state = model.state.value
         assertEquals(1, state.clock.visit)
         assertEquals(0, state.clock.ballsAtVisit)
         assertEquals(1L, state.clock.total)
-        assertEquals(15_000L, state.clock.runMs)
+        assertEquals(16_250L, state.clock.runMs)
         assertEquals(listOf(1, 1), model.visits(state).map { it.count })
         assertNull(state.clock.sinceMs)
     }

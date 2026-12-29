@@ -19,7 +19,7 @@ internal data class SessionClock(
         val count = visits[index].count.coerceAtLeast(1)
         val validBalls = validVisit && ballsAtVisit in 0 until count
         val balls = if (validBalls) ballsAtVisit else 0
-        val wait = visits[index].waitMs
+        val wait = visits[index].waitMs(balls)
         val partial = if (validBalls && partialMs in 0L until wait) partialMs else 0L
         return if (index == visit && balls == ballsAtVisit && partial == partialMs) this
         else copy(visit = index, ballsAtVisit = balls, partialMs = partial)
@@ -28,7 +28,7 @@ internal data class SessionClock(
     fun remainingMs(visits: List<SessionVisit>): Long {
         if (visits.isEmpty()) return 0L
         val safe = normalized(visits)
-        return (visits[safe.visit].waitMs - safe.partialMs).coerceAtLeast(0L)
+        return (visits[safe.visit].waitMs(safe.ballsAtVisit) - safe.partialMs).coerceAtLeast(0L)
     }
 
     // Settle the elapsed time before changing playback or a visit's Feed.
@@ -45,8 +45,10 @@ internal data class SessionClock(
         var launched = safe.total + cycles * visits.sumOf { it.count.coerceAtLeast(1).toLong() }
         var index = safe.visit
         var balls = safe.ballsAtVisit
-        while (elapsed >= visits[index].waitMs) {
-            elapsed -= visits[index].waitMs
+        while (true) {
+            val wait = visits[index].waitMs(balls)
+            if (elapsed < wait) break
+            elapsed -= wait
             launched++
             balls++
             if (balls >= visits[index].count.coerceAtLeast(1)) {
@@ -58,9 +60,9 @@ internal data class SessionClock(
     }
 
     fun changePace(previous: SessionVisit, next: SessionVisit): SessionClock {
-        val prevWait = previous.waitMs
+        val prevWait = previous.waitMs(ballsAtVisit)
         if (prevWait <= 0L) return copy(partialMs = 0L)
-        val nextWait = next.waitMs.coerceAtLeast(0L)
+        val nextWait = next.waitMs(ballsAtVisit).coerceAtLeast(0L)
         val scaled = (partialMs.coerceIn(0L, prevWait) * nextWait / prevWait).coerceIn(0L, nextWait)
         return copy(partialMs = scaled)
     }

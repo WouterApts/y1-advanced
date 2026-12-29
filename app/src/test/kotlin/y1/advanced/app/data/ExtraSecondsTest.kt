@@ -104,7 +104,10 @@ class ExtraSecondsTest {
         val plan = prepareTraining(Drill("Lob and net", graph = graph), null, 7)
         val model = plan.sessionModel(SavedStateHandle(), null, null)
         assertEquals(plan.extraSeconds, model.visits(model.state.value).map { it.extraSeconds })
-        assertEquals(SessionVisit(9).waitMs + 2_000, SessionVisit(9, extraSeconds = 2).waitMs)
+        assertEquals(SessionVisit(9).waitMs(0) + 2_000, SessionVisit(9, extraSeconds = 2).waitMs(0))
+        assertEquals(SessionVisit(9).waitMs(1) + 2_000, SessionVisit(9, extraSeconds = 2).waitMs(1))
+        // The Y1's pause stops at Feed 1's, so the preview does too.
+        assertEquals(SessionVisit(1).waitMs(0), SessionVisit(2, extraSeconds = 5).waitMs(0))
     }
 
     @Test fun savingConnectionsKeepsExtraSecondsOnlyForConnectionsThatRemain() {

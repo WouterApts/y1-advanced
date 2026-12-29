@@ -19,7 +19,7 @@ struct SessionClock: Codable, Hashable, Sendable, Copyable {
         let count = visits[index].count.atLeast(1)
         let validBalls = validVisit && (0..<count).contains(ballsAtVisit)
         let balls = validBalls ? ballsAtVisit : 0
-        let wait = visits[index].waitMs
+        let wait = visits[index].waitMs(balls)
         let partial = validBalls && (0..<wait).contains(partialMs) ? partialMs : 0
         return index == visit && balls == ballsAtVisit && partial == partialMs ? self
             : with { $0.visit = index; $0.ballsAtVisit = balls; $0.partialMs = partial }
@@ -28,7 +28,7 @@ struct SessionClock: Codable, Hashable, Sendable, Copyable {
     func remainingMs(_ visits: [SessionVisit]) -> Int {
         if visits.isEmpty { return 0 }
         let safe = normalized(visits)
-        return (visits[safe.visit].waitMs - safe.partialMs).atLeast(0)
+        return (visits[safe.visit].waitMs(safe.ballsAtVisit) - safe.partialMs).atLeast(0)
     }
 
     // Settle the elapsed time before changing playback or a visit's Feed.
@@ -45,8 +45,10 @@ struct SessionClock: Codable, Hashable, Sendable, Copyable {
         var launched = safe.total + cycles * visits.reduce(0) { $0 + $1.count.atLeast(1) }
         var index = safe.visit
         var balls = safe.ballsAtVisit
-        while elapsed >= visits[index].waitMs {
-            elapsed -= visits[index].waitMs
+        while true {
+            let wait = visits[index].waitMs(balls)
+            if elapsed < wait { break }
+            elapsed -= wait
             launched += 1
             balls += 1
             if balls >= visits[index].count.atLeast(1) {
@@ -58,9 +60,9 @@ struct SessionClock: Codable, Hashable, Sendable, Copyable {
     }
 
     func changePace(_ previous: SessionVisit, _ next: SessionVisit) -> SessionClock {
-        let prevWait = previous.waitMs
+        let prevWait = previous.waitMs(ballsAtVisit)
         if prevWait <= 0 { return with { $0.partialMs = 0 } }
-        let nextWait = next.waitMs.atLeast(0)
+        let nextWait = next.waitMs(ballsAtVisit).atLeast(0)
         let scaled = (partialMs.clamped(0, prevWait) * nextWait / prevWait).clamped(0, nextWait)
         return with { $0.partialMs = scaled }
     }

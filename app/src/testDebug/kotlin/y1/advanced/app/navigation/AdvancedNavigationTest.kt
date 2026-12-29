@@ -605,12 +605,12 @@ class AdvancedNavigationTest {
         rule.waitForIdle()
         startDrillOfflineFromDrills("Two Step")
 
-        // Advance past visit 0 (feed 9 = 1500 ms) so the first session reaches visit 1.
+        // Advance past visit 0 (feed 9 = 3000 ms) so the first session reaches visit 1.
         rule.mainClock.autoAdvance = false
         rule.onNodeWithContentDescription("Play preview").performClick()
         rule.mainClock.advanceTimeByFrame()
-        ShadowSystemClock.advanceBy(Duration.ofMillis(2000))
-        rule.mainClock.advanceTimeBy(2000)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(3500))
+        rule.mainClock.advanceTimeBy(3500)
         rule.onNodeWithContentDescription("Pause preview").performClick()
         rule.mainClock.advanceTimeBy(300)
         rule.mainClock.autoAdvance = true
@@ -830,12 +830,12 @@ class AdvancedNavigationTest {
         rule.waitForIdle()
         startFromEditorPreviewSheet("Restore Drill")
 
-        // Start preview, advance 3500 ms (2 balls at feed 9), then simulate process death while running.
+        // Start preview, advance 6500 ms (2 balls at feed 9), then simulate process death while running.
         rule.mainClock.autoAdvance = false
         rule.onNodeWithContentDescription("Play preview").performClick()
         rule.mainClock.advanceTimeByFrame()
-        ShadowSystemClock.advanceBy(Duration.ofMillis(3500))
-        rule.mainClock.advanceTimeBy(3500)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(6500))
+        rule.mainClock.advanceTimeBy(6500)
         ballCount("2").assertIsDisplayed()
 
         val savedBundle = rule.runOnUiThread { registry.performSave() }
@@ -854,7 +854,7 @@ class AdvancedNavigationTest {
         // The unsaved 3-step drill comes back paused, with no credit for the time away.
         rule.onNodeWithContentDescription("Play preview").assertIsDisplayed()
         ballCount("2").assertIsDisplayed()
-        rule.onNodeWithText("0:03").assertIsDisplayed()
+        rule.onNodeWithText("0:06").assertIsDisplayed()
         rule.onNodeWithContentDescription("Target 5").assertIsDisplayed()
 
         rule.onNodeWithContentDescription("Back").performClick()

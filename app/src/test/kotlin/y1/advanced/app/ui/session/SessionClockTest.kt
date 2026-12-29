@@ -5,6 +5,7 @@ import y1.advanced.app.data.SessionVisit
 import y1.advanced.app.data.Step
 import y1.advanced.app.machine.FeedReport
 import y1.advanced.app.machine.FeedState
+import y1.advanced.app.machine.ProgramLevels
 import y1.advanced.app.machine.noBallAlert
 import org.junit.Assert.*
 import org.junit.Test
@@ -13,30 +14,50 @@ class SessionClockTest {
     @Test fun visitsRepeatInOrderAtEachVisitsFeedPace() {
         val visits = listOf(SessionVisit(9, count = 2), SessionVisit(1))
         val clock = SessionClock(sinceMs = 100)
-        assertEquals(0L, clock.at(1599, visits).total)
-        val first = clock.at(1600, visits)
+        assertEquals(0L, clock.at(3099, visits).total)
+        val first = clock.at(3100, visits)
         assertEquals(1, first.ballsAtVisit)
-        assertEquals(1500L, first.remainingMs(visits))
-        val second = first.at(3100, visits)
+        assertEquals(2500L, first.remainingMs(visits))
+        val second = first.at(5600, visits)
         assertEquals(1, second.visit)
-        assertEquals(10_000L, second.remainingMs(visits))
-        val nextCycle = second.at(13100, visits)
+        assertEquals(11_000L, second.remainingMs(visits))
+        val nextCycle = second.at(16600, visits)
         assertEquals(3L, nextCycle.total)
         assertEquals(0, nextCycle.visit)
-        assertEquals(1500L, nextCycle.remainingMs(visits))
-        assertEquals(nextCycle, clock.at(13100, visits))
+        assertEquals(3000L, nextCycle.remainingMs(visits))
+        assertEquals(nextCycle, clock.at(16600, visits))
+    }
+
+    @Test fun previewWaitsMatchTheGapsRecordedOnCourt() {
+        // Median seconds between ball reports on 16 December 2026: Feed, new shot, second ball of the same shot.
+        val recorded = listOf(Triple(1, 10.98, 10.46), Triple(3, 8.97, null), Triple(4, 7.98, null), Triple(5, 6.96, 6.48),
+            Triple(7, 4.98, null), Triple(8, 3.98, null), Triple(9, 3.04, 2.49))
+        for ((feed, shot, repeat) in recorded) {
+            assertEquals("Feed $feed", shot, SessionVisit(feed).waitMs(0) / 1000.0, .05)
+            if (repeat != null) assertEquals("Feed $feed repeat", repeat, SessionVisit(feed).waitMs(1) / 1000.0, .05)
+        }
+        for (feed in ProgramLevels.feed) assertEquals(ProgramLevels.seconds(feed) * 1000L, SessionVisit(feed).waitMs(0))
+    }
+
+    @Test fun aVisitLastsAsLongAsItsBalls() {
+        for (feed in ProgramLevels.feed) for (count in 1..19) for (extra in 0..3) {
+            val visit = SessionVisit(feed, count, extra)
+            assertEquals((0 until count).sumOf { visit.waitMs(it) }, visit.durationMs)
+            assertEquals(count.toLong(), SessionClock(sinceMs = 0).at(visit.durationMs, listOf(visit)).total)
+            assertEquals(count - 1L, SessionClock(sinceMs = 0).at(visit.durationMs - 1, listOf(visit)).total)
+        }
     }
 
     @Test fun pauseAndFeedChangeKeepTheCountAndFractionOfTheNextBall() {
         val slow = SessionVisit(1)
         val fast = SessionVisit(9)
-        val paused = SessionClock(sinceMs = 0).at(25_000, listOf(slow)).copy(sinceMs = null)
+        val paused = SessionClock(sinceMs = 0).at(27_500, listOf(slow)).copy(sinceMs = null)
         assertEquals(2L, paused.total)
         assertEquals(paused, paused.at(85_000, listOf(slow)))
         val resumed = paused.changePace(slow, fast).copy(sinceMs = 90_000)
-        assertEquals(750L, resumed.remainingMs(listOf(fast)))
-        assertEquals(2L, resumed.at(90_749, listOf(fast)).total)
-        assertEquals(3L, resumed.at(90_750, listOf(fast)).total)
+        assertEquals(1500L, resumed.remainingMs(listOf(fast)))
+        assertEquals(2L, resumed.at(91_499, listOf(fast)).total)
+        assertEquals(3L, resumed.at(91_500, listOf(fast)).total)
     }
 
     @Test fun delayedUpdateMatchesIndividualBallUpdatesWithRepeatPlacements() {
@@ -148,18 +169,18 @@ class SessionClockTest {
         val visits = listOf(SessionVisit(1), SessionVisit(5), SessionVisit(1), SessionVisit(3), SessionVisit(1))
         val visitNodes = listOf(0, 1, 0, 2, 0)
         val feeds = intArrayOf(1, 5, 1, 3, 1)
-        // Halfway through the first ball of visit 0 (node 0, feed 1 = 10_000 ms).
+        // Halfway through the first ball of visit 0 (node 0, feed 1 = 11_000 ms).
         val clock = SessionClock(sinceMs = 0)
-        val (updatedFeeds, updatedClock) = changeSessionFeed(visits, feeds, clock, 5_000L, selected = 0, feed = 9, visitNodes)
+        val (updatedFeeds, updatedClock) = changeSessionFeed(visits, feeds, clock, 5_500L, selected = 0, feed = 9, visitNodes)
         assertArrayEquals(intArrayOf(9, 5, 9, 3, 9), updatedFeeds)
-        // Half of feed 9 (1_500 ms) remains = 750 ms.
-        assertEquals(750L, updatedClock.remainingMs(visits.mapIndexed { i, v -> v.copy(feed = updatedFeeds[i]) }))
+        // Half of feed 9 (3_000 ms) remains = 1_500 ms.
+        assertEquals(1500L, updatedClock.remainingMs(visits.mapIndexed { i, v -> v.copy(feed = updatedFeeds[i]) }))
 
         // Changing a node that isn't playing updates all its copies without scaling the active visit's clock.
         val nextVisits = visits.mapIndexed { i, v -> v.copy(feed = updatedFeeds[i]) }
-        val (otherFeeds, otherClock) = changeSessionFeed(nextVisits, updatedFeeds, updatedClock, 5_000L, selected = 1, feed = 8, visitNodes)
+        val (otherFeeds, otherClock) = changeSessionFeed(nextVisits, updatedFeeds, updatedClock, 5_500L, selected = 1, feed = 8, visitNodes)
         assertArrayEquals(intArrayOf(9, 8, 9, 3, 9), otherFeeds)
-        assertEquals(750L, otherClock.remainingMs(nextVisits.mapIndexed { i, v -> v.copy(feed = otherFeeds[i]) }))
+        assertEquals(1500L, otherClock.remainingMs(nextVisits.mapIndexed { i, v -> v.copy(feed = otherFeeds[i]) }))
     }
 
     @Test fun sequenceFeedChangeUpdatesOnlyTheSelectedVisit() {
@@ -173,13 +194,13 @@ class SessionClockTest {
         val single = listOf(SessionVisit(9, count = 1))
         val stale = SessionClock(total = 3, visit = 4, ballsAtVisit = 2, partialMs = 500, sinceMs = 1000, runMs = 5000)
         // An invalid visit drops the leftover partial time instead of subtracting it from visit 0.
-        assertEquals(1500L, stale.remainingMs(single))
+        assertEquals(3000L, stale.remainingMs(single))
         val settled = stale.at(2000L, single)
         assertEquals(0, settled.visit)
         assertEquals(0, settled.ballsAtVisit)
         assertEquals(1000L, settled.partialMs)
         assertEquals(3L, settled.total)
-        val launched = stale.at(2500L, single)
+        val launched = stale.at(4000L, single)
         assertEquals(4L, launched.total)
         assertEquals(0L, stale.remainingMs(emptyList()))
         assertEquals(0, stale.at(2000L, emptyList()).visit)
@@ -201,7 +222,7 @@ class SessionClockTest {
         assertEquals(0L, normalizedBalls.partialMs)
 
         val oversizedPartial = SessionClock(total = 1, visit = 0, ballsAtVisit = 0, partialMs = 99_000, sinceMs = null)
-        assertEquals(1500L, oversizedPartial.remainingMs(single))
+        assertEquals(3000L, oversizedPartial.remainingMs(single))
         assertEquals(0L, oversizedPartial.normalized(single).partialMs)
 
         // A Feed change on a paused stale clock carries no invalid indices.
@@ -215,12 +236,15 @@ class SessionClockTest {
     @Test fun changePaceScalesAndClampsPartialTime() {
         val slow = SessionVisit(1)
         val fast = SessionVisit(9)
-        val mid = SessionClock(partialMs = 5_000L).changePace(slow, fast)
-        assertEquals(750L, mid.partialMs)
+        val mid = SessionClock(partialMs = 5_500L).changePace(slow, fast)
+        assertEquals(1_500L, mid.partialMs)
         val clampedHigh = SessionClock(partialMs = 99_000L).changePace(slow, fast)
-        assertEquals(1_500L, clampedHigh.partialMs)
+        assertEquals(3_000L, clampedHigh.partialMs)
         val clampedLow = SessionClock(partialMs = -200L).changePace(slow, fast)
         assertEquals(0L, clampedLow.partialMs)
+        // Halfway to a second ball of the same shot, which has the shorter wait.
+        val repeat = SessionClock(ballsAtVisit = 1, partialMs = 5_250L).changePace(slow, fast)
+        assertEquals(1_250L, repeat.partialMs)
     }
 
     @Test fun sessionStateFingerprintResetsMismatchAndPausesOnRestore() {
@@ -243,7 +267,7 @@ class SessionClockTest {
         val saved = prepareSessionStateForSave(running, visitsA, now = 4_000L)
         assertNull(saved.clock.sinceMs)
         assertEquals(5_000L, saved.clock.runMs)
-        // Visit 0 (feed 9 = 1500 ms) launches ball #2, leaving 1500 ms toward visit 1 (feed 7 = 3625 ms).
+        // Visit 0 (feed 9 = 3000 ms) launches ball #2 at the moment of saving.
         assertEquals(2L, saved.clock.total)
 
         // A matching fingerprint restores paused in preview mode, even from a running clock.
