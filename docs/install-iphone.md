@@ -1,81 +1,169 @@
-# Y1 Advanced on iPhone
+# Install Y1 Advanced with BariStore
 
-Y1 Advanced for iPhone is on **AltStore Classic**, a free app that installs other apps on your iPhone.
+> [!NOTE]
+> **Open this guide in Safari on your iPhone.** You'll need iOS 18 or later, Wi-Fi and a free Apple Account. Have a USB cable and a computer handy for the first setup.
 
-You set it up once with a computer. After that, you refresh the app once a week.
+Already set up BariStore? [Skip to the download](#5-install-y1-advanced).
 
-**You need:**
+## First, turn on Developer Mode
 
-- An iPhone with iOS 18 or newer
-- A Windows PC or a Mac, on the same Wi-Fi as your iPhone
-- A cable between the two
-- Your Apple Account (Apple ID). A free one is enough.
+On your iPhone, open **Settings → Privacy & Security** and scroll to the bottom.
 
-## 1. Put AltStore on your iPhone
+- **Already on?** [Continue to the apps](#1-get-both-apps) on iOS 27 or later. On earlier versions, [make a pairing file](#pairing-file-for-earlier-ios-versions) first.
+- **Visible but off?** Skip the computer instructions and turn it on below.
+- **Missing?** Open this guide on your computer and expand the matching section. You'll need a USB cable that transfers data.
 
-**On the computer, install AltServer.** This small program puts AltStore on your iPhone.
+<details>
+<summary><strong>Windows 10 or 11 (x64)</strong></summary>
 
-- **Windows:** install [iTunes from the Microsoft Store](https://apps.microsoft.com/detail/9pb2mz1zmb1s) and sign in with your Apple Account. Then download [AltServer for Windows](https://cdn.altstore.io/file/altstore/altinstaller.zip), unzip it and run **Setup.exe**. Search for **AltServer** in the taskbar and choose **Run as administrator**. If Windows asks, allow access to private networks.
-- **Mac:** download [AltServer for Mac](https://cdn.altstore.io/file/altstore/altserver.zip), unzip it, move it to **Applications** and open it.
+1. Connect your iPhone by USB, unlock it and tap **Trust** if asked.
+2. If your PC doesn't recognize your iPhone, install [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k) from the Microsoft Store and reconnect the cable.
+3. Download the [iOS Developer Mode Helper for Windows](https://github.com/rebrma/iPhone-developer-enabler-for-WIN/releases/download/v0.2.0/iOS-Developer-Mode-Helper-0.2.0-windows-x64.zip). Right-click the ZIP, choose **Extract All** and open `iOS-Developer-Mode-Helper.exe`.
+4. Click **Refresh**, select your iPhone and click **Reveal setting**.
 
-**Then connect your iPhone:**
+The [helper](https://github.com/rebrma/iPhone-developer-enabler-for-WIN#download-and-run) is an unsigned, third-party tool. Only enter your iPhone passcode on the phone.
 
-1. Connect the cable, unlock your iPhone and tap **Trust**.
-2. Select your iPhone in Finder (Mac) or iTunes (Windows) and tick the Wi-Fi box shown below. Click **Apply**.
-3. Click the AltServer icon, choose **Install AltStore** and pick your iPhone.
-4. Sign in with your Apple Account. AltServer sends your password only to Apple.
+</details>
 
-<img src="images/iphone/1-computer.png" alt="Tap Trust on the iPhone, tick the Wi-Fi box on the computer, and choose Install AltStore in the AltServer menu">
+<details>
+<summary><strong>Mac</strong></summary>
 
-AltStore now appears on your iPhone. It does not open yet: first do steps 2 and 3.
+1. Open [Xcode](https://apps.apple.com/app/id497799835). If you need to install it, get it free from the Mac App Store.
+2. Connect your iPhone by USB, unlock it and tap **Trust** if asked.
+3. Choose **Xcode → Open Developer Tool → Device Hub**. In older versions, choose **Window → Devices and Simulators**.
+4. Select your iPhone and click **Pair** if offered. You can stop when Xcode asks for Developer Mode.
 
-## 2. Turn on Developer Mode
+Already use Homebrew? With the iPhone connected and unlocked, you can skip the Xcode download and run this in Terminal.
 
-On your iPhone, open **Settings > Privacy & Security** and scroll down to **Developer Mode**. Your iPhone restarts and then asks for your passcode.
-
-<img src="images/iphone/2-developer-mode.png" alt="Tap Developer Mode, turn it on and tap Restart, then tap Turn On after the restart">
-
-## 3. Trust your own account
-
-Open **Settings > General > VPN & Device Management**. Tap your Apple Account, tap **Trust** and confirm.
-
-<img src="images/iphone/3-trust.png" alt="Tap VPN and Device Management, then your Apple Account, then Trust">
-
-## 4. Install Y1 Advanced
-
-Keep AltServer running on the computer. Open this page on your iPhone and copy this address:
-
-```
-https://raw.githubusercontent.com/WouterApts/y1-advanced/main/altstore.json
+```sh
+brew install libimobiledevice && idevicedevmodectl reveal
 ```
 
-1. Open AltStore, go to **Sources** and tap **+**. If AltStore asks you to sign in, use the same Apple Account.
-2. Paste the address and add **Y1 Advanced**.
-3. Go to **Browse** and tap **FREE** next to Y1 Advanced.
-4. Open Y1 Advanced, pick your sport and allow Bluetooth, so the app can find your Y1.
+</details>
 
-<img src="images/iphone/4-install.png" width="600" alt="Tap the plus in Sources, paste the address, tap FREE in Browse, then open the app and pick your sport">
+<details>
+<summary><strong>Linux</strong></summary>
 
-## 5. Refresh once a week
+1. On Ubuntu or Debian, open Terminal and run the command below. On other distributions, install `usbmuxd` and the [libimobiledevice tools](https://libimobiledevice.org/) with your package manager.
 
-Apple lets apps from AltStore run for 7 days at a time. Refreshing starts a new 7 days.
+   ```sh
+   sudo apt install usbmuxd libimobiledevice-utils
+   ```
 
-With AltServer running on the computer and your iPhone on the same Wi-Fi, open AltStore, go to **My Apps** and tap **Refresh All**. AltStore also tries to do this by itself in the background.
+2. Connect your iPhone by USB, unlock it and tap **Trust** if asked.
+3. Run this command to make the switch appear.
 
-<img src="images/iphone/5-refresh.png" width="300" alt="Tap Refresh All in My Apps">
+   ```sh
+   idevicedevmodectl reveal
+   ```
 
-**Check the days left before you go to the court**, because you cannot refresh there.
+If you see **command not found**, older Ubuntu and Debian releases can use [pymobiledevice3](https://github.com/doronz88/pymobiledevice3) instead.
 
-If the 7 days are over, Y1 Advanced does not open until you refresh it. Your drills are still there. **Do not delete the app**, because that also deletes your drills.
+```sh
+sudo apt install pipx
+pipx run pymobiledevice3 amfi reveal-developer-mode
+```
 
-New versions of Y1 Advanced also appear in **My Apps**.
+</details>
 
-## If something does not work
+**Back on your iPhone**, reopen **Settings → Privacy & Security → Developer Mode**. Turn it on and tap **Restart**. After the restart, unlock your iPhone, confirm **Enable** or **Turn On** and enter your passcode. [Apple’s Developer Mode guide](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) explains the security warning.
 
-- **AltStore cannot find AltServer:** check that AltServer is running and that both devices are on the same Wi-Fi, or connect the cable.
-- **AltServer does not show your iPhone:** unlock it, reconnect the cable and check that it appears in Finder or iTunes.
-- **Developer Mode is not in Settings:** it only appears after step 1. Restart your iPhone and look again.
-- **You have reached the app limit:** a free Apple Account can have 3 of these apps, including AltStore. Deactivate one in **My Apps**.
-- **Anything else:** see [AltStore's help page](https://faq.altstore.io/altstore-classic/troubleshooting-guide), or [ask me](https://github.com/WouterApts/y1-advanced/issues) if the problem is in Y1 Advanced itself.
+<img src="images/iphone/2-developer-mode.png" alt="Turn on Developer Mode in Privacy & Security, restart the iPhone and confirm after unlocking">
 
-<sub>Screenshots: Apple, AltStore, Expo and Y1 Advanced. The computer screens and the Browse screen are drawings. Buttons can look slightly different on your iOS version.</sub>
+### Pairing file for earlier iOS versions
+
+**On iOS 27 or later**, [skip to step 1](#1-get-both-apps). On earlier versions, make a [pairing file for BariStore](https://barismd.github.io/BariStore/#pairing-file) while you're at the computer.
+
+1. Download and open [idevice_pair](https://github.com/jkcoxson/idevice_pair#installation) on your computer. Connect your iPhone by USB, unlock it and tap **Trust** if asked.
+2. Select your iPhone, choose **Remote pairing** and click **Create → Save to file**.
+3. Transfer the file to **Files** on your iPhone for step 4. Keep it private.
+
+## 1. Get both apps
+
+Download [**a-Shell mini**](https://apps.apple.com/app/id1543537943) and [**Clash Mi**](https://apps.apple.com/app/id6744321968) from the App Store.
+
+**Install & open them both** before continuing. BariStore runs inside a-Shell mini. Clash Mi lets it connect to your iPhone.
+
+## 2. Set up the loopback VPN
+
+1. Open [BariStore’s VPN setup](https://barismd.github.io/BariStore/#loopback) and tap **Add to Clash Mi**.
+2. In Clash Mi, tap **Add**, select the **BariStore** profile and tap **Connect**.
+3. If iOS asks to add a VPN configuration, tap **Allow**. Check that Clash Mi shows **Connected**.
+
+<!-- Screenshot: Show the BariStore profile selected and connected in Clash Mi. -->
+
+<details>
+<summary>Add the profile manually</summary>
+
+In Clash Mi, choose **Add Profile Link** and paste the address below. Save the profile, select it and connect.
+
+```text
+https://barismd.github.io/BariStore/loopback.yaml
+```
+
+</details>
+
+## 3. Install BariStore
+
+Open [BariStore’s installer](https://barismd.github.io/BariStore/#start-install) and tap **Run installer**. Allow Safari to open **a-Shell mini**. Keep it open until the installer finishes and you can type again.
+
+<details>
+<summary>Install manually if the button doesn't open a-Shell mini</summary>
+
+Copy the command below, paste it into the terminal in **a-Shell mini** and press **Return**.
+
+```sh
+curl -fsSL https://barismd.github.io/BariStore/install.sh | sh
+```
+
+</details>
+
+## 4. Open BariStore in a-Shell mini
+
+**In the a-Shell mini terminal**, type the following command and press **Return**.
+
+```sh
+baristore
+```
+
+<!-- Screenshot: Show where to type baristore at the a-Shell mini prompt. -->
+
+BariStore opens inside a-Shell mini. Allow local network access if asked, then pair your iPhone.
+
+- **iOS 27 or later** — Tap **Start pairing** in BariStore. Go to **Settings → Privacy & Security → Developer Mode** and tap **Pair with BariStore**. Follow the prompts for your passcode and the pairing code in the floating window.
+- **Earlier versions** — Tap **Choose the pairing file** and select the file you [created on your computer](#pairing-file-for-earlier-ios-versions).
+
+Once paired, sign in with your Apple Account in BariStore to finish setup.
+
+<!-- Screenshots: Show pairing and the completed setup. Hide the pairing code and account details. -->
+
+## 5. Install Y1 Advanced
+
+**[DOWNLOAD Y1 Advanced for iPhone (.ipa)](https://github.com/WouterApts/y1-advanced/releases/latest/download/Y1Advanced.ipa)**
+
+To install directly from BariStore, **copy the link** below. It always points to the latest release.
+
+```text
+https://github.com/WouterApts/y1-advanced/releases/latest/download/Y1Advanced.ipa
+```
+
+1. In BariStore, open **Featured** and tap **Add IPA** (the document with a **+** at the top right).
+2. Paste the link under **From a link** and tap **Download**.
+3. Check that the app is **Y1 Advanced**, then tap **Install**. Keep a-Shell mini open until the installation finishes.
+4. Open **Y1 Advanced** from your Home Screen, choose your sport and allow Bluetooth so the app can find your Y1.
+
+<!-- Screenshots: Show Add IPA, From a link and the Y1 Advanced install screen. -->
+
+If iOS says **Untrusted Developer**, go to **Settings → General → VPN & Device Management**, select your Apple Account and tap **Trust**. Then open Y1 Advanced again.
+
+## 6. Automated refresh
+
+With a free Apple Account, Y1 Advanced needs a refresh every **7 days**. Set it to run daily while you're on Wi-Fi so the app is ready when you get to the court.
+
+<!-- Replace the first step with the shared iCloud shortcut link and Add Shortcut instructions. -->
+
+1. Follow [BariStore’s Refresh all guide](https://github.com/barismd/BariStore/blob/main/docs/shortcut.md#refresh-all) to create the shortcut. Run it once and check that it refreshes Y1 Advanced.
+2. In **Shortcuts → Automation**, tap **+** and choose **Time of Day**. Pick a time when you're usually on Wi-Fi.
+3. Choose **Daily** and **Run Immediately**, then select your **Refresh all** shortcut. On iOS versions before 27, your iPhone needs to be unlocked when it runs.
+
+To check the days left, open **BariStore → My Apps**. If a refresh fails, connect Clash Mi and tap **Refresh all** there. **Keep Y1 Advanced installed** so you don't lose your drills.

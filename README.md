@@ -8,7 +8,7 @@ Build drills as a sequence of targets, or as dynamic patterns where chance picks
 
 <a href="https://play.google.com/store/apps/details?id=y1.advanced.app"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-android-dark.svg"><img src="docs/images/logo-android.svg" width="25" height="29" align="center" alt=""></picture></a> [Get it on Google Play (Android)](https://play.google.com/store/apps/details?id=y1.advanced.app)
 
-<a href="docs/install-iphone.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-apple-dark.svg"><img src="docs/images/logo-apple.svg" width="25" height="29" align="center" alt=""></picture></a> [Get it on AltStore Classic (iOS)](docs/install-iphone.md)
+<a href="docs/install-iphone.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-apple-dark.svg"><img src="docs/images/logo-apple.svg" width="25" height="29" align="center" alt=""></picture></a> [Install on iPhone with BariStore](docs/install-iphone.md)
 
 <p align="center">
   <img src="docs/images/screenshots-1.png" alt="Home, trainings, and My Drills with the 3D shot preview">
