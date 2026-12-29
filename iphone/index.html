@@ -367,6 +367,41 @@ details[open] summary::after {
 }
 
 /* Soft tip box at bottom of Step 6 */
+.auto-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  margin: 14px 0;
+}
+.auto-copy {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.auto-copy .btn-row { margin: 0 0 10px; }
+.auto-copy p { margin: 0; font-size: 15px; color: var(--muted); }
+.auto-shot {
+  flex: 0 1 240px;
+  margin: 0;
+}
+.auto-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+}
+.steps-shot {
+  margin: 12px auto 12px;
+  max-width: 360px;
+}
+.steps-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+}
 .tip {
   margin-top: 14px;
   padding: 12px 14px;
@@ -644,34 +679,31 @@ footer a { color: var(--muted); text-decoration: underline; text-underline-offse
 
     <p>With a free Apple Account, Y1 Advanced needs a refresh every <strong>7 days</strong>. Set it to run daily while you're on Wi-Fi so the app is ready when you get to the court.</p>
 
-    <div class="btn-row">
-      <!-- TODO: Replace href with your shared iCloud Shortcut link -->
-      <a class="btn btn-primary" href="https://www.icloud.com/shortcuts/REPLACE-WITH-SHORTCUT-ID">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
-        Download pre-made automation
-      </a>
+    <div class="auto-row">
+      <div class="auto-copy">
+        <div class="btn-row">
+          <a class="btn btn-primary" href="https://www.icloud.com/shortcuts/836a0a81d2aa453ab1bf184ea3bbc2c4">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+            Download pre-made automation
+          </a>
+        </div>
+        <p>Tap <strong>Add Shortcut</strong> to save it. It runs automatically every night at midnight while you're on Wi-Fi.</p>
+      </div>
+      <figure class="auto-shot">
+        <img src="../docs/images/iphone/refresh-automation.png" alt="BariStore App Refresh summary: at midnight, connect Clash Mi VPN, run baristore refresh, notify on failure, then disconnect">
+      </figure>
     </div>
-
-    <ol>
-      <li>Tap <strong>Add Shortcut</strong> when Shortcuts opens.</li>
-      <li>In <strong>Shortcuts → Automation</strong>, tap <strong>+</strong> and choose <strong>Time of Day</strong>. Pick a time when you're usually on Wi-Fi.</li>
-      <li>Choose <strong>Daily</strong> and <strong>Run Immediately</strong>, then select the shortcut you just added.</li>
-    </ol>
 
     <div class="toggles">
       <details>
-        <summary>Manual automation guide</summary>
+        <summary>Change the time or build it yourself</summary>
         <div class="details-body">
-          <ol>
-            <li>Open the <strong>Shortcuts</strong> app, tap <strong>+</strong>, and name the shortcut <strong>Refresh all</strong>.</li>
-            <li>Add <strong>Set VPN</strong> → <strong>Connect</strong> → <strong>Clash Mi</strong>.</li>
-            <li>Add <strong>Execute Long Command</strong> (from <strong>a-Shell mini</strong>) and type <code>baristore refresh</code>.</li>
-            <li>Add <strong>Show Notification</strong> and choose the result of <strong>Execute Long Command</strong>.</li>
-            <li>Run the shortcut once to check that it refreshes Y1 Advanced.</li>
-            <li>Set up the daily automation in <strong>Shortcuts → Automation</strong> using steps 2 and 3 above.</li>
-          </ol>
-          <p class="muted small">On iOS 26 or earlier, <strong>Execute Long Command</strong> isn't available. Use <strong>Execute Command</strong> instead, turn <strong>Open the app to execute the commands?</strong> to <strong>Yes</strong>, and skip <strong>Show Notification</strong>. Your iPhone needs to be unlocked when the automation runs.</p>
-          <p class="small">See <a href="https://github.com/barismd/BariStore/blob/main/docs/shortcut.md#refresh-all">BariStore's Refresh all guide</a> for full details.</p>
+          <p><strong>Change when it runs:</strong> Open <strong>Shortcuts</strong>, tap <strong>BariStore App Refresh</strong>, tap <strong>Edit</strong>, and tap <strong>12:00 AM</strong> to pick a time when you're usually on Wi-Fi.</p>
+          <p><strong>Or build it yourself:</strong> Create a new shortcut in <strong>Shortcuts</strong> with the actions below (or see <a href="https://github.com/barismd/BariStore/blob/main/docs/shortcut.md#refresh-all">BariStore's Refresh all guide</a>):</p>
+          <figure class="steps-shot">
+            <img src="../docs/images/iphone/refresh-steps.png" alt="Full BariStore App Refresh shortcut actions in Shortcuts, highlighting At 12:00 AM at the top">
+          </figure>
+          <p class="muted small">On iOS 26 or earlier, leave out <strong>At 12:00 AM</strong>, use <strong>Execute Command</strong> (with <strong>Open the app</strong> set to <strong>Yes</strong>), skip the notification, and schedule the shortcut under <strong>Shortcuts → Automation → Time of Day</strong>. Your iPhone needs to be unlocked when it runs.</p>
         </div>
       </details>
     </div>
