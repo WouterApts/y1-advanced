@@ -65,7 +65,7 @@ cd iOS/Y1Core
 swift test
 ```
 
-If you change Android drawables or images, regenerate the iOS asset catalog:
+If you change Android drawables or images, regenerate the iOS asset catalog and app icon:
 
 ```sh
 python3 iOS/tools/build_assets.py

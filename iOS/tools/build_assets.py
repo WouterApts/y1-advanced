@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds iOS/Y1Advanced/Resources/Assets.xcassets from the Android app's resources.
+"""Builds Assets.xcassets and AppIcon.icon in iOS/Y1Advanced/Resources from the Android app's resources.
 
 Run it again after a drawable or picture changes on Android: python3 iOS/tools/build_assets.py
 It needs Pillow with WebP support. It reads the Android resources and never changes them.
@@ -16,6 +16,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 RES = os.path.join(REPO, "app", "src", "main", "res")
 OUT = os.path.join(REPO, "iOS", "Y1Advanced", "Resources", "Assets.xcassets")
+APP_ICON = os.path.join(REPO, "iOS", "Y1Advanced", "Resources", "AppIcon.icon")
+# The same icon as a picture, for altstore.json and the iphone page, which link to it.
+ICON_PICTURE = os.path.join(REPO, "docs", "images", "app-icon.png")
 
 VECTORS = ["ball_mark", "ball_mark_pickleball", "tile_bounce_flight", "tile_court_marks", "tile_padel_court_marks",
            "tile_pickleball_bounce_flight", "tile_pickleball_court_marks", "tile_sequence", "tile_sliders"]
@@ -86,14 +89,49 @@ def icon(size):
     return image.resize((size, size), Image.LANCZOS)
 
 
+def svg_layer(fill, points):
+    """One shape on the 1024 unit canvas of an .icon file, placed as icon() places it."""
+    unit = 1024 / 72
+    path = " L".join(f"{round((x - 18) * unit, 3):g},{round((y - 18) * unit, 3):g}" for x, y in points)
+    return ('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">\n'
+            f'  <path fill="{fill}" d="M{path} Z"/>\n</svg>\n')
+
+
 def app_icon():
-    folder = os.path.join(OUT, "AppIcon.appiconset")
-    os.makedirs(folder, exist_ok=True)
-    icon(1024).save(os.path.join(folder, "AppIcon.png"))
-    write_json(os.path.join(folder, "Contents.json"), {
-        "images": [{"filename": "AppIcon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}],
-        "info": INFO,
+    """The app icon is an Icon Composer file with vector layers.
+
+    iOS draws the dark, tinted and clear icons from the layers. With one flat picture it has to cut the logo out of the
+    white background itself, which leaves jagged edges.
+    """
+    shutil.rmtree(APP_ICON, ignore_errors=True)
+    os.makedirs(os.path.join(APP_ICON, "Assets"))
+    white = {"solid": "extended-gray:1.00000,1.00000"}
+    # Red stays red on the dark icon, the black slice turns white. Tinted also covers the clear icon.
+    whitened = {"y": ["tinted"], "slice": ["dark", "tinted"]}
+    layers = []
+    for name, (fill, points) in zip(("y", "slice"), ICON_SHAPES):
+        with open(os.path.join(APP_ICON, "Assets", name + ".svg"), "w") as f:
+            f.write(svg_layer(fill, points))
+        layers.append({
+            "fill-specializations": [{"appearance": a, "value": white} for a in whitened[name]],
+            "glass": False,
+            "image-name": name + ".svg",
+            "name": name,
+        })
+    write_json(os.path.join(APP_ICON, "icon.json"), {
+        "fill-specializations": [
+            {"value": white},
+            {"appearance": "dark", "value": "system-dark"},
+        ],
+        "groups": [{
+            "layers": layers,
+            "shadow": {"kind": "none", "opacity": 0.5},
+            "specular": False,
+            "translucency": {"enabled": False, "value": 0.5},
+        }],
+        "supported-platforms": {"squares": "shared"},
     })
+    icon(1024).save(ICON_PICTURE)
     # About shows the same square at 56 points.
     folder = image_set("about_icon")
     for factor in (1, 2, 3):
