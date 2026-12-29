@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="124" height="44" viewBox="0 0 124 44" role="img" aria-label="Clash Mi">
+  <rect x="0.75" y="0.75" width="122.5" height="42.5" rx="10.25" fill="#F4F6F8" stroke="#C5CED8" stroke-width="1.5"/>
+  <g transform="translate(16 13.2) scale(0.75)" fill="none" stroke="#193862" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3 5 6v5c0 4.4 3 8.3 7 9.5 4-1.2 7-5.1 7-9.5V6z"/>
+  </g>
+  <text x="42" y="27.3" fill="#193862" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" letter-spacing="-0.1">Clash Mi</text>
+</svg>

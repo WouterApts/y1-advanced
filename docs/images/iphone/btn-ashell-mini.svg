@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="146" height="44" viewBox="0 0 146 44" role="img" aria-label="a-Shell mini">
+  <rect x="0.75" y="0.75" width="144.5" height="42.5" rx="10.25" fill="#FFB400" stroke="#D99600" stroke-width="1.5"/>
+  <g transform="translate(16 12.6) scale(0.75)" fill="none" stroke="#111111" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m5 8 4 4-4 4M12 17h7"/>
+  </g>
+  <text x="42" y="27.3" fill="#111111" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" letter-spacing="-0.1">a-Shell mini</text>
+</svg>
