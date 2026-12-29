@@ -1,43 +1,44 @@
 # Install Y1 Advanced with BariStore
 
 > [!NOTE]
-> **On your iPhone?** Open the [mobile guide in Safari](https://wouterapts.github.io/y1-advanced/iphone/) for one-tap install buttons.
+> On your iPhone? Open the [mobile guide in Safari](https://wouterapts.github.io/y1-advanced/iphone/) for one-tap install buttons.
 >
 > You'll need:
+> - About 10 minutes
 > - iOS 18 or later
 > - Wi-Fi and a free Apple Account
 > - A USB cable and a computer handy for the first setup
 
 ## 1. Turn on Developer Mode
 
-On your iPhone, open **Settings → Privacy & Security** and scroll to the bottom. Tap **Developer Mode**, turn it on, and tap **Restart**.
+On your iPhone, open Settings → Privacy & Security and scroll to the bottom. Tap Developer Mode, turn it on, and tap Restart.
 
 **Developer Mode missing?** Reveal it first using your computer:
 
 <details>
-<summary><strong>Mac</strong></summary>
+<summary>Mac</summary>
 
 1. Open [Xcode](https://apps.apple.com/app/id497799835) (free from the Mac App Store).
-2. Connect your iPhone with a USB data cable, unlock it, and tap **Trust** if asked.
-3. In the menu bar, click **Xcode → Open Developer Tool → Device Hub** (in older versions, **Window → Devices and Simulators**).
-4. Select your iPhone and click **Pair** if asked. When Xcode asks for Developer Mode, close Xcode and go back to your iPhone.
+2. Plug your iPhone in with a USB cable, unlock it, and tap Trust if asked.
+3. In the menu bar, click Xcode → Open Developer Tool → Device Hub (in older versions, Window → Devices and Simulators).
+4. Select your iPhone and click Pair if asked. Once Xcode asks for Developer Mode, you can close it and go back to your iPhone.
 
 </details>
 
 <details>
-<summary><strong>Windows</strong></summary>
+<summary>Windows</summary>
 
-1. Connect your iPhone with a USB data cable, unlock it, and tap **Trust** if asked.
-2. If Windows doesn't recognize your iPhone, install [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k) from the Microsoft Store and reconnect the cable.
-3. Download [iOS Developer Mode Helper](https://github.com/rebrma/iPhone-developer-enabler-for-WIN/releases/download/v0.2.0/iOS-Developer-Mode-Helper-0.2.0-windows-x64.zip) (for 64-bit Windows 10 or 11). Right-click the ZIP file, click **Extract All**, and open `iOS-Developer-Mode-Helper.exe`.
-4. Click **Refresh**, select your iPhone, and click **Reveal setting**. Then go back to your iPhone.
+1. Plug your iPhone in with a USB cable, unlock it, and tap Trust if asked.
+2. If Windows doesn't see your iPhone, install [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k) from the Microsoft Store and plug the cable back in.
+3. Download [iOS Developer Mode Helper](https://github.com/rebrma/iPhone-developer-enabler-for-WIN/releases/download/v0.2.0/iOS-Developer-Mode-Helper-0.2.0-windows-x64.zip) (64-bit Windows 10 or 11). Right-click the ZIP file, click Extract All, and open `iOS-Developer-Mode-Helper.exe`.
+4. Click Refresh, select your iPhone, and click Reveal setting. Then go back to your iPhone.
 
 Windows may show a warning because an independent developer made this [helper tool](https://github.com/rebrma/iPhone-developer-enabler-for-WIN#download-and-run). Only enter your passcode on your iPhone.
 
 </details>
 
 <details>
-<summary><strong>Linux</strong></summary>
+<summary>Linux</summary>
 
 1. On Ubuntu or Debian, install the iPhone tools (on other distros, install `usbmuxd` and [libimobiledevice](https://libimobiledevice.org/)):
 
@@ -45,14 +46,14 @@ Windows may show a warning because an independent developer made this [helper to
    sudo apt install usbmuxd libimobiledevice-utils
    ```
 
-2. Connect your iPhone with a USB data cable, unlock it, and tap **Trust** if asked.
+2. Plug your iPhone in with a USB cable, unlock it, and tap Trust if asked.
 3. Run this command to reveal Developer Mode:
 
    ```sh
    idevicedevmodectl reveal
    ```
 
-If you see **command not found** on older Ubuntu or Debian releases, use [pymobiledevice3](https://github.com/doronz88/pymobiledevice3) instead:
+If you get "command not found" on older Ubuntu or Debian releases, use [pymobiledevice3](https://github.com/doronz88/pymobiledevice3) instead:
 
 ```sh
 sudo apt install pipx
@@ -65,7 +66,7 @@ pipx run pymobiledevice3 amfi reveal-developer-mode
 
 ## 2. Get helper apps
 
-Download **a-Shell mini** and **Clash Mi** from the App Store:
+Download a-Shell mini and Clash Mi from the App Store:
 
 <p>
   <a href="https://apps.apple.com/app/id1543537943"><img src="images/iphone/btn-ashell-mini.svg" width="146" height="44" alt="Download a-Shell mini from the App Store"></a> &nbsp;<a href="https://apps.apple.com/app/id6744321968"><img src="images/iphone/btn-clash-mi.svg" width="124" height="44" alt="Download Clash Mi from the App Store"></a>
@@ -79,16 +80,16 @@ Download **a-Shell mini** and **Clash Mi** from the App Store:
   <a href="https://barismd.github.io/BariStore/#loopback"><img src="images/iphone/btn-add-clash-mi.svg" width="174" height="44" alt="Add to Clash Mi"></a>
 </p>
 
-1. Tap **Add to Clash Mi** on the page that opens.
-2. In Clash Mi, tap **✓** at the top right to save the **BariStore** profile, then turn on the top switch to connect.
-3. If iOS asks to add a VPN configuration, tap **Allow**.
+1. Tap Add to Clash Mi on the page that opens.
+2. In Clash Mi, tap ✓ at the top right to save the BariStore profile, then flip the top switch to connect.
+3. If iOS asks to add a VPN configuration, tap Allow.
 
 <img src="images/iphone/vpn-setup.png" alt="Tap the checkmark to save the BariStore profile, turn on the VPN switch, and check that Clash Mi says Connected">
 
 <details>
 <summary>Add the profile manually</summary>
 
-In Clash Mi, tap **Add Profile Link** and paste this address. Save the profile, select it, and tap **Connect**.
+In Clash Mi, tap Add Profile Link and paste this address. Save the profile, select it, and connect.
 
 ```text
 https://barismd.github.io/BariStore/loopback.yaml
@@ -102,7 +103,7 @@ https://barismd.github.io/BariStore/loopback.yaml
   <a href="https://barismd.github.io/BariStore/#start-install"><img src="images/iphone/btn-install-baristore.svg" width="224" height="44" alt="Run BariStore installer"></a>
 </p>
 
-Tap **Run installer** on the page that opens. After running the installer, type `baristore` in the **a-Shell** terminal and press **Return**:
+Tap Run installer on the page that opens. After running the installer, type `baristore` in the a-Shell terminal and press Return:
 
 ```sh
 baristore
@@ -110,14 +111,14 @@ baristore
 
 <img src="images/iphone/baristore-terminal.png" alt="In the a-Shell terminal, type baristore and press Return">
 
-Follow the instructions in BariStore to pair your iPhone and sign in with your Apple Account.
+Follow the prompts in BariStore to pair your iPhone and sign in with your Apple Account.
 
 <img src="images/iphone/baristore-setup.png" alt="Tap Start pairing, sign in with your Apple Account, and tap Open the store">
 
 <details>
 <summary>Install manually</summary>
 
-Run this in **a-Shell mini** if the installer button doesn't work:
+Run this in a-Shell mini if the installer button doesn't work:
 
 ```sh
 curl -fsSL https://barismd.github.io/BariStore/install.sh | sh
@@ -129,15 +130,15 @@ curl -fsSL https://barismd.github.io/BariStore/install.sh | sh
 <summary>BariStore asks for a pairing file? (iOS 26 or earlier)</summary>
 
 1. On your computer, download and open [idevice_pair](https://github.com/jkcoxson/idevice_pair#installation).
-2. Connect your iPhone with a USB data cable, unlock it, and tap **Trust** if asked.
-3. Select your iPhone, choose **Remote pairing**, and click **Create → Save to file**.
-4. Send the file to your iPhone (for example with AirDrop or iCloud Drive), save it in **Files**, and select it in BariStore. Keep this file private.
+2. Plug your iPhone in with a USB cable, unlock it, and tap Trust if asked.
+3. Select your iPhone, choose Remote pairing, and click Create → Save to file.
+4. Send that file to your iPhone (with AirDrop or iCloud Drive, for example), save it in Files, and pick it in BariStore. Keep this file private.
 
 </details>
 
 ## 5. Install Y1 Advanced
 
-Copy this link. In BariStore, tap the **Add IPA** icon at the top right, paste the link under **From a link**, and tap **Install**:
+Copy this link. In BariStore, tap the Add IPA icon at the top right, paste the link under From a link, and tap Install:
 
 ```text
 https://github.com/WouterApts/y1-advanced/releases/latest/download/Y1Advanced.ipa?build=b1e6859
@@ -148,37 +149,37 @@ https://github.com/WouterApts/y1-advanced/releases/latest/download/Y1Advanced.ip
 <details>
 <summary>Download manually if the link doesn't work</summary>
 
-Download **[Y1Advanced.ipa](https://github.com/WouterApts/y1-advanced/releases/latest/download/Y1Advanced.ipa?build=b1e6859)** to your iPhone, then tap the **Add IPA** icon at the top right in BariStore and choose it from **Files**.
+Save [Y1Advanced.ipa](https://github.com/WouterApts/y1-advanced/releases/latest/download/Y1Advanced.ipa?build=b1e6859) to your iPhone, then tap the Add IPA icon at the top right in BariStore and pick it from Files.
 
 </details>
 
-When you open Y1 Advanced, iOS may say **Untrusted Developer**. Open **Settings → General → VPN & Device Management**, tap your Apple Account, and tap **Trust**. Then open Y1 Advanced again.
+When you open Y1 Advanced, iOS may say "Untrusted Developer". Go to Settings → General → VPN & Device Management, tap your Apple Account, and tap Trust. Then open Y1 Advanced again.
 
 <img src="images/iphone/3-trust.png" alt="In General, tap VPN & Device Management, tap your Apple Account, and tap Trust">
 
-## 6. Automated refresh
+## 6. Automated refresh (Optional)
 
-With a free Apple Account, Y1 Advanced needs a refresh every **7 days**. Set it to run daily while you're on Wi-Fi so the app is ready when you get to the court.
+With a free Apple Account, Y1 Advanced needs a refresh every 7 days. Set it to run daily while you're on Wi-Fi so the app is ready when you get to the court.
 
 <p>
   <a href="https://www.icloud.com/shortcuts/836a0a81d2aa453ab1bf184ea3bbc2c4"><img src="images/iphone/btn-download-automation.svg" width="288" height="44" alt="Download pre-made automation"></a>
 </p>
 
-Tap **Add Shortcut** to save it. It runs automatically every night at midnight while you're on Wi-Fi.
+Tap Add Shortcut to save it. It runs on its own every night at midnight while you're on Wi-Fi.
 
 <img src="images/iphone/refresh-automation.png" width="280" alt="BariStore App Refresh summary: at midnight, connect Clash Mi VPN, run baristore refresh, notify on failure, then disconnect">
 
 <details>
-<summary><strong>Change the time or build it yourself</strong></summary>
+<summary>Change the time or build it yourself</summary>
 
-**Change when it runs:** Open **Shortcuts**, tap **BariStore App Refresh**, tap **Edit**, and tap **12:00 AM** to pick a time when you're usually on Wi-Fi.
+To change when it runs, open Shortcuts, tap BariStore App Refresh, tap Edit, and tap 12:00 AM to pick a time when you're usually on Wi-Fi.
 
-**Or build it yourself:** Create a new shortcut in **Shortcuts** with the actions below (or see [BariStore's Refresh all guide](https://github.com/barismd/BariStore/blob/main/docs/shortcut.md#refresh-all)):
+To build it yourself instead, create a new shortcut with the steps below (or follow [BariStore's Refresh all guide](https://github.com/barismd/BariStore/blob/main/docs/shortcut.md#refresh-all)):
 
 <img src="images/iphone/refresh-steps.png" width="340" alt="Full BariStore App Refresh shortcut actions in Shortcuts, highlighting At 12:00 AM at the top">
 
-On iOS 26 or earlier, leave out **At 12:00 AM**, use **Execute Command** (with **Open the app** set to **Yes**), skip the notification, and schedule the shortcut under **Shortcuts → Automation → Time of Day**. Your iPhone needs to be unlocked when it runs.
+On iOS 26 or earlier, leave out "At 12:00 AM", use Execute Command (with "Open the app" set to Yes), skip the notification, and schedule it under Shortcuts → Automation → Time of Day. Your iPhone needs to be unlocked when it runs.
 
 </details>
 
-To check how many days are left, open **BariStore → My Apps**. If a refresh fails, connect Clash Mi and tap **Refresh all** there. **Keep Y1 Advanced installed** so you don't lose your drills.
+To check how many days are left, open BariStore → My Apps. If a refresh ever fails, connect Clash Mi and tap Refresh all there. Keep Y1 Advanced installed so you don't lose your drills.
