@@ -22,12 +22,6 @@ On your iPhone, open **Settings → Privacy & Security** and scroll to the botto
 3. In the menu bar, click **Xcode → Open Developer Tool → Device Hub** (in older versions, **Window → Devices and Simulators**).
 4. Select your iPhone and click **Pair** if asked. When Xcode asks for Developer Mode, close Xcode and go back to your iPhone.
 
-If you already use Homebrew, you can skip Xcode. Connect and unlock your iPhone, then run this in Terminal:
-
-```sh
-brew install libimobiledevice && idevicedevmodectl reveal
-```
-
 </details>
 
 <details>
@@ -108,9 +102,7 @@ https://barismd.github.io/BariStore/loopback.yaml
   <a href="https://barismd.github.io/BariStore/#start-install"><img src="images/iphone/btn-install-baristore.svg" width="224" height="44" alt="Run BariStore installer"></a>
 </p>
 
-Tap **Run installer** on the page that opens, and allow Safari to open **a-Shell mini**. Keep a-Shell mini open until the installer finishes and you can type again.
-
-Type `baristore` in the terminal and press **Return**:
+Tap **Run installer** on the page that opens. After running the installer, type `baristore` in the terminal and press **Return**:
 
 ```sh
 baristore
@@ -123,9 +115,9 @@ Follow the instructions in BariStore to pair your iPhone and sign in with your A
 <!-- Screenshot: Show signing in with your Apple Account in BariStore. -->
 
 <details>
-<summary>Install manually if the button doesn't open a-Shell mini</summary>
+<summary>Install manually</summary>
 
-Copy this command, paste it into **a-Shell mini**, and press **Return**:
+Run this in **a-Shell mini** if the installer button doesn't work:
 
 ```sh
 curl -fsSL https://barismd.github.io/BariStore/install.sh | sh
